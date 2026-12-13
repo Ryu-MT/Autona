@@ -1228,19 +1228,8 @@ class WebServer:
         # shell (the game loader, the shell operations; ADR-005 S3c / S3e-9;
         # the board host too until S4ad), so both build it the same way.
 
-        # Through the bridge rather than subscribing to the core channels
-        # directly. Both handlers are plain functions, and PySide6 still
-        # routes those through Qt's connection machinery (a worker-thread
-        # write is queued onto the GUI thread, same as for a bound method),
-        # so going via the bridge is what keeps the delivery these two had
-        # before the state layer moved to core. A GUI-thread write still
-        # reaches them directly, inside StateManager.lock (pitfalls #17), so
-        # both only queue for the flusher: the deltas, and the full state of
-        # a big change after the deltas queued ahead of it (on_big_change).
-        StateManagerBridge.instance.state_updated.connect(
-            WebServer.on_program_state_update)
-        StateManagerBridge.instance.state_big_change.connect(
-            WebServer.on_big_change)
+        # The deltas and the big changes, in revision order (connect_state).
+        WebServer.connect_state()
         # The same delivery for what the board's pending values did (S4u).
         StateManagerBridge.instance.held_state_updated.connect(
             WebServer.on_held_change)
@@ -1309,9 +1298,9 @@ class WebServer:
     # The batches go out from one flusher thread, started with the server
     # and joined by stop() (ADR-005 S3f-5; it was one threading.Timer per
     # batch, never cancelled). on_program_state_update only queues and
-    # notifies -- it may run under StateManager.lock (a GUI-thread write,
-    # delivered direct through the bridge), so it never waits on the
-    # flusher, and the flusher never holds the lock below while it sends.
+    # notifies -- the main thread runs it in revision order
+    # (connect_state) -- so it never waits on the flusher, and the flusher
+    # never holds the lock below while it sends.
     # (bind host, port, LAN exposed) of the running server, else None.
     _listening = None
 
@@ -1534,6 +1523,70 @@ class WebServer:
         except Exception:
             logger.error(traceback.format_exc())
 
+    # Whether connect_state has connected the two channels.
+    _stateConnected = False
+
+    @staticmethod
+    def connect_state():
+        """Connect the state's two revision-carrying channels -- the deltas
+        (state_updated) and the big changes (state_big_change) -- to the
+        flusher, always queued to the main thread (WebServer() calls this
+        once).
+
+        A batch is the rows of its arrivals in arrival order, from the first
+        arrival's revision to the highest (on_program_state_update), and a
+        client applies it as one contiguous run of revisions. So the
+        arrivals have to come in revision order, and the bridge's
+        AutoConnection does not keep it: a write on the main thread reached
+        the flusher at once, while a write on any other thread (a request
+        thread, a job) was queued behind whatever the main thread was doing.
+        A set load showed it: the load's clear (revision R, the request
+        thread) reached the flusher after the fetched set the main thread
+        applied (R+1), in the same batch, and a client whose full state fell
+        inside the batch's range applied the clear over the set for good --
+        players blank, score 0-0, the new round. Queued from every thread,
+        every arrival is posted inside the save cycle that numbers it
+        (SaveState notifies under StateManager.lock), and the main thread
+        runs them in that order.
+
+        Still through the bridge rather than the core channels: its
+        Signal(dict) hands the flusher a copy of the payload, not
+        references into the state. The main thread runs the handlers from
+        its event loop, as it already did for every write off it; they
+        still only queue and notify.
+
+        The delay this costs: while the main thread is not back in its event
+        loop, no write's delta reaches the flusher, the main thread's own
+        included (the order is never inverted; everything is late together).
+        What is still queued when stop() runs, because the main thread did
+        not return to its event loop before it, is not in the last batch.
+        Idempotent: the connection is made once (_stateConnected)."""
+        if WebServer._stateConnected:
+            return
+        bridge = StateManagerBridge.instance
+        bridge.state_updated.connect(
+            WebServer.on_program_state_update,
+            Qt.ConnectionType.QueuedConnection)
+        bridge.state_big_change.connect(
+            WebServer.on_big_change, Qt.ConnectionType.QueuedConnection)
+        WebServer._stateConnected = True
+
+    @staticmethod
+    def disconnect_state():
+        """The reverse of connect_state (tests; the server itself keeps the
+        connection for the life of the process)."""
+        if not WebServer._stateConnected:
+            return
+        WebServer._stateConnected = False
+        bridge = StateManagerBridge.instance
+        for signal, handler in (
+                (bridge.state_updated, WebServer.on_program_state_update),
+                (bridge.state_big_change, WebServer.on_big_change)):
+            try:
+                signal.disconnect(handler)
+            except Exception:
+                pass
+
     def on_program_state_update(changes):
         if not changes:
             return
@@ -1588,8 +1641,9 @@ class WebServer:
         and now, as before.
 
         Queues and notifies only under _delta_cond, so it may be called
-        holding StateManager.lock (SaveState notifies inside it; a GUI-thread
-        write reaches this directly through the bridge, pitfalls #17)."""
+        holding StateManager.lock (SaveState notifies inside it, pitfalls
+        #17). The bridge queues it to the main thread behind the deltas
+        published before it (connect_state)."""
         WebServer._after_pending_deltas(WebServer.ws_program_state)
 
     # ── The pending values' notice (ADR-005 S4u) ─────────────────────
@@ -1979,13 +2033,12 @@ class WebServer:
         publishes, on its thread -- and the push then goes back to the main
         thread (GuiExecutor.later) before it queues for the flusher
         (_after_pending_deltas, which sends it after the deltas queued so
-        far). A publish on another thread queues its delta to the main
-        thread too (the bridge's state_updated, emitted inside the publish,
-        before the WhenPublished callbacks run), so the push lands behind
-        it. Queued for the flusher straight from the closing thread, it went
-        out ahead of that delta: the full state at the new revision, then
-        its delta (ADR-005 S-final SF-6c review; until SF-6c the closing
-        thread was the main thread, where the delta was delivered directly).
+        far). A publish on any thread queues its delta to the main
+        thread (connect_state: the bridge's state_updated, emitted inside
+        the publish, before the WhenPublished callbacks run), so the push
+        lands behind it. Queued for the flusher straight from the closing
+        thread, it went out ahead of that delta: the full state at the new
+        revision, then its delta (ADR-005 S-final SF-6c review).
         Never waited for: the callback may run inside StateManager.lock
         (pitfalls #17)."""
         def push():

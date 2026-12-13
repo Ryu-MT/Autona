@@ -390,6 +390,144 @@ def test_the_batches_reach_a_client_unchanged_and_in_order(
             "revision", "delta_index", "first_revision", "delta"]
 
 
+# ── the order the save cycles arrive in ──────────────────────────────────
+# A batch is its arrivals' rows in arrival order, labelled from the first
+# arrival's revision to the highest, and a client applies it as that run of
+# revisions. The real state layer and bridge, wired as WebServer() wires
+# them (connect_state): a cycle published on another thread (a request
+# thread, a job) keeps its place among the main thread's. Through the
+# bridge's AutoConnection it did not -- the main thread's reached the flusher
+# at once, the other thread's only when the main thread was back in its
+# event loop: a set load's clear (the request thread) landed after the set
+# the main thread applied, and a client kept the blank players and the 0-0.
+
+ORDER_ROOT = "delta_order"
+
+
+def _applyRows(state, rows):
+    """web/src/stateDelta.js for the dict rows these tests make."""
+    for row in rows:
+        node = state
+        for key in row["path"][:-1]:
+            node = node.setdefault(key, {})
+        if row["action"] == "dictionary_item_removed":
+            node.pop(row["path"][-1], None)
+        else:
+            node[row["path"][-1]] = row["value"]
+
+
+@pytest.fixture
+def ordered(autonaApp, monkeypatch):
+    """The bridge's state channels wired to the flusher (driven with no
+    thread, on a stopped clock: nothing goes out until it is fired) and the
+    arrivals recorded: (revision, thread). Yields a namespace with
+    `write(values)` -- one save cycle on this (the main) thread -- and
+    `elsewhere(values)` -- one on another thread, waited for."""
+    from qtpy.QtWidgets import QApplication
+
+    from src.core.StateManager import StateManager
+
+    debounce = _Debounce(monkeypatch)
+    arrivals = []
+    deliver = WebServer.on_program_state_update
+
+    def recording(changes):
+        arrivals.append((changes.get("revision"), threading.current_thread()))
+        deliver(changes)
+
+    monkeypatch.setattr(WebServer, "on_program_state_update", recording)
+
+    def write(values):
+        with StateManager.SaveBlock():
+            for key, value in values.items():
+                StateManager.Set(f"{ORDER_ROOT}.{key}", value)
+
+    def elsewhere(values):
+        thread = threading.Thread(target=write, args=(values,), daemon=True)
+        thread.start()
+        thread.join(10)
+        assert not thread.is_alive()
+
+    def deliverQueued():
+        for _ in range(3):
+            QApplication.processEvents()
+
+    WebServer.connect_state()
+    try:
+        # What the client had: the state up to here, sent and taken.
+        write({"name": "Aster", "score": 2, "match": "Winners Final"})
+        deliverQueued()
+        debounce._fireUntil(None)
+        debounce.sent.clear()
+        arrivals.clear()
+        yield types.SimpleNamespace(
+            debounce=debounce, arrivals=arrivals, write=write,
+            elsewhere=elsewhere, deliverQueued=deliverQueued,
+            client=StateManager.GetFullState())
+    finally:
+        WebServer.disconnect_state()
+        StateManager.Unset(ORDER_ROOT)
+        deliverQueued()
+
+
+def test_a_cycle_published_off_the_main_thread_keeps_its_place(ordered):
+    from src.core.StateManager import StateManager
+
+    first = ordered.client["revision"] + 1
+    # The batch is open (a main-thread cycle: the statistics' answer), the
+    # set load's clear is published on the request thread, then the main
+    # thread applies the fetched set -- before it is back in its event loop.
+    ordered.write({"stats": "asked"})
+    ordered.elsewhere({"name": "", "score": 0})
+    ordered.write({"name": "Cedar", "score": 3, "match": "Losers Final"})
+    ordered.deliverQueued()
+    ordered.debounce._fireUntil(None)
+
+    payloads = [args[0] for _ms, event, args, _kw in ordered.debounce.sent
+                if event == "program_state_update"]
+    assert [(p["first_revision"], p["revision"]) for p in payloads] == [
+        (first, first + 2)]
+    client = ordered.client["state"]
+    _applyRows(client, payloads[0]["delta"])
+    assert client[ORDER_ROOT] == StateManager.Get(ORDER_ROOT) == {
+        "name": "Cedar", "score": 3, "match": "Losers Final",
+        "stats": "asked"}
+    main = threading.main_thread()
+    assert ordered.arrivals == [(first, main), (first + 1, main),
+                                (first + 2, main)]
+
+
+def test_a_big_change_waits_for_the_cycles_published_before_it(
+        ordered, monkeypatch):
+    from src.core.StateManager import StateManager
+
+    _fullStateOnTheWire(monkeypatch, [])
+    # The fixture has already written delta_order, so these 101 keys are 101
+    # rows: the preparation write is itself a big change. It is sent and
+    # cleared below; the 101 changed rows further down are the one under test.
+    ordered.write({f"row{i}": i for i in range(101)})
+    ordered.deliverQueued()
+    ordered.debounce._fireUntil(None)
+    ordered.debounce.sent.clear()
+    ordered.arrivals.clear()
+    first = StateManager.revision + 1
+    # A cycle on another thread, then a big change (over 100 rows) on the
+    # main thread, the flusher taking whatever it has after each.
+    ordered.elsewhere({"name": "Cedar"})
+    ordered.debounce._fireUntil(None)
+    ordered.write({f"row{i}": i + 1 for i in range(101)})
+    ordered.debounce._fireUntil(None)
+    ordered.deliverQueued()
+    ordered.debounce._fireUntil(None)
+
+    sent = [(event, args[0]["revision"]) if event == "program_state_update"
+            else (event, None)
+            for _ms, event, args, _kw in ordered.debounce.sent]
+    assert sent == [("program_state_update", first), ("program_state", None)]
+    main = threading.main_thread()
+    assert ordered.arrivals == [(first, main)]
+
+
 # ── the flusher thread ───────────────────────────────────────────────────
 
 FLUSHER = "AutonaWebServerDeltas"
@@ -727,8 +865,9 @@ def test_what_waited_for_a_batch_a_stuck_flusher_left_runs_after_a_restart(
 
 def test_a_writer_holding_the_state_lock_never_waits_on_the_flusher(
         flusher):
-    # pitfalls #17: on_program_state_update runs under
-    # StateManager.lock when the write was on the GUI thread. Here the
+    # pitfalls #17: on_program_state_update may be called under
+    # StateManager.lock (the bridge queues it to the main thread,
+    # connect_state, but nothing in it may count on that). Here the
     # flusher's send needs that lock (as its full-state fallback does): the
     # writer must still get through while the flusher is stuck behind it.
     from src.core.StateManager import StateManager
@@ -763,9 +902,10 @@ def test_a_writer_holding_the_state_lock_never_waits_on_the_flusher(
 
 # ── a big change's full state ────────────────────────────────────────────
 # state_big_change (a save cycle over 100 rows) is notified inside
-# StateManager.lock, and a GUI-thread write reaches on_big_change directly
-# through the bridge. It queues the full state for the flusher, behind the
-# deltas queued ahead of it, and never sends from the caller's thread.
+# StateManager.lock; the bridge queues it to the main thread
+# (connect_state), but it may be called under the lock. It queues the full
+# state for the flusher, behind the deltas queued ahead of it, and never
+# sends from the caller's thread.
 
 
 def _fullStateOnTheWire(monkeypatch, ran):
