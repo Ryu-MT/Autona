@@ -35,12 +35,13 @@ These kinds live here:
 - 配信設定's (ADR-005 S4e): core's StreamService -- the channels, the stream
   org's assets, the thumbnail options and the thumbnail job -- and the
   destination / title through AutonaActions, in both shells, on the calling
-  thread (no board). The Stream page renders what was written.
+  thread (no board). The Setup page's stream cards render what was written.
 - 大会情報's (ADR-005 S4g): core's TournamentService (the set / clear and
   its status), TournamentInfoService (the five fields), TournamentMedia
   Service (the icon / banner) and ColorService (the tournament colours), in
   both shells, on the calling thread -- but the set / clear, which core
-  runs on the main thread. The Event page renders what was written.
+  runs on the main thread. The Setup page's tournament cards render what
+  was written.
 - the player slots' (ADR-005 S3e-4): the Web's player edit (v1's PATCH
   players and the legacy update-team) and the tag lookup -- core's
   PlayerService.ApplyData, through the board host like the S2 ones.
@@ -1070,7 +1071,7 @@ def cancel_archive_worker_install(revision):
 
 
 # ── 配信設定 (ADR-005 S4e) ─────────────────────────────────────────────
-# The Stream page's: core's StreamService (and AutonaActions for the two
+# The Setup page's stream cards': core's StreamService (and AutonaActions for the two
 # state fields), in both shells, on the calling thread -- there is no board.
 # The v1 routes validate; these apply.
 

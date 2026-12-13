@@ -121,10 +121,9 @@ def test_the_page_is_a_web_panel_and_a_menu_page():
     # A menu page: the window does not reopen on it (ADR-005 S-final
     # SF-5b-3: src/AutonaWindowState.py).
     assert AutonaWindowState.MENU_PAGES[-1] == "assets"
-    # Both "Add game assets" entries (the AppShell's Help & Settings menu and
-    # its game menu) open it.
+    # The "Add game assets" entry of the AppShell's Help & Settings menu opens
+    # it (the sidebar header's game menu, which had a second one, went with
+    # the Setup page).
     shell = WEB / "AppShell"
     footer = (shell / "Footer.tsx").read_text(encoding="utf-8")
-    header = (shell / "Header.tsx").read_text(encoding="utf-8")
     assert footer.count('open("assets")') == 1
-    assert header.count('go("assets")') == 1

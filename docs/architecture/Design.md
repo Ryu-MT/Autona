@@ -307,12 +307,12 @@ held のボードは「反映」を押すまで配信自体が保留されるの
 
 ### 4.1 デスクトップのウィンドウ
 
-`src/Autona.py` の `Window`（QMainWindow）の中身は**共有ビュー `AutonaWebPanelHost` 1 枚**。ホストは AppShell（`/web/app/<panel>`）を読み、サイドバー・ヘッダー（大会・ゲーム・MOD・対戦形式）・フッター（Help & Settings・実行中の仕事）は AppShell のもの。
+`src/Autona.py` の `Window`（QMainWindow）の中身は**共有ビュー `AutonaWebPanelHost` 1 枚**。ホストは AppShell（`/web/app/<panel>`）を読み、サイドバー（ヘッダーは大会名・ゲーム名の表示と折りたたみボタンだけ。表示を押すと事前設定ページへ移る）・フッター（Help & Settings・実行中の仕事）は AppShell のもの。大会・ゲーム・MOD・対戦形式は事前設定ページ（`setup`）のカード。
 
 - **ページの切り替え**: AppShell のナビは `history.replaceState`（遷移にならない）。ホストは `urlChanged` でページを読み（`AppPanelOf`）、ウィンドウは覚えるページを変わるたびに保存する（`AutonaWindowState`）。外から開くのは `Window.OpenPanel(名前)`。
 - **起動**: `main.py` が起動直後にネイティブのスプラッシュを出し（`src/autona_splash.py`。Windows の layered window を専用スレッドが持つ。出せなければ no-op）、`show()` → ローディングのスピナー → 初回の描画の後に Web サーバー起動 → ホストがビューを建てて読み込み、最初の読み込みの終わりでスピナーを外す。順序とログ（`STARTUP phase=...`）は [ADR-003](../decisions/ADR-003-startup-architecture.md)。スピナーが外れない経路を作らない（外すのは最初の読み込みの終わり・Web サーバーの起動失敗・上限 `Window.SPINNER_CAP_MS`）。
 - **失敗の表示**: Web サーバーの起動失敗はホストの案内文（`ShowStartFailure`）、読み込みの失敗は再試行の表示（`ShowLoadFailure`）。ダイアログは出さない。`QMessageBox` は初回起動の LAN の確認だけ。
-- **ウィンドウが持つもの**: 常に最前面（Window の bool。保存しない）、ゲーム変更の通知は中継しない（`bootstrap.wire_web_server` が Bridge の `game_loaded` に繋ぐ）、大会の設定 / 解除はしない（AppShell と EVENT ページが v1 で `TournamentService` を呼ぶ）。
+- **ウィンドウが持つもの**: 常に最前面（Window の bool。保存しない）、ゲーム変更の通知は中継しない（`bootstrap.wire_web_server` が Bridge の `game_loaded` に繋ぐ）、大会の設定 / 解除はしない（事前設定ページが v1 で `TournamentService` を呼ぶ）。
 
 #### 4.1.1 ページ一覧
 
@@ -320,8 +320,7 @@ held のボードは「反映」を押すまで配信自体が保留されるの
 
 | ナビのキー | ページ | 責務 | 書き手 / 正本 |
 |-----------|------|------|--------------|
-| `event` | Tournament Info | 大会の設定・再取得・解除、大会情報、ゲーム選択、大会カラー、アイコン / バナー | `TournamentService`・`TournamentInfoService`・`TournamentMediaService`・`ColorService` |
-| `stream` | Stream Settings | 配信先・タイトル・団体素材・配信サムネ | `StreamService` |
+| `setup` | Setup | 1 ページの縦スクロールに、大会の設定・再取得・解除、対戦形式、大会情報とゲーム選択（直下に MOD のスイッチ）、大会カラー、アイコン / バナー、そして「配信チャンネル」の見出しの下に配信先・タイトル・団体素材・配信サムネ。旧 `event` / `stream`（別名は無い）とサイドバー上部の大会・ゲーム・対戦形式・MOD を 1 つにした。大会の読み込みに失敗すると、ほかのページには通知が出てこのページへ移るボタンが付く | `TournamentService`・`TournamentInfoService`・`TournamentMediaService`・`ColorService`・`StreamService`・`SetBattleFormat` |
 | `scoreboard` | Scoreboard | スコア入力・選手編集・match バー・反映・X 投稿・セット選択 / 配信台のダイアログ。形式は 1v1 / チーム / クルー | `AutonaActions`・`PlayerService`・`CrewBattleService`・`SetFollowService` |
 | `board` | Board | 配信用スコアボードのデザイン選択・OBS 用 URL の案内（対戦形式に連動。Team / Crew はボード番号つき） | `LayoutCatalog` |
 | `effects` | Effects | 勝者ポップアップの OBS 用 URL の案内（対戦形式に連動）。ファイルのパスは出さない | （読むだけ。対戦形式は `GET /battle-format`） |
@@ -335,7 +334,7 @@ held のボードは「反映」を押すまで配信自体が保留されるの
 | `archive` | Archive Clipper | 配信アーカイブをセットごとに区切って書き出す（§4.2.5） | `ArchiveJobService` ほか |
 | `plugins` | Plugins | プラグインの一覧・導入・設定・更新（ADR-009） | `PluginService` ほか |
 
-サイドバーのカテゴリは Scoreboard / 設定系 / 各種データ（`stats`・`playerBrowser`）/ プラグイン（`archive`・`plugins`）。デスクトップの共有ビューでは、導入済みのプラグイン（builtin を除く）がこの見出しの下に自動で項目として並び（`usePluginNavItems.ts`。`GET /plugins` を読み込み・focus・再表示・管理ページの読み直しで読む）、押すと管理ページでそのプラグインを開く（選択は `PluginsPage/pluginSelection.ts` のメモリ内ストアで受け渡し、URL には載せない）。ブラウザでは固定の 2 項目だけ。OBS に入れるのは http の URL で、ローカルファイルは勧めない（OBS が `out/program_state.json` を開いたままだと Autona の書き込みが失敗し、更新が届かなくなることがある）。
+サイドバーの先頭は見出しなしの 1 項目（`setup`）で、カテゴリは Scoreboard / 設定系 / 各種データ（`stats`・`playerBrowser`）/ プラグイン（`archive`・`plugins`）。デスクトップの共有ビューでは、導入済みのプラグイン（builtin を除く）がこの見出しの下に自動で項目として並び（`usePluginNavItems.ts`。`GET /plugins` を読み込み・focus・再表示・管理ページの読み直しで読む）、押すと管理ページでそのプラグインを開く（選択は `PluginsPage/pluginSelection.ts` のメモリ内ストアで受け渡し、URL には載せない）。ブラウザでは固定の 2 項目だけ。OBS に入れるのは http の URL で、ローカルファイルは勧めない（OBS が `out/program_state.json` を開いたままだと Autona の書き込みが失敗し、更新が届かなくなることがある）。
 
 Help & Settings から開く**メニューのページ**（サイドバーの項目ではない）: `settings`（一般・ネットワーク・言語・ホットキー）・`api`（リファレンスとテスター）・`companion`・`obs`・`about`・`assets`（ゲームアセットの追加）。メニューにはほかに「レイアウトフォルダを開く」（デスクトップのみ。`POST /layouts/folder:reveal`）がある。ナビをハイライトせず、終了時は直前のページを覚える。
 
@@ -344,7 +343,7 @@ Help & Settings から開く**メニューのページ**（サイドバーの項
 手順は §7.5。規約は次のとおり。
 
 - **ページを開いていなくても成立させる**: 起動時に要る state のシード・正規化・廃止キーの掃除はページではなく `src/core/StateSchema.py`（`SeedPanelState()` / `SeedBoard()`）に置く。`Window._SeedPanelState()` はその呼び出し口で、1 つの SaveBlock に束ねる。新しいボードの中身は `AutonaActions.SeedFreshBoard()` が書き、両シェルとも起動時に 3 つ作る（`AutonaActions.MakeBoards()`。起動 1 回だけ。生きているボードに `SeedBoard` を呼ばない）。
-- ページを消すときは、保存された `lastPanel` がその名前でも `RestorePanel` が `WEB_PANELS` に無い名前を既定（`event`）に倒す。
+- ページを消すときは、保存された `lastPanel` がその名前でも `RestorePanel` が `WEB_PANELS` に無い名前を既定（`setup`）に倒す（旧 `event` / `stream` を保存していた場合もここで `setup` で開く）。
 
 ### 4.2 React Web UI
 
@@ -360,9 +359,9 @@ Help & Settings から開く**メニューのページ**（サイドバーの項
 
 #### 4.2.2 AppShell（`web/src/AppShell/`）
 
-- 構成: サイドバー（`Header.tsx` = 大会・ゲーム・MOD・対戦形式、`Nav.tsx` = `navSections.json`、`Footer.tsx` = Help & Settings と実行中の仕事）+ ページ（`PanelContent`）。`PanelShell` と共通の準備は `usePanelShellSetup`。
+- 構成: サイドバー（`Header.tsx` = 大会名・ゲーム名の表示（押すと事前設定ページ）と折りたたみボタン、`Nav.tsx` = `navSections.json`、`Footer.tsx` = Help & Settings と実行中の仕事）+ ページ（`PanelContent`）。`PanelShell` と共通の準備は `usePanelShellSetup`。
 - サイドバーが横にある間はページのブレークポイントをサイドバーの幅だけずらしたテーマ（`themes.js` の `themeBeside`）で描く。折りたたみは URL のクエリ `nav=collapsed` に replace で書き、デスクトップのホストが読んで QSettings に保存する。600px 未満はドロワー。
-- ゲーム・大会・対戦形式の操作は v1 を呼ぶだけで、選んだ値は答えの後の読み直しまで保つ（後から押した方が勝つ）。大会の読み込みの失敗は `tournamentInfo.load` から revision ごとに 1 回通知する（`told=<revision>` を URL に持ち、ビューの読み直しで二重に出さない）。
+- 事前設定ページのゲーム・大会・対戦形式の操作は v1 を呼ぶだけで、選んだ値は答えの後の読み直しまで保つ（後から押した方が勝つ）。大会の読み込みの失敗は `tournamentInfo.load` から revision ごとに 1 回通知する（`told=<revision>` を URL に持ち、ビューの読み直しで二重に出さない）。
 - Help の分岐は `useShellAccess({withToken: false})`: 共有ビューではシェル要求（最前面・更新の確認・外部アドレス）、ブラウザ・ヘッドレスではそれらを出さない。外部アドレスは `src/AutonaExternalLinks.py` の表と `web/src/AppShell/externalLinks.ts` の写し。
 - 文言は i18next の `app_*`（en / ja）。
 

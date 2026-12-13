@@ -8,8 +8,8 @@ import {iconUrl} from "./navTable";
 // told.
 
 // The Qt sidebar's (src/AutonaSidebar.py until ADR-005 S-final SF-5b-3):
-// its width, the height of every row (nav item, pulldown, format segment)
-// and the gold outline of a pick still missing (the tournament, the game).
+// its width, the height of every row (nav item, pulldown) and the gold
+// outline of a pick still missing (no pulldown asks for it now).
 export const SIDEBAR_WIDTH = 196;
 export const ROW_HEIGHT = 26;
 export const ATTENTION_COLOR = "#f0a500";
@@ -46,9 +46,9 @@ export function useReport(tell: Tell, tokenText: () => string,
     }, [tell, tokenText, failedText]);
 }
 
-// The Qt sidebar's three pulldowns (tournament / game / Help & Settings):
-// one look -- an icon, the text cut short when too long, the chevron -- and
-// the gold outline while the pick is missing.
+// The Qt sidebar's pulldown button, now the footer's Help & Settings only:
+// an icon, the text cut short when too long, the chevron -- and the gold
+// outline while a pick is missing (`attention`).
 export const Pulldown = React.forwardRef<HTMLButtonElement, {
     icon: string;
     text: string;

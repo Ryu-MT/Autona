@@ -418,7 +418,7 @@ COMMENTARY_SLOT_KEYS = (
 # The strings are unchanged, so an existing out/program_state.json still
 # matches. The Qt tab (and the .ui whose objectNames these were, which
 # tests/test_objectname_keypath_contract.py pinned) went in ADR-005 S4g: the
-# React Event page writes the same keys through /api/v1.
+# React Setup page writes the same keys through /api/v1.
 TOURNAMENT_NAME_KEY = "tournamentName"
 TOURNAMENT_EVENT_NAME_KEY = "eventName"
 TOURNAMENT_ADDRESS_KEY = "address"

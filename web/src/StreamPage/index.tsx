@@ -5,14 +5,12 @@ import {
     Box,
     Button,
     CircularProgress,
-    Stack,
     Typography,
 } from "@mui/material";
 import i18n from "../i18n/config";
 import {ReduxState} from "../redux/store";
 import {apiDelete, apiErrorStatus, apiPost, apiPut} from "../api";
-import {FeedbackProvider, showSnackbar} from "../ScoreboardPage/Feedback";
-import {usePanelShell} from "../PanelShell/context";
+import {showSnackbar} from "../ScoreboardPage/Feedback";
 import {
     WRITE_OPTIONS,
     getWithRetry,
@@ -36,10 +34,10 @@ import {
 } from "./Cards";
 import {ChannelForm} from "./Dialogs";
 
-// The 配信設定 panel as a React page (ADR-005 S4e), /web/stream: the
-// destination, the broadcast title, the stream org's images and the stream
-// thumbnail. Shown in the desktop app's shared web view and in a browser
-// alike. It writes through /api/v1 only -- core's StreamService does the
+// The stream half of the Setup page (ADR-005 S4e; the 配信設定 panel's page
+// until the Setup page took it in, SetupPage/index.tsx): the destination, the
+// broadcast title, the stream org's images and the stream thumbnail. Only the
+// cards are drawn (no <main> of its own). It writes through /api/v1 only -- core's StreamService does the
 // work -- and renders the state it gets over Socket.IO (stream.*). The
 // channels and the thumbnail options are settings, not state: read when
 // the page loads and taken from each write's answer.
@@ -76,8 +74,7 @@ function readThumbnail(raw: Partial<StreamThumbnail> | undefined): StreamThumbna
 // What a refused write says; null: nothing (the caller tells it).
 type Refusal = (status: number | undefined) => string | null;
 
-function StreamContent() {
-    const {language} = usePanelShell();
+export function StreamContent() {
     const stream = useSelector((state: ReduxState) =>
         (state.autonaState.autonaState as unknown as {
             stream?: StreamState;
@@ -91,14 +88,6 @@ function StreamContent() {
     // page without it) is told once: every write after it is refused too.
     const toldToken = React.useRef(false);
     const serial = useSerialRequests();
-
-    React.useEffect(() => {
-        const previous = document.title;
-        document.title = `Autona ${i18n.t("stream_title")}`;
-        return () => {
-            document.title = previous;
-        };
-    }, [language]);
 
     React.useEffect(() => {
         let live = true;
@@ -268,24 +257,21 @@ function StreamContent() {
 
     if (loadFailed) {
         return (
-            <Box component="main" sx={{p: 3}}>
-                <Alert
-                    severity="error"
-                    action={
-                        <Button color="inherit" size="small" onClick={reload}>
-                            {i18n.t("stream_reload")}
-                        </Button>
-                    }
-                >
-                    {i18n.t("stream_load_failed")}
-                </Alert>
-            </Box>
+            <Alert
+                severity="error"
+                action={
+                    <Button color="inherit" size="small" onClick={reload}>
+                        {i18n.t("stream_reload")}
+                    </Button>
+                }
+            >
+                {i18n.t("stream_load_failed")}
+            </Alert>
         );
     }
     if (!channels || !options) {
         return (
-            <Box component="main" sx={{p: 3, display: "flex", gap: 1,
-                                       alignItems: "center"}}>
+            <Box sx={{display: "flex", gap: 1, alignItems: "center"}}>
                 <CircularProgress size={20}/>
                 <Typography>{i18n.t("stream_loading")}</Typography>
             </Box>
@@ -293,44 +279,33 @@ function StreamContent() {
     }
 
     return (
-        <Box component="main"
-             sx={{minHeight: "100vh", bgcolor: "background.default", p: 2}}>
-            <Stack spacing={2} sx={{maxWidth: 720, mx: "auto"}}>
-                <DestinationCard
-                    channels={channels}
-                    url={stream?.url ?? ""}
-                    choose={sendUrl}
-                    sendUrl={sendUrl}
-                    addChannel={addChannel}
-                    updateChannel={updateChannel}
-                    deleteChannel={deleteChannel}
-                />
-                <TitleCard
-                    title={stream?.title ?? ""}
-                    titleAuto={stream?.titleAuto}
-                    send={sendTitle}
-                />
-                <OrgAssetsCard
-                    iconVersion={stream?.orgIconVersion ?? 0}
-                    thumbVersion={stream?.orgThumbVersion ?? 0}
-                    upload={upload}
-                    reset={resetOrg}
-                />
-                <ThumbnailCard
-                    options={options}
-                    thumbnail={readThumbnail(stream?.thumbnail)}
-                    setOption={setOption}
-                    generate={generate}
-                />
-            </Stack>
-        </Box>
-    );
-}
-
-export default function StreamPage() {
-    return (
-        <FeedbackProvider>
-            <StreamContent/>
-        </FeedbackProvider>
+        <>
+            <DestinationCard
+                channels={channels}
+                url={stream?.url ?? ""}
+                choose={sendUrl}
+                sendUrl={sendUrl}
+                addChannel={addChannel}
+                updateChannel={updateChannel}
+                deleteChannel={deleteChannel}
+            />
+            <TitleCard
+                title={stream?.title ?? ""}
+                titleAuto={stream?.titleAuto}
+                send={sendTitle}
+            />
+            <OrgAssetsCard
+                iconVersion={stream?.orgIconVersion ?? 0}
+                thumbVersion={stream?.orgThumbVersion ?? 0}
+                upload={upload}
+                reset={resetOrg}
+            />
+            <ThumbnailCard
+                options={options}
+                thumbnail={readThumbnail(stream?.thumbnail)}
+                setOption={setOption}
+                generate={generate}
+            />
+        </>
     );
 }

@@ -17,10 +17,12 @@ import {MEDIA_UPLOAD_ACCEPT} from "../PanelShell/imageUpload";
 import {ColorRow, ColorKind} from "../CommentaryPage/SideCards";
 import {ConfirmDialog} from "../StreamPage/Dialogs";
 
-// The Event page's four cards (ADR-005 S4g), the Qt 大会情報 panel's
-// groups: the start.gg tournament, the tournament's details (the five
-// fields and the game), its colours and its icon / banner. They draw the
-// state (tournamentInfo.*, game) and ask the page to write.
+// The tournament cards (ADR-005 S4g), the Qt 大会情報 panel's groups, now
+// the first cards of the Setup page: the start.gg tournament, the
+// tournament's details (the five fields and the game), its colours and its
+// icon / banner. They draw the state (tournamentInfo.*, game) and ask the
+// page to write. CardFrame / Note are the Setup page's other cards' frame
+// too.
 
 // tournamentInfo.load: how the newest set / clear of the tournament went
 // (core/TournamentService, S4g review M1). `revision` counts the sets /
@@ -54,6 +56,16 @@ export interface InfoFields {
     address: string;
     numEntrants: number;
     startAtDate: string;
+}
+
+// tournamentInfo.load as the state has it, whatever shape it is in.
+export function readLoad(raw: Partial<TournamentLoad> | undefined): TournamentLoad {
+    const load = raw && typeof raw === "object" ? raw : {};
+    return {
+        status: load.status ?? "idle",
+        error: typeof load.error === "string" ? load.error : "",
+        revision: typeof load.revision === "number" ? load.revision : 0,
+    };
 }
 
 export const BUSY_STATUSES = new Set(["resolving", "loading"]);
@@ -99,7 +111,7 @@ export function isKnownHiveeOrigin(origin: string): boolean {
         || host === "127.0.0.1" || host === "[::1]";
 }
 
-function CardFrame({title, children}: {
+export function CardFrame({title, children}: {
     title: string;
     children: React.ReactNode;
 }) {
@@ -117,7 +129,7 @@ function CardFrame({title, children}: {
     );
 }
 
-function Note({children}: {children: React.ReactNode}) {
+export function Note({children}: {children: React.ReactNode}) {
     return (
         <Typography variant="body2" color="text.secondary">
             {children}
@@ -127,7 +139,6 @@ function Note({children}: {children: React.ReactNode}) {
 
 // ── start.gg の大会 ──────────────────────────────────────────────────────
 
-// Also the AppShell's tournament dialog's (S-final SF-5a-3).
 export function statusText(status: TournamentLoad): string {
     switch (status.status) {
         case "resolving":
@@ -157,7 +168,6 @@ export function statusText(status: TournamentLoad): string {
 // send what is shown -- an old URL typed before another writer's set is
 // never set over it (S4g review M3). A set that changes nothing (refused,
 // an admin URL that stood for no event) leaves the typing to be corrected.
-// Also the AppShell's tournament dialog's (S-final SF-5a-3).
 export function useUrlField(url: string): [string, (text: string | null) => void] {
     const [draft, setDraft] = React.useState<string | null>(null);
     const [seen, setSeen] = React.useState(url);
@@ -267,6 +277,8 @@ export function TournamentCard({url, load, waiting, sent, setTournament,
                 placeholder="https://www.start.gg/tournament/…/event/…"
                 value={shown}
                 onChange={(event) => type(event.target.value)}
+                // The AppShell's load-failure notice puts the focus here.
+                slotProps={{htmlInput: {"data-testid": "setup-tournament-url"}}}
             />
             {hiveeKey && saveHiveeKey && clearHiveeKey && (
                 <HiveeKeyField status={hiveeKey} busy={busy}
@@ -346,13 +358,25 @@ export function isSendableDay(value: string): boolean {
     return year >= 2000 && year <= 2999;
 }
 
+// The games by name, the name or the codename lower-cased (the order the
+// sidebar's game menu had).
+export function gamesByName(games: Record<string, GameEntry>): string[] {
+    const name = (codename: string) =>
+        (games[codename]?.name || codename).toLowerCase();
+    return Object.keys(games).sort((a, b) => {
+        const left = name(a);
+        const right = name(b);
+        return left < right ? -1 : left > right ? 1 : 0;
+    });
+}
+
 function gameLogo(codename: string): string {
     return `${BASE_URL}/user_data/games/${encodeURIComponent(codename)}`
         + "/base_files/logo.png";
 }
 
 export function InfoCard({info, games, game, sendField, chooseGame,
-                          refuseEntrants}: {
+                          refuseEntrants, belowGame}: {
     info: Partial<Record<keyof InfoFields, unknown>>;
     games: Record<string, GameEntry>;
     // state.game.codename: the game loaded ("" none).
@@ -360,6 +384,8 @@ export function InfoCard({info, games, game, sendField, chooseGame,
     sendField: (fields: Partial<InfoFields>) => Promise<unknown>;
     chooseGame: (codename: string) => Promise<unknown>;
     refuseEntrants: () => void;
+    // What goes right under the game field (the modded content switch).
+    belowGame?: React.ReactNode;
 }) {
     const text = (key: keyof InfoFields) => {
         const value = info[key];
@@ -405,7 +431,7 @@ export function InfoCard({info, games, game, sendField, chooseGame,
         [sendField]));
 
     const [shownGame, pickGame] = useStateChoice(game, chooseGame);
-    const codenames = Object.keys(games);
+    const codenames = gamesByName(games);
     // A game the list does not have (a rescan dropped it) is shown as none.
     const value = codenames.includes(shownGame) ? shownGame : "";
 
@@ -468,6 +494,7 @@ export function InfoCard({info, games, game, sendField, chooseGame,
                     </MenuItem>
                 ))}
             </TextField>
+            {belowGame}
         </CardFrame>
     );
 }

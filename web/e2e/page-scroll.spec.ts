@@ -7,7 +7,7 @@ import {keepLocal, serverUrl} from "./server";
 // window. Checked with the mouse wheel, as a user scrolls.
 
 const PANELS = [
-    "shell-check", "commentary", "stream", "event", "top8", "stats",
+    "shell-check", "commentary", "setup", "top8", "stats",
     "statsPreview", "playerBrowser", "thumbnail", "result", "board",
     "scoreboard", "settings", "effects",
 ];
@@ -41,7 +41,7 @@ for (const route of ["/scoreboard", "/team"]) {
 }
 
 test("a shared-view page has the themed (thin, not Chromium's bright) scrollbar", async ({page}) => {
-    await page.goto(serverUrl("/web/stream?desktop=1&lng=en"));
+    await page.goto(serverUrl("/web/setup?desktop=1&lng=en"));
     await expect(page.locator("html")).toHaveClass(/panel-shell/);
     const style = await page.evaluate(() => {
         const cs = getComputedStyle(document.documentElement);

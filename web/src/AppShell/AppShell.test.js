@@ -14,18 +14,16 @@ import {
     receiveShellResult,
     receiveShellState,
 } from "../PanelShell/hostApi";
-import {WRITE_TIMEOUT_MS} from "../PanelShell/requests";
 import AppShell from "./index";
 import {MENU_PAGES, NAV_SECTIONS} from "./navTable";
 import {BUSINESS_INQUIRY_EMAIL, BUSINESS_INQUIRY_URL, DISCORD_URL} from "./externalLinks";
-import {FORMATS, gamesByName} from "./Header";
 import {setPluginSelection} from "../PluginsPage/pluginSelection";
 
 // The AppShell (ADR-005 S-final SF-5a-3): /web/app/:panel, the panel's page
-// inside the Qt main window's frame -- the navigation, the header
-// (tournament, game, modded content, battle format) and the footer (Help &
-// Settings, what the app is busy with), all through /api/v1 and the shell
-// requests.
+// inside the Qt main window's frame -- the navigation, the header (the
+// collapse button; the tournament, game, modded content and battle format
+// are the Setup page's) and the footer (Help & Settings, what the app is busy
+// with), all through /api/v1 and the shell requests.
 
 jest.setTimeout(20000);
 
@@ -70,13 +68,6 @@ jest.mock("../PanelShell/registry", () => {
 
 const socket = require("../websocketConnection").default.instance();
 
-const GAMES = {
-    sf6: {name: "Street Fighter 6"},
-    ssbu: {name: "Super Smash Bros. Ultimate"},
-    abc: {name: "arcana heart"},
-    nameless: {},
-};
-
 let server;
 let revision = 0;
 
@@ -101,15 +92,8 @@ function refuse(status, code = "X") {
 function freshServer() {
     return {
         session: refuse(403, "FORBIDDEN"),
-        games: ok(200, GAMES),
-        format: {format: "singles", board: 1},
         status: ok(200, {revision: 0, jobs: []}),
         plugins: ok(200, []),
-        tournament: () => ok(202, {accepted: true,
-                                   operation: "tournament.load",
-                                   loadRevision: 4}),
-        game: () => ok(202, {accepted: true}),
-        put: () => ok(200, {...server.format, changed: true}),
         reveal: () => ok(200, undefined),
     };
 }
@@ -118,10 +102,6 @@ function calls(method, pathname) {
     return global.fetch.mock.calls.filter(([url, init]) =>
         (init?.method ?? "GET") === method
         && new URL(url).pathname === pathname);
-}
-
-function bodies(method, pathname) {
-    return calls(method, pathname).map(([, init]) => JSON.parse(init.body));
 }
 
 function setState(tournamentInfo = {}, game = {}) {
@@ -194,11 +174,6 @@ beforeEach(() => {
             switch (pathname) {
                 case "/api/v1/shell-session":
                     return server.session;
-                case "/api/v1/games":
-                    return server.games;
-                case "/api/v1/battle-format":
-                    return server.formatRead ? server.formatRead()
-                        : ok(200, server.format);
                 case "/api/v1/status":
                     return server.status;
                 case "/api/v1/plugins":
@@ -207,19 +182,8 @@ beforeEach(() => {
                     return refuse(404, "NOT_FOUND");
             }
         }
-        if (pathname === "/api/v1/tournament") {
-            return method === "POST" ? server.tournament(JSON.parse(init.body))
-                : ok(202, {accepted: true, operation: "tournament.clear",
-                           loadRevision: 5});
-        }
-        if (method === "POST" && pathname === "/api/v1/game") {
-            return server.game(JSON.parse(init.body));
-        }
         if (method === "POST" && pathname === "/api/v1/layouts/folder:reveal") {
             return server.reveal();
-        }
-        if (method === "PUT" && pathname === "/api/v1/battle-format") {
-            return server.put(JSON.parse(init.body));
         }
         return refuse(404, "NOT_FOUND");
     });
@@ -239,38 +203,46 @@ afterEach(async () => {
 // ── the frame and the navigation ────────────────────────────────────────
 
 test("the page named in the URL shows inside the frame", async () => {
-    await renderAt("/web/app/event?desktop=1&lng=en");
+    await renderAt("/web/app/setup?desktop=1&lng=en");
 
-    expect(screen.getByText("page event (event) desktop=true")).toBeInTheDocument();
+    expect(screen.getByText("page setup (setup) desktop=true")).toBeInTheDocument();
     expect(screen.getByTestId("app-sidebar")).toBeInTheDocument();
-    expect(screen.getByTestId("app-tournament")).toBeInTheDocument();
-    expect(screen.getByTestId("app-game")).toBeInTheDocument();
     expect(screen.getByTestId("app-help")).toBeInTheDocument();
+    // The header names the tournament and the game (no controls: they are
+    // the Setup page's).
+    expect(screen.getByTestId("app-tournament")).toBeInTheDocument();
+    expect(screen.queryByTestId("app-game")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", {name: i18n.t("app_hide_sidebar")}))
+        .toBeInTheDocument();
 });
 
-test("the navigation is the Qt sidebar's: its headings and items in order", async () => {
-    await renderAt("/web/app/event?lng=en");
+test("the navigation is the Qt sidebar's: its headings (the Setup item has none) and items in order", async () => {
+    await renderAt("/web/app/setup?lng=en");
     const nav = screen.getByRole("navigation", {name: i18n.t("app_navigation")});
     const lists = within(nav).getAllByRole("list");
 
     expect(lists.map((list) => list.getAttribute("aria-labelledby")))
-        .toEqual(NAV_SECTIONS.map((section) => `app-nav-${section.heading}`));
+        .toEqual(NAV_SECTIONS.map((section) => (
+            section.heading ? `app-nav-${section.heading}` : null)));
+    expect(NAV_SECTIONS[0].heading).toBeUndefined();
     lists.forEach((list, index) => {
         const section = NAV_SECTIONS[index];
-        expect(document.getElementById(`app-nav-${section.heading}`))
-            .toHaveTextContent(i18n.t(section.heading));
+        if (section.heading) {
+            expect(document.getElementById(`app-nav-${section.heading}`))
+                .toHaveTextContent(i18n.t(section.heading));
+        }
         expect(within(list).getAllByRole("button").map((item) => item.textContent))
             .toEqual(section.items.map((item) => i18n.t(item.label)));
     });
     expect(NAV_SECTIONS.flatMap((section) => section.items.map((item) => item.panel)))
-        .toEqual(["event", "stream", "scoreboard", "board", "thumbnail",
+        .toEqual(["setup", "scoreboard", "board", "thumbnail",
                   "result", "top8", "commentary", "statsPreview", "effects", "stats",
                   "playerBrowser", "archive", "plugins"]);
 });
 
 test("the archive item shows without asking whether its worker is there", async () => {
     // Its page installs the worker (ADR-006 A7): the navigation asks nothing.
-    await renderAt("/web/app/event?lng=en");
+    await renderAt("/web/app/setup?lng=en");
     expect(navButton("app_archive")).toBeInTheDocument();
     expect(global.fetch.mock.calls.map(([url]) => new URL(url).pathname))
         .not.toContain("/api/v1/archive/status");
@@ -280,25 +252,88 @@ test("the page shown is the highlighted item", async () => {
     await renderAt("/web/app/scoreboard?lng=en");
 
     expect(navButton("app_scoreboard")).toHaveAttribute("aria-current", "page");
-    expect(navButton("app_tournament_info")).not.toHaveAttribute("aria-current");
+    expect(navButton("app_setup")).not.toHaveAttribute("aria-current");
+});
+
+test("the header names the tournament and the game, in two lines", async () => {
+    setState({tournamentName: "  Autona Cup  "},
+             {codename: "ssbu", name: "Super Smash Bros. Ultimate", selected: true});
+    await renderAt("/web/app/top8?lng=en");
+
+    const header = screen.getByTestId("app-tournament");
+    expect(header).toHaveAccessibleName(i18n.t("app_open_setup"));
+    expect(within(header).getByText("Autona Cup")).toHaveAttribute("title", "Autona Cup");
+    expect(within(header).getByText("Super Smash Bros. Ultimate"))
+        .toHaveAttribute("title", "Super Smash Bros. Ultimate");
+    expect(header.textContent).toBe("Autona CupSuper Smash Bros. Ultimate");
+});
+
+test("the header says no tournament / no game when none is set or selected", async () => {
+    await renderAt("/web/app/top8?lng=en");
+    let header = screen.getByTestId("app-tournament");
+    expect(header).toHaveTextContent(i18n.t("app_no_tournament"));
+    expect(header).toHaveTextContent(i18n.t("app_no_game"));
+
+    // Unset: the name stays in the state but `selected` is false.
+    setState({tournamentName: "Cup"}, {codename: "sf6", name: "Street Fighter 6",
+                                       selected: false});
+    await settle();
+    header = screen.getByTestId("app-tournament");
+    expect(header).toHaveTextContent("Cup");
+    expect(header).toHaveTextContent(i18n.t("app_no_game"));
+    expect(header).not.toHaveTextContent("Street Fighter 6");
+});
+
+test("the header's text opens the Setup page, also while it shows", async () => {
+    await renderAt("/web/app/top8?desktop=1&lng=en");
+
+    fireEvent.click(screen.getByTestId("app-tournament"));
+    await settle();
+    expect(window.location.pathname).toBe("/web/app/setup");
+    expect(window.location.search).toBe("?desktop=1&lng=en");
+    expect(screen.getByText("page setup (setup) desktop=true")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("app-tournament"));
+    await settle();
+    expect(window.location.pathname).toBe("/web/app/setup");
+});
+
+test("the Setup item is the highlighted one on the Setup page", async () => {
+    await renderAt("/web/app/setup?lng=en");
+
+    expect(navButton("app_setup")).toHaveAttribute("aria-current", "page");
+    expect(navButton("app_scoreboard")).not.toHaveAttribute("aria-current");
+});
+
+test("the Setup item opens the Setup page without a reload", async () => {
+    await renderAt("/web/app/top8?desktop=1&lng=en");
+
+    fireEvent.click(navButton("app_setup"));
+    await settle();
+
+    expect(window.location.pathname).toBe("/web/app/setup");
+    expect(window.location.search).toBe("?desktop=1&lng=en");
+    expect(screen.getByText("page setup (setup) desktop=true")).toBeInTheDocument();
+    expect(navButton("app_setup")).toHaveAttribute("aria-current", "page");
 });
 
 test("an item moves to its page without a reload, keeping /web/app/ and the query", async () => {
-    await renderAt("/web/app/event?desktop=1&lng=en");
+    await renderAt("/web/app/setup?desktop=1&lng=en");
     const entries = window.history.length;
 
-    fireEvent.click(navButton("app_stream_settings"));
+    fireEvent.click(navButton("app_scoreboard"));
     await settle();
 
-    expect(window.location.pathname).toBe("/web/app/stream");
+    expect(window.location.pathname).toBe("/web/app/scoreboard");
     expect(window.location.search).toBe("?desktop=1&lng=en");
     expect(window.history.length).toBe(entries);
-    expect(screen.getByText("page stream (stream) desktop=true")).toBeInTheDocument();
-    expect(navButton("app_stream_settings")).toHaveAttribute("aria-current", "page");
+    expect(screen.getByText("page scoreboard (scoreboard) desktop=true"))
+        .toBeInTheDocument();
+    expect(navButton("app_scoreboard")).toHaveAttribute("aria-current", "page");
 });
 
 test("the desktop's navigate keeps the AppShell", async () => {
-    await renderAt("/web/app/event?desktop=1");
+    await renderAt("/web/app/setup?desktop=1");
 
     act(() => {
         window.autonaPanelShell.navigate("top8");
@@ -328,7 +363,7 @@ function query(name) {
 test("the sidebar hides and comes back, kept in the URL (replaced, no storage)", async () => {
     // SF-5b-3: nav=collapsed, which the desktop's view reads back into its
     // next load and the window saves between launches.
-    await renderAt("/web/app/event?desktop=1&lng=en");
+    await renderAt("/web/app/setup?desktop=1&lng=en");
     const stored = () => JSON.stringify([{...localStorage}, {...sessionStorage}]);
     const before = stored();
     const entries = window.history.length;
@@ -336,7 +371,7 @@ test("the sidebar hides and comes back, kept in the URL (replaced, no storage)",
     fireEvent.click(screen.getByRole("button", {name: i18n.t("app_hide_sidebar")}));
     await settle();
     expect(screen.queryByTestId("app-sidebar")).not.toBeInTheDocument();
-    expect(screen.getByText("page event (event) desktop=true")).toBeInTheDocument();
+    expect(screen.getByText("page setup (setup) desktop=true")).toBeInTheDocument();
     expect(query("nav")).toBe("collapsed");
     expect(query("desktop")).toBe("1");
     expect(query("lng")).toBe("en");
@@ -366,7 +401,7 @@ test.each([
     ["nav=", true],
     ["nav=COLLAPSED", true],
 ])("a page loaded with %s", async (search, shown) => {
-    await renderAt(`/web/app/event?${search}&lng=en`);
+    await renderAt(`/web/app/setup?${search}&lng=en`);
 
     if (shown) {
         expect(screen.getByTestId("app-sidebar")).toBeInTheDocument();
@@ -378,11 +413,10 @@ test.each([
 });
 
 test("the words follow lng=ja", async () => {
-    await renderAt("/web/app/event?lng=ja");
+    await renderAt("/web/app/setup?lng=ja");
 
-    expect(navButton("app_tournament_info")).toHaveTextContent("大会情報設定");
+    expect(navButton("app_setup")).toHaveTextContent("事前設定");
     expect(screen.getByTestId("app-help")).toHaveTextContent("ヘルプ＆設定");
-    expect(screen.getByTestId("app-tournament")).toHaveTextContent("大会を選ぶ");
 });
 
 
@@ -413,7 +447,7 @@ const LOADING = {revision: 1, jobs: [
     {id: 1, code: "assets_load", args: {codename: "ssbu"}, done: 1, total: 4}]};
 
 test("hidden, the sidebar leaves the status at the bottom left: one live region", async () => {
-    await renderAt("/web/app/event?lng=en");
+    await renderAt("/web/app/setup?lng=en");
     fireEvent.click(screen.getByRole("button", {name: i18n.t("app_hide_sidebar")}));
     await settle();
     server.status = ok(200, LOADING);
@@ -438,7 +472,7 @@ test("hidden, the sidebar leaves the status at the bottom left: one live region"
 });
 
 test("hiding and showing the sidebar puts the focus on the button that undoes it", async () => {
-    await renderAt("/web/app/event?lng=en");
+    await renderAt("/web/app/setup?lng=en");
     const hide = screen.getByRole("button", {name: i18n.t("app_hide_sidebar")});
     act(() => hide.focus());
     fireEvent.click(hide);
@@ -452,7 +486,7 @@ test("hiding and showing the sidebar puts the focus on the button that undoes it
 
 test("below 600 px the sidebar is a drawer, opened from a row above the page", async () => {
     viewWidth(500);
-    await renderAt("/web/app/event?lng=en");
+    await renderAt("/web/app/setup?lng=en");
     const content = screen.getByTestId("app-content");
     // In the row above the page, not over it.
     const opener = within(content).getByRole("button", {name: i18n.t("app_show_sidebar")});
@@ -471,454 +505,21 @@ test("below 600 px the sidebar is a drawer, opened from a row above the page", a
     fireEvent.click(opener);
     await settle();
     expect(screen.getByTestId("app-sidebar")).toBeVisible();
-    fireEvent.click(navButton("app_stream_settings"));
+    fireEvent.click(navButton("app_scoreboard"));
     await settle();
 
-    expect(window.location.pathname).toBe("/web/app/stream");
+    expect(window.location.pathname).toBe("/web/app/scoreboard");
     await waitFor(() => expect(screen.queryByRole("navigation",
                                                   {name: i18n.t("app_navigation")}))
         .not.toBeInTheDocument());
-    expect(screen.getByText("page stream (stream) desktop=false")).toBeInTheDocument();
-});
-
-// ── the tournament ──────────────────────────────────────────────────────
-
-test("the tournament button: its name, or the call to set one outlined", async () => {
-    await renderAt("/web/app/event?lng=en");
-    const button = screen.getByTestId("app-tournament");
-    expect(button).toHaveTextContent(i18n.t("app_set_tournament"));
-    expect(button).toHaveAttribute("data-attention", "true");
-
-    setState({tournamentName: "  Autona Cup  "});
-    await settle();
-
-    expect(button).toHaveTextContent("Autona Cup");
-    expect(button).toHaveAttribute("data-attention", "false");
-});
-
-test("the tournament dialog sets the URL with force, and says a refusal", async () => {
-    const url = "https://www.start.gg/tournament/cup/event/singles";
-    setState({url: "https://www.start.gg/tournament/old/event/doubles"});
-    server.tournament = (body) => (body.url.includes("start.gg")
-        ? ok(202, {accepted: true, operation: "tournament.load", loadRevision: 4})
-        : refuse(400, "INVALID_ARGUMENT"));
-    await renderAt("/web/app/event?lng=en");
-
-    const menu = await openMenu("app-tournament");
-    fireEvent.click(within(menu).getByRole("menuitem",
-                                          {name: i18n.t("app_set_tournament")}));
-    await settle();
-    const dialog = screen.getByRole("dialog", {name: i18n.t("app_set_tournament_url")});
-    const field = within(dialog).getByRole("textbox", {name: i18n.t("event_url")});
-    expect(field).toHaveValue("https://www.start.gg/tournament/old/event/doubles");
-
-    fireEvent.change(field, {target: {value: "not a url"}});
-    fireEvent.click(within(dialog).getByRole("button", {name: i18n.t("app_tournament_ok")}));
-    await settle();
-    expect(within(dialog).getByRole("status"))
-        .toHaveTextContent(i18n.t("event_url_invalid"));
-
-    fireEvent.change(field, {target: {value: `  ${url}  `}});
-    fireEvent.click(within(dialog).getByRole("button", {name: i18n.t("app_tournament_ok")}));
-    await settle();
-    expect(bodies("POST", "/api/v1/tournament")).toEqual([
-        {url: "not a url", force: true}, {url, force: true}]);
-    // Busy until the state has it.
-    expect(within(dialog).getByRole("button", {name: i18n.t("app_tournament_ok")}))
-        .toBeDisabled();
-
-    setState({url, load: {status: "loading", error: "", revision: 4}});
-    await settle();
-    expect(within(dialog).getByRole("status"))
-        .toHaveTextContent(i18n.t("event_status_loading"));
-
-    setState({url, tournamentName: "Cup",
-              load: {status: "loaded", error: "", revision: 4}});
-    await settle();
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-});
-
-test("a failed load is said in the dialog, which stays", async () => {
-    await renderAt("/web/app/event?lng=en");
-    await openMenu("app-tournament");
-    fireEvent.click(screen.getByRole("menuitem", {name: i18n.t("app_set_tournament")}));
-    await settle();
-    const dialog = screen.getByRole("dialog");
-    fireEvent.change(within(dialog).getByRole("textbox"),
-                     {target: {value: "https://www.start.gg/tournament/x/event/y"}});
-    fireEvent.click(within(dialog).getByRole("button", {name: i18n.t("app_tournament_ok")}));
-    await settle();
-
-    setState({load: {status: "error", error: "load_failed", revision: 4}});
-    await settle();
-
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-    expect(within(dialog).getByRole("status"))
-        .toHaveTextContent(i18n.t("event_status_load_failed"));
-    // Typed again: what was said of the last URL goes.
-    fireEvent.change(within(dialog).getByRole("textbox"),
-                     {target: {value: "https://www.start.gg/tournament/x/event/z"}});
-    expect(within(dialog).queryByRole("status")).not.toBeInTheDocument();
-    fireEvent.click(within(dialog).getByRole("button", {name: i18n.t("stream_cancel")}));
-    await settle();
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-});
-
-test("unsetting the tournament asks first, then DELETE", async () => {
-    setState({tournamentName: "Cup"});
-    await renderAt("/web/app/event?lng=en");
-
-    await openMenu("app-tournament");
-    fireEvent.click(screen.getByRole("menuitem", {name: i18n.t("app_unset_tournament")}));
-    await settle();
-    const dialog = screen.getByRole("dialog", {name: i18n.t("app_confirm")});
-    expect(dialog).toHaveTextContent(i18n.t("app_unset_confirm"));
-    expect(calls("DELETE", "/api/v1/tournament")).toHaveLength(0);
-
-    fireEvent.click(within(dialog).getByRole("button", {name: i18n.t("event_clear_yes")}));
-    await settle();
-    expect(calls("DELETE", "/api/v1/tournament")).toHaveLength(1);
-});
-
-test("a refusal for want of the token is told once", async () => {
-    server.game = () => refuse(401, "UNAUTHENTICATED");
-    await renderAt("/web/app/event?lng=en");
-
-    for (let i = 0; i < 2; i++) {
-        await openMenu("app-game");
-        fireEvent.click(screen.getByRole("menuitem", {name: "Street Fighter 6"}));
-        await settle();
-    }
-
-    expect(calls("POST", "/api/v1/game")).toHaveLength(2);
-    expect(screen.getAllByText(i18n.t("stream_token_required"))).toHaveLength(1);
-});
-
-// ── the game, its modded content, the battle format ─────────────────────
-
-test("the games are by name, the state's game checked", async () => {
-    setState({}, {codename: "ssbu"});
-    await renderAt("/web/app/event?lng=en");
-    const button = screen.getByTestId("app-game");
-    expect(button).toHaveTextContent("Super Smash Bros. Ultimate");
-    expect(button).toHaveAttribute("data-attention", "false");
-
-    const menu = await openMenu("app-game");
-    const items = within(menu).getAllByRole("menuitem");
-    expect(items.map((item) => item.textContent)).toEqual([
-        "arcana heart", "nameless", "Street Fighter 6",
-        "Super Smash Bros. Ultimate", i18n.t("app_add_game_assets")]);
-    expect(items[3]).toHaveClass("Mui-selected");
-    expect(gamesByName(GAMES)).toEqual(["abc", "nameless", "sf6", "ssbu"]);
-});
-
-test("picking a game loads it (mods off), the one shown too", async () => {
-    setState({}, {codename: "ssbu"});
-    await renderAt("/web/app/event?lng=en");
-
-    await openMenu("app-game");
-    fireEvent.click(screen.getByRole("menuitem", {name: "Street Fighter 6"}));
-    await settle();
-    await openMenu("app-game");
-    fireEvent.click(screen.getByRole("menuitem", {name: "Super Smash Bros. Ultimate"}));
-    await settle();
-
-    expect(bodies("POST", "/api/v1/game")).toEqual([
-        {codename: "sf6"}, {codename: "ssbu"}]);
-});
-
-test("a game load already running is said", async () => {
-    server.game = () => refuse(409, "CONFLICT");
-    await renderAt("/web/app/event?lng=en");
-
-    await openMenu("app-game");
-    fireEvent.click(screen.getByRole("menuitem", {name: "arcana heart"}));
-    await settle();
-
-    expect(screen.getByText(i18n.t("event_game_busy"))).toBeInTheDocument();
-});
-
-test("no game: the call to pick one outlined; the assets page from the menu", async () => {
-    setState({}, {codename: "gone"});
-    await renderAt("/web/app/event?lng=en");
-    const button = screen.getByTestId("app-game");
-    expect(button).toHaveTextContent(i18n.t("app_select_game"));
-    expect(button).toHaveAttribute("data-attention", "true");
-
-    await openMenu("app-game");
-    fireEvent.click(screen.getByRole("menuitem", {name: i18n.t("app_add_game_assets")}));
-    await settle();
-
-    expect(window.location.pathname).toBe("/web/app/assets");
-    expect(calls("POST", "/api/v1/game")).toHaveLength(0);
-});
-
-test("the games are read again on games_changed", async () => {
-    await renderAt("/web/app/event?lng=en");
-    const before = calls("GET", "/api/v1/games").length;
-
-    server.games = ok(200, {...GAMES, zzz: {name: "Zeta"}});
-    emit("games_changed", {});
-    await settle();
-
-    expect(calls("GET", "/api/v1/games").length).toBe(before + 1);
-    await openMenu("app-game");
-    expect(screen.getByRole("menuitem", {name: "Zeta"})).toBeInTheDocument();
-});
-
-test("the modded content switch only for a game that has some", async () => {
-    setState({}, {codename: "ssbu", has_modded_content: false});
-    await renderAt("/web/app/event?lng=en");
-    expect(screen.queryByRole("switch", {name: i18n.t("app_modded_content")}))
-        .not.toBeInTheDocument();
-
-    setState({}, {codename: "ssbu", has_modded_content: true, mods_active: false});
-    await settle();
-    const toggle = screen.getByRole("switch", {name: i18n.t("app_modded_content")});
-    expect(toggle).not.toBeChecked();
-
-    fireEvent.click(toggle);
-    await settle();
-    expect(bodies("POST", "/api/v1/game")).toEqual([
-        {codename: "ssbu", modsActive: true}]);
-
-    setState({}, {codename: "ssbu", has_modded_content: true, mods_active: true});
-    await settle();
-    expect(screen.getByRole("switch", {name: i18n.t("app_modded_content")}))
-        .toBeChecked();
-});
-
-test("the battle format: shown as read, switched with PUT, read again on its notice", async () => {
-    await renderAt("/web/app/event?lng=en");
-    const group = screen.getByRole("group", {name: i18n.t("app_battle_format")});
-    expect(within(group).getAllByRole("button").map((b) => b.textContent))
-        .toEqual(FORMATS.map(([, label]) => label));
-    expect(within(group).getByRole("button", {name: "1v1"}))
-        .toHaveAttribute("aria-pressed", "true");
-
-    server.format = {format: "team", board: 2};
-    fireEvent.click(within(group).getByRole("button", {name: "Team"}));
-    await settle();
-    expect(bodies("PUT", "/api/v1/battle-format")).toEqual([{format: "team"}]);
-    expect(within(group).getByRole("button", {name: "Team"}))
-        .toHaveAttribute("aria-pressed", "true");
-
-    // The format in force: nothing sent.
-    fireEvent.click(within(group).getByRole("button", {name: "Team"}));
-    await settle();
-    expect(bodies("PUT", "/api/v1/battle-format")).toHaveLength(1);
-
-    // Switched elsewhere (the Qt sidebar, another client).
-    server.format = {format: "crew", board: 3};
-    emit("battle_format", {});
-    await settle();
-    expect(within(group).getByRole("button", {name: "Crew"}))
-        .toHaveAttribute("aria-pressed", "true");
-});
-
-
-function openTournamentDialog() {
-    return openMenu("app-tournament").then(async (menu) => {
-        fireEvent.click(within(menu).getByRole("menuitem",
-                                              {name: i18n.t("app_set_tournament")}));
-        await settle();
-        return screen.getByRole("dialog", {name: i18n.t("app_set_tournament_url")});
-    });
-}
-
-function okButton(dialog) {
-    return within(dialog).getByRole("button", {name: i18n.t("app_tournament_ok")});
-}
-
-test("the tournament dialog: a load running, a 202 naming no revision, closed while sending", async () => {
-    server.tournament = () => refuse(409, "CONFLICT");
-    await renderAt("/web/app/event?lng=en");
-    let dialog = await openTournamentDialog();
-    fireEvent.change(within(dialog).getByRole("textbox"),
-                     {target: {value: "https://www.start.gg/tournament/x/event/y"}});
-    fireEvent.click(okButton(dialog));
-    await settle();
-    expect(within(dialog).getByRole("status")).toHaveTextContent(i18n.t("event_busy"));
-
-    // Nothing to wait for: closed.
-    server.tournament = () => ok(202, {accepted: true, operation: "tournament.load"});
-    fireEvent.click(okButton(dialog));
-    await settle();
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-
-    // Closed while its request is out: the answer does nothing.
-    let release;
-    server.tournament = () => new Promise((resolve) => {
-        release = () => resolve(refuse(500, "INTERNAL"));
-    });
-    jest.spyOn(console, "error").mockImplementation(() => {});
-    dialog = await openTournamentDialog();
-    fireEvent.change(within(dialog).getByRole("textbox"),
-                     {target: {value: "https://www.start.gg/tournament/x/event/y"}});
-    fireEvent.click(okButton(dialog));
-    await settle();
-    fireEvent.click(within(dialog).getByRole("button", {name: i18n.t("stream_cancel")}));
-    await settle();
-    release();
-    await settle();
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.queryByText(i18n.t("request_failed"))).not.toBeInTheDocument();
-});
-
-test("a load whose word never comes is said, and OK is offered again", async () => {
-    await renderAt("/web/app/event?lng=en");
-    const dialog = await openTournamentDialog();
-    const field = within(dialog).getByRole("textbox");
-    fireEvent.change(field, {target: {value: "https://www.start.gg/tournament/x/event/y"}});
-    jest.useFakeTimers();
-    fireEvent.click(okButton(dialog));
-    await settle();
-    expect(okButton(dialog)).toBeDisabled();
-    act(() => {
-        jest.advanceTimersByTime(WRITE_TIMEOUT_MS - 1);
-    });
-    expect(within(dialog).queryByRole("status")).not.toBeInTheDocument();
-    act(() => {
-        jest.advanceTimersByTime(1);
-    });
-    await settle();
-    jest.useRealTimers();
-
-    expect(within(dialog).getByRole("status"))
-        .toHaveTextContent(i18n.t("app_tournament_no_word"));
-    expect(okButton(dialog)).toBeEnabled();
-    // Typed again: what was said goes.
-    fireEvent.change(field, {target: {value: "https://www.start.gg/tournament/x/event/z"}});
-    expect(within(dialog).queryByRole("status")).not.toBeInTheDocument();
-});
-
-test("before the games are read nothing is called missing", async () => {
-    let release;
-    server.games = new Promise((resolve) => {
-        release = resolve;
-    });
-    setState({}, {codename: "ssbu"});
-    await renderAt("/web/app/event?lng=en");
-    const button = screen.getByTestId("app-game");
-    expect(button).toHaveTextContent("ssbu");
-    expect(button).toHaveAttribute("data-attention", "false");
-
-    setState({}, {});
-    await settle();
-    expect(button).toHaveTextContent(i18n.t("event_loading"));
-    expect(button).toHaveAttribute("data-attention", "false");
-
-    setState({}, {codename: "ssbu"});
-    release(ok(200, GAMES));
-    await settle();
-    expect(button).toHaveTextContent("Super Smash Bros. Ultimate");
-});
-
-test("the games not readable: the state's game still named, none called missing", async () => {
-    server.games = refuse(403, "FORBIDDEN");
-    jest.spyOn(console, "error").mockImplementation(() => {});
-    setState({}, {codename: "ssbu"});
-    await renderAt("/web/app/event?lng=en");
-    const button = screen.getByTestId("app-game");
-    expect(button).toHaveTextContent("ssbu");
-    expect(button).toHaveAttribute("data-attention", "false");
-
-    // No game at all: that is known without the list.
-    setState({}, {});
-    await settle();
-    expect(button).toHaveTextContent(i18n.t("app_select_game"));
-    expect(button).toHaveAttribute("data-attention", "true");
-});
-
-test("the modded content switch keeps its turn until the load is over", async () => {
-    setState({}, {codename: "ssbu", has_modded_content: true, mods_active: false});
-    await renderAt("/web/app/event?lng=en");
-    const toggle = () => screen.getByRole("switch", {name: i18n.t("app_modded_content")});
-    jest.useFakeTimers();
-
-    fireEvent.click(toggle());
-    await settle();
-    expect(bodies("POST", "/api/v1/game")).toEqual([
-        {codename: "ssbu", modsActive: true}]);
-    emit("status", {revision: 1, jobs: [
-        {id: 1, code: "assets_load", args: {codename: "ssbu"}, done: 0, total: 3}]});
-    await settle();
-    act(() => {
-        jest.advanceTimersByTime(WRITE_TIMEOUT_MS * 2);
-    });
-    await settle();
-    expect(toggle()).toBeChecked();
-
-    // The load over and the state as it was (it failed): the state's.
-    emit("status", {revision: 2, jobs: []});
-    await settle();
-    expect(toggle()).not.toBeChecked();
-
-    // No load told at all: the state's, WRITE_TIMEOUT_MS after the answer.
-    fireEvent.click(toggle());
-    await settle();
-    act(() => {
-        jest.advanceTimersByTime(WRITE_TIMEOUT_MS - 1);
-    });
-    expect(toggle()).toBeChecked();
-    act(() => {
-        jest.advanceTimersByTime(1);
-    });
-    await settle();
-    expect(toggle()).not.toBeChecked();
-    jest.useRealTimers();
-
-    // Loaded: the state says so.
-    fireEvent.click(toggle());
-    await settle();
-    setState({}, {codename: "ssbu", has_modded_content: true, mods_active: true});
-    await settle();
-    expect(toggle()).toBeChecked();
-});
-
-test("the battle format: the later choice wins, shown until the read after it", async () => {
-    await renderAt("/web/app/event?lng=en");
-    const group = screen.getByRole("group", {name: i18n.t("app_battle_format")});
-    const pressed = () => within(group).getAllByRole("button")
-        .filter((button) => button.getAttribute("aria-pressed") === "true")
-        .map((button) => button.textContent);
-    const answers = [];
-    server.put = (body) => new Promise((resolve) => {
-        answers.push(() => resolve(ok(200, {format: body.format, changed: true})));
-    });
-
-    fireEvent.click(within(group).getByRole("button", {name: "Team"}));
-    await settle();
-    fireEvent.click(within(group).getByRole("button", {name: "Crew"}));
-    await settle();
-    expect(bodies("PUT", "/api/v1/battle-format")).toEqual([
-        {format: "team"}, {format: "crew"}]);
-    expect(pressed()).toEqual(["Crew"]);
-
-    // The earlier one's answer: nothing changes.
-    answers[0]();
-    await settle();
-    expect(pressed()).toEqual(["Crew"]);
-
-    // The later one's: still shown while it is read again.
-    let read;
-    server.formatRead = () => new Promise((resolve) => {
-        read = () => resolve(ok(200, {format: "crew", board: 3}));
-    });
-    answers[1]();
-    await settle();
-    expect(read).toBeDefined();
-    expect(pressed()).toEqual(["Crew"]);
-    read();
-    await settle();
-    expect(pressed()).toEqual(["Crew"]);
-    server.formatRead = undefined;
+    expect(screen.getByText("page scoreboard (scoreboard) desktop=false"))
+        .toBeInTheDocument();
 });
 
 // ── the footer ──────────────────────────────────────────────────────────
 
 test("the footer shows the app's current job, a bar when it counts", async () => {
-    await renderAt("/web/app/event?lng=en");
+    await renderAt("/web/app/setup?lng=en");
     const status = screen.getByTestId("app-status");
     expect(status).toHaveAttribute("role", "status");
     expect(status).toHaveTextContent("");
@@ -951,7 +552,7 @@ test("in the desktop's window the Help menu asks the desktop", async () => {
     server.session = ok(200, {ticket: "ticket-1"});
     jest.spyOn(window, "open").mockImplementation(() => null);
     act(() => receiveShellState({alwaysOnTop: false}));
-    await renderAt("/web/app/event?desktop=1&lng=en");
+    await renderAt("/web/app/setup?desktop=1&lng=en");
 
     let menu = await openMenu("app-help");
     const items = Array.from(menu.querySelectorAll('[role^="menuitem"]'))
@@ -1019,7 +620,7 @@ test("in the desktop's window the Help menu asks the desktop", async () => {
 
 test("in the desktop's window the Help menu opens the layout folder; a failure is told", async () => {
     server.session = ok(200, {ticket: "ticket-1"});
-    await renderAt("/web/app/event?desktop=1&lng=en");
+    await renderAt("/web/app/setup?desktop=1&lng=en");
 
     let menu = await openMenu("app-help");
     fireEvent.click(within(menu).getByRole("menuitem",
@@ -1039,7 +640,7 @@ test("in the desktop's window the Help menu opens the layout folder; a failure i
 
 test("elsewhere the Help menu offers no layout folder", async () => {
     server.session = refuse(403, "FORBIDDEN");
-    await renderAt("/web/app/event?lng=en");
+    await renderAt("/web/app/setup?lng=en");
 
     const menu = await openMenu("app-help");
     expect(within(menu).queryByText(i18n.t("app_open_layout_folder")))
@@ -1049,7 +650,7 @@ test("elsewhere the Help menu offers no layout folder", async () => {
 test("elsewhere the Help menu offers no shell request, and links the addresses", async () => {
     server.session = refuse(403, "FORBIDDEN");
     jest.spyOn(window, "open").mockImplementation(() => null);
-    await renderAt("/web/app/event?lng=en");
+    await renderAt("/web/app/setup?lng=en");
 
     const menu = await openMenu("app-help");
     expect(within(menu).queryByText(i18n.t("app_always_on_top"))).not.toBeInTheDocument();
@@ -1070,7 +671,7 @@ test("elsewhere the Help menu offers no shell request, and links the addresses",
 test("the Help menu's shell requests: a newer request, no answer, no ticket", async () => {
     server.session = ok(200, {ticket: "ticket-2"});
     jest.spyOn(window, "open").mockImplementation(() => null);
-    await renderAt("/web/app/event?desktop=1&lng=en");
+    await renderAt("/web/app/setup?desktop=1&lng=en");
     const click = async (key) => {
         const menu = await openMenu("app-help");
         fireEvent.click(within(menu).getByRole("menuitem", {name: i18n.t(key)}));
@@ -1107,7 +708,7 @@ test("the Help menu's shell requests: a newer request, no answer, no ticket", as
 
 test("while it is not known whose window this is, the addresses wait", async () => {
     server.session = new Promise(() => {});
-    await renderAt("/web/app/event?lng=en");
+    await renderAt("/web/app/setup?lng=en");
 
     const menu = await openMenu("app-help");
     expect(within(menu).getByRole("menuitem", {name: i18n.t("app_discord")}))
@@ -1125,7 +726,7 @@ test("a failed read in the desktop's view: read again from the menu; the inquiry
     Object.defineProperty(navigator, "clipboard",
                           {value: {writeText}, configurable: true});
     try {
-        await renderAt("/web/app/event?desktop=1&lng=en");
+        await renderAt("/web/app/setup?desktop=1&lng=en");
         const before = calls("GET", "/api/v1/shell-session").length;
 
         await openMenu("app-help");
@@ -1158,7 +759,7 @@ test("a failed read in the desktop's view: read again from the menu; the inquiry
 });
 
 test("the Help menu's pages open in the AppShell", async () => {
-    await renderAt("/web/app/event?lng=en");
+    await renderAt("/web/app/setup?lng=en");
     const pages = [["app_settings", "settings"], ["app_add_game_assets", "assets"],
                    ["app_open_reference", "api"], ["app_companion_settings", "companion"],
                    ["app_obs_settings", "obs"], ["app_about", "about"]];
@@ -1185,59 +786,6 @@ test("the outside addresses are src/AutonaExternalLinks.py's", () => {
 });
 
 // ── SF-5b-2: M3 (game.selected), L2 (a failed load told), L4 (busy for its own) ──
-
-test.each([
-    ["selected", {codename: "sf6", selected: true}, "Street Fighter 6", "false"],
-    ["not selected (the tournament was unset)",
-     {codename: "sf6", selected: false}, null, "true"],
-    ["no `selected` (an older server)", {codename: "sf6"}, "Street Fighter 6", "false"],
-])("the game button, %s", async (_name, game, name, attention) => {
-    setState({}, game);
-    await renderAt("/web/app/top8?lng=en");
-
-    const button = screen.getByTestId("app-game");
-    expect(button).toHaveTextContent(name ?? i18n.t("app_select_game"));
-    expect(button).toHaveAttribute("data-attention", attention);
-    if (name === null) {
-        await openMenu("app-game");
-        expect(screen.queryByTestId("CheckIcon")).not.toBeInTheDocument();
-    }
-});
-
-test("not selected just after launch (the list unread, an asset load running) is neutral", async () => {
-    setState({}, {codename: "sf6", selected: false});
-    let release;
-    server.games = new Promise((resolve) => {
-        release = () => resolve(ok(200, GAMES));
-    });
-    server.status = ok(200, LOADING);
-    await renderAt("/web/app/top8?lng=en");
-
-    const button = screen.getByTestId("app-game");
-    expect(button).toHaveAttribute("data-attention", "false");
-    expect(button).toHaveTextContent(i18n.t("event_loading"));
-
-    // The list read, the asset load still running: still neutral.
-    release();
-    await settle();
-    expect(button).toHaveAttribute("data-attention", "false");
-
-    // The load over, still not selected: the call to select.
-    server.status = ok(200, {revision: 2, jobs: []});
-    emit("status", {revision: 2, jobs: []});
-    await settle();
-    expect(button).toHaveAttribute("data-attention", "true");
-    expect(button).toHaveTextContent(i18n.t("app_select_game"));
-});
-
-test("the modded content switch is not shown while no game is selected", async () => {
-    setState({}, {codename: "sf6", selected: false, has_modded_content: true});
-    await renderAt("/web/app/top8?lng=en");
-
-    expect(screen.queryByRole("checkbox", {name: i18n.t("app_modded_content")}))
-        .not.toBeInTheDocument();
-});
-
 function failedAt(revision) {
     setState({load: {status: "error", error: "load_failed", revision}},
              {codename: "sf6"});
@@ -1247,7 +795,7 @@ function told() {
     return screen.queryByText(i18n.t("app_tournament_load_failed"));
 }
 
-test("a load that failed elsewhere is told, kept until closed, with a way to the dialog", async () => {
+test("a load that failed elsewhere is told, kept until closed, with a way to the Setup page", async () => {
     await renderAt("/web/app/top8?lng=en");
     expect(told()).not.toBeInTheDocument();
 
@@ -1270,8 +818,8 @@ test("a load that failed elsewhere is told, kept until closed, with a way to the
     expect(told()).not.toBeInTheDocument();
 });
 
-test("the notice's button opens the dialog, and the focus goes back to the header's button", async () => {
-    await renderAt("/web/app/top8?lng=en");
+test("the notice's button goes to the Setup page", async () => {
+    await renderAt("/web/app/top8?desktop=1&lng=en");
     failedAt(7);
     await settle();
 
@@ -1280,15 +828,26 @@ test("the notice's button opens the dialog, and the focus goes back to the heade
     fireEvent.click(within(alert).getByRole("button",
                                            {name: i18n.t("app_set_tournament")}));
     await settle();
-    const dialog = screen.getByRole("dialog", {name: i18n.t("app_set_tournament_url")});
-    fireEvent.click(within(dialog).getByRole("button", {name: i18n.t("stream_cancel")}));
-    await settle();
-    await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 10));
-    });
 
+    expect(window.location.pathname).toBe("/web/app/setup");
+    expect(window.location.search).toContain("desktop=1");
+    expect(screen.getByText("page setup (setup) desktop=true")).toBeInTheDocument();
+    // Gone with the click, and not told again on the page that says it.
+    expect(told()).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.getByTestId("app-tournament")).toHaveFocus();
+});
+
+test("the notice goes once the Setup page shows, reached another way", async () => {
+    await renderAt("/web/app/top8?desktop=1&lng=en");
+    failedAt(7);
+    await settle();
+    expect(told()).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("app-tournament"));
+    await settle();
+
+    expect(window.location.pathname).toBe("/web/app/setup");
+    expect(told()).not.toBeInTheDocument();
 });
 
 test("a load that failed before the page opened is told once per revision", async () => {
@@ -1353,8 +912,8 @@ test.each([
     }
 });
 
-test("on the Event page the card says it: told once the operator leaves", async () => {
-    await renderAt("/web/app/event?lng=en");
+test("on the Setup page the card says it: told once the operator leaves", async () => {
+    await renderAt("/web/app/setup?lng=en");
 
     failedAt(7);
     await settle();
@@ -1366,143 +925,6 @@ test("on the Event page the card says it: told once the operator leaves", async 
     await settle();
     expect(told()).toBeInTheDocument();
 });
-
-async function sendFromDialog() {
-    const dialog = await openTournamentDialog();
-    fireEvent.change(within(dialog).getByRole("textbox"),
-                     {target: {value: "https://www.start.gg/tournament/x/event/y"}});
-    fireEvent.click(okButton(dialog));
-    await settle();
-    return dialog;
-}
-
-test("the open dialog's own failure is said in it only (not twice, not after it closes)", async () => {
-    await renderAt("/web/app/top8?lng=en");
-    const dialog = await sendFromDialog();
-
-    failedAt(4);
-    await settle();
-
-    expect(told()).not.toBeInTheDocument();
-    expect(within(dialog).getByRole("status"))
-        .toHaveTextContent(i18n.t("event_status_load_failed"));
-    fireEvent.click(within(dialog).getByRole("button", {name: i18n.t("stream_cancel")}));
-    await settle();
-    expect(told()).not.toBeInTheDocument();
-});
-
-test("a failure the dialog no longer shows (a URL typed again) is told", async () => {
-    await renderAt("/web/app/top8?lng=en");
-    const dialog = await sendFromDialog();
-    fireEvent.change(within(dialog).getByRole("textbox"),
-                     {target: {value: "https://www.start.gg/tournament/x/event/z"}});
-
-    failedAt(4);
-    await settle();
-
-    expect(told()).toBeInTheDocument();
-});
-
-test("a dialog opened again does not hold back the last one's revision", async () => {
-    await renderAt("/web/app/top8?lng=en");
-    const first = await sendFromDialog();
-    fireEvent.click(within(first).getByRole("button", {name: i18n.t("stream_cancel")}));
-    await settle();
-    await openTournamentDialog();
-
-    failedAt(4);
-    await settle();
-
-    expect(told()).toBeInTheDocument();
-});
-
-test("a failure of the dialog's load after the dialog was closed is told", async () => {
-    await renderAt("/web/app/top8?lng=en");
-    const dialog = await sendFromDialog();
-    fireEvent.click(within(dialog).getByRole("button", {name: i18n.t("stream_cancel")}));
-    await settle();
-
-    failedAt(4);
-    await settle();
-
-    expect(told()).toBeInTheDocument();
-});
-
-test("another's failure is told while the dialog is open (not its revision)", async () => {
-    await renderAt("/web/app/top8?lng=en");
-    await sendFromDialog();
-
-    failedAt(9);
-    await settle();
-
-    expect(told()).toBeInTheDocument();
-});
-
-test("while a request of the dialog's is out the judgement waits for its answer", async () => {
-    let release;
-    server.tournament = () => new Promise((resolve) => {
-        release = () => resolve(ok(202, {accepted: true,
-                                         operation: "tournament.load",
-                                         loadRevision: 4}));
-    });
-    await renderAt("/web/app/top8?lng=en");
-    await sendFromDialog();
-
-    // Another's (9) arrives meanwhile: told once the answer is in.
-    failedAt(9);
-    await settle();
-    expect(told()).not.toBeInTheDocument();
-    release();
-    await settle();
-    expect(told()).toBeInTheDocument();
-});
-
-test("the dialog's own failure that arrives before its answer is not told", async () => {
-    let release;
-    server.tournament = () => new Promise((resolve) => {
-        release = () => resolve(ok(202, {accepted: true,
-                                         operation: "tournament.load",
-                                         loadRevision: 4}));
-    });
-    await renderAt("/web/app/top8?lng=en");
-    const dialog = await sendFromDialog();
-
-    failedAt(4);
-    await settle();
-    expect(told()).not.toBeInTheDocument();
-    release();
-    await settle();
-
-    expect(told()).not.toBeInTheDocument();
-    expect(within(dialog).getByRole("status"))
-        .toHaveTextContent(i18n.t("event_status_load_failed"));
-});
-
-test("OK waits for the dialog's own load only; another's load running does not hold it", async () => {
-    await renderAt("/web/app/event?lng=en");
-    const dialog = await openTournamentDialog();
-    fireEvent.change(within(dialog).getByRole("textbox"),
-                     {target: {value: "https://www.start.gg/tournament/x/event/y"}});
-
-    // Another's load running when the dialog opened (or a restore).
-    setState({load: {status: "loading", error: "", revision: 2}});
-    await settle();
-    expect(okButton(dialog)).toBeEnabled();
-
-    fireEvent.click(okButton(dialog));
-    await settle();
-    expect(calls("POST", "/api/v1/tournament")).toHaveLength(1);
-    expect(okButton(dialog)).toBeDisabled();
-
-    // Its own (revision 4) is running: held; another's after it: not.
-    setState({load: {status: "loading", error: "", revision: 4}});
-    await settle();
-    expect(okButton(dialog)).toBeDisabled();
-    setState({load: {status: "loading", error: "", revision: 11}});
-    await settle();
-    expect(okButton(dialog)).toBeEnabled();
-});
-
 // ── the installed plugins under "Plugins" ───────────────────────────────
 
 const PLUGIN_ROWS = [
@@ -1528,7 +950,7 @@ function asShell() {
 
 test("in the desktop's window each installed plugin is an item after the fixed ones, the built-in left out", async () => {
     asShell();
-    await renderAt("/web/app/event?lng=en");
+    await renderAt("/web/app/setup?lng=en");
 
     expect(pluginsList().map((item) => item.textContent)).toEqual([
         i18n.t("app_archive"), i18n.t("app_plugins"), "Acme One", "Acme Two"]);
@@ -1536,7 +958,7 @@ test("in the desktop's window each installed plugin is an item after the fixed o
 
 test("a plugin item shows its icon, or the list icon when it has none", async () => {
     asShell();
-    await renderAt("/web/app/event?lng=en");
+    await renderAt("/web/app/setup?lng=en");
     const [, , one, two] = pluginsList();
 
     expect(within(one).getByRole("presentation").getAttribute("src"))
@@ -1547,7 +969,7 @@ test("a plugin item shows its icon, or the list icon when it has none", async ()
 
 test("outside the desktop's window the plugin items are not listed", async () => {
     server.plugins = ok(200, PLUGIN_ROWS);
-    await renderAt("/web/app/event?lng=en");
+    await renderAt("/web/app/setup?lng=en");
 
     expect(pluginsList()).toHaveLength(2);
     expect(calls("GET", "/api/v1/plugins")).toHaveLength(0);
@@ -1556,7 +978,7 @@ test("outside the desktop's window the plugin items are not listed", async () =>
 test("a list that cannot be read leaves the fixed items", async () => {
     asShell();
     server.plugins = refuse(500, "INTERNAL");
-    await renderAt("/web/app/event?lng=en");
+    await renderAt("/web/app/setup?lng=en");
 
     expect(calls("GET", "/api/v1/plugins").length).toBeGreaterThan(0);
     expect(pluginsList()).toHaveLength(2);
@@ -1564,7 +986,7 @@ test("a list that cannot be read leaves the fixed items", async () => {
 
 test("a re-read that fails keeps the rows already read", async () => {
     asShell();
-    await renderAt("/web/app/event?lng=en");
+    await renderAt("/web/app/setup?lng=en");
     expect(pluginsList()).toHaveLength(4);
 
     server.plugins = refuse(500, "INTERNAL");
@@ -1584,7 +1006,7 @@ test("an id with a slash is encoded in the icon's URL", async () => {
     server.plugins = ok(200, [
         {id: "acme/two", name: "Acme Two", badge: "dev", has_icon: true,
          state: "ready"}]);
-    await renderAt("/web/app/event?lng=en");
+    await renderAt("/web/app/setup?lng=en");
     const [, , item] = pluginsList();
 
     expect(within(item).getByRole("presentation").getAttribute("src"))
@@ -1593,7 +1015,7 @@ test("an id with a slash is encoded in the icon's URL", async () => {
 
 test("a plugin item opens the plugins page highlighted, the fixed item lets it go", async () => {
     asShell();
-    await renderAt("/web/app/event?lng=en");
+    await renderAt("/web/app/setup?lng=en");
 
     fireEvent.click(screen.getByRole("button", {name: "Acme Two"}));
     await settle();

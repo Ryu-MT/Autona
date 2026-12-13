@@ -1005,7 +1005,7 @@ def test_every_allowed_panel_is_the_web_ui_page_in_the_app_shell(server):
 def test_the_app_shell_is_the_entry_pages_endpoint(server):
     from flask import request
 
-    for url in ("/web/app/event", "/web/app/unknown"):
+    for url in ("/web/app/setup", "/web/app/unknown"):
         with server.app.test_request_context(url):
             endpoint = server.app.url_map.bind("localhost").match(url)[0]
             assert endpoint == "web_index", url
@@ -1014,7 +1014,7 @@ def test_the_app_shell_is_the_entry_pages_endpoint(server):
     # Not the preview listener's (no file of it): refused there.
     _write(server.root, "web/build/index.html", WEB_UI_PAGE)
     assert not WebAccess.PreviewServes("web_index", "GET")
-    response = _PreviewClient(server).get("/web/app/event")
+    response = _PreviewClient(server).get("/web/app/setup")
     assert response.get_json() == WebAccess.ErrorBody(WebAccess.PREVIEW_ONLY)
     assert WEB_UI_PAGE not in response.get_data()
 
@@ -1023,13 +1023,15 @@ def test_the_app_shell_is_the_entry_pages_endpoint(server):
     "/web/app/unknown",
     "/web/app/designer",
     "/web/app/build",
-    "/web/app/Event",          # names are exact
-    "/web/app/event.html",
+    "/web/app/Setup",          # names are exact
+    "/web/app/setup.html",
     "/web/app/settings.json",
     "/web/app/app",
     "/web/app",                # "app" is no panel
     "/web/app/",
-    "/web/app/event/more",     # one name only
+    "/web/app/setup/more",     # one name only
+    "/web/app/event",          # the pages the Setup page replaced: no alias
+    "/web/app/stream",
 ])
 def test_any_other_app_shell_url_is_not_found(server, url):
     _write(server.root, "web/build/index.html", WEB_UI_PAGE)
@@ -1048,19 +1050,19 @@ def test_a_refused_app_shell_name_is_logged_by_its_url(server, warnings):
     for _ in range(3):
         assert client.get("/web/app/unknown").status_code == 404
         assert client.get("/web/unknown").status_code == 404
-        assert client.get("/web/app/event").status_code == 200
+        assert client.get("/web/app/setup").status_code == 200
 
     refused = [m for m in warnings if "not serving" in m]
     assert sum("'web/app/unknown'" in m for m in refused) == 1
     assert sum("'web/unknown'" in m for m in refused) == 1
-    assert not any("event" in m for m in refused)
+    assert not any("setup" in m for m in refused)
 
 
 def test_the_app_shell_shows_in_no_other_pages_frame(server):
     _write(server.root, "web/build/index.html", WEB_UI_PAGE)
     client = _client(server)
     for site in ("same-site", "cross-site"):
-        response = client.get("/web/app/event", headers=dict(
+        response = client.get("/web/app/setup", headers=dict(
             FRAMED, **{"Sec-Fetch-Site": site}))
         assert response.status_code == 403, site
         assert response.get_json() == WebAccess.ErrorBody(
@@ -1074,7 +1076,7 @@ def test_the_app_shell_shows_in_no_other_pages_frame(server):
                      "Sec-Fetch-Site": "same-origin"},
                     {"Sec-Fetch-Dest": "document", "Sec-Fetch-Site": "none"},
                     {}):
-        response = client.get("/web/app/event", headers=headers)
+        response = client.get("/web/app/setup", headers=headers)
         assert response.status_code == 200, headers
         assert response.data == WEB_UI_PAGE
         assert WebAccess.FRAME_ANCESTORS in response.headers.getlist(

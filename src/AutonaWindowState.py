@@ -35,9 +35,10 @@ MENU_PAGES = ("settings", "api", "companion", "obs", "about", "assets")
 # reopens on either.
 SHELL_CHECK_PAGE = "shell-check"
 
-# The page a first launch opens on: the navigation's first item (the Qt
-# sidebar's index 0).
-DEFAULT_PANEL = "event"
+# The page a first launch opens on: the navigation's first item (the Setup
+# page). It is also where a saved page that is no panel any more opens (the
+# Setup page replaced the "event" and "stream" pages).
+DEFAULT_PANEL = "setup"
 
 LAST_PANEL_KEY = "lastPanel"
 NAV_COLLAPSED_KEY = "navCollapsed"

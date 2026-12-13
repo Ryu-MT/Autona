@@ -1071,7 +1071,7 @@ def get_tournament():
     # idle | resolving | loading | loaded | error, its error (unresolved |
     # key_rejected | load_failed) and the revision every set / clear
     # advances: the state's tournamentInfo.url / load (ADR-005 S4g), which
-    # the Event page renders without asking here -- and `hiveeKey`, whether
+    # the Setup page renders without asking here -- and `hiveeKey`, whether
     # a community API key is saved for the URL's Hivee site ({"origin",
     # "configured"}, null for a URL that is no Hivee one; never the key).
     return ok(data=WebOps.get_tournament(), revision=current_revision())
@@ -3693,12 +3693,12 @@ def thumbnail_background():
 
 
 # ── 大会情報 (ADR-005 S4g) ──
-# The Event page's: the five fields, the tournament's icon / banner. The set
+# The Setup page's tournament cards: the five fields, the tournament's icon / banner. The set
 # / clear is with the heavy operations below; the colours are above
 # (/colors/tournament).
 # The entrant count's maximum: room for any count start.gg reports, which
 # the payload writes as it is (S4g review L7; the Qt tab's spin box stopped
-# at 9999). The Event page's field takes the same (ENTRANTS_MAX in
+# at 9999). The Setup page's field takes the same (ENTRANTS_MAX in
 # web/src/EventPage/Cards.tsx, pinned equal).
 TOURNAMENT_ENTRANTS_MAX = 999999
 

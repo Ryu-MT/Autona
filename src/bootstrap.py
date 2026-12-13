@@ -1007,8 +1007,8 @@ def wire_tournament_data(on_failure=None):
       the tournamentInfo.* writer. `on_failure(data)` is called when a
       payload did not apply: the headless shell logs; the desktop passes
       none (the pages tell it from the state's tournamentInfo.load: the
-      AppShell's notice, the Event page's card -- ADR-005 S-final SF-5b-2;
-      the window's dialog went in SF-5b-3).
+      AppShell's notice, the Setup page's tournament card -- ADR-005 S-final
+      SF-5b-2; the window's dialog went in SF-5b-3).
     - the same payload settles the set's status (TournamentService.
       PayloadApplied, ADR-005 S4g): loaded, or the load failed.
 

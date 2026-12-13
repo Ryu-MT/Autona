@@ -141,9 +141,9 @@ class AutonaTournamentDataProvider(QObject):
 
     # ── the tournament's set / clear (core/TournamentService.py, S4f) ────
     #
-    # Every entrance -- /api/v1 (the AppShell's tournament dialog and the
-    # Event page's, ADR-005 S4g / S-final SF-5a-3; the Qt sidebar's URL
-    # dialog and confirmation went in SF-5b-3), the legacy route, Socket.IO
+    # Every entrance -- /api/v1 (the Setup page's tournament card, ADR-005
+    # S4g; the AppShell's tournament dialog went with the header's controls,
+    # the Qt sidebar's URL dialog in SF-5b-3), the legacy route, Socket.IO
     # and the launch's restore -- goes through TournamentService, which
     # saves the URL, resolves an admin URL in a job and forgets the selected
     # game on every clear. These are what it asks this adapter for, on the

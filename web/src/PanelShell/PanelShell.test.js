@@ -178,8 +178,8 @@ test("navigate keeps the AppShell's /web/app/ (S-final SF-5a-3)", () => {
 
     expect(window.location.pathname).toBe("/web/app/second");
     expect(window.location.search).toBe("?desktop=1&lng=en");
-    expect(panelPrefix("/web/app/event")).toBe(APP_PANEL_PREFIX);
-    expect(panelPrefix("/web/event")).toBe(PANEL_PREFIX);
+    expect(panelPrefix("/web/app/setup")).toBe(APP_PANEL_PREFIX);
+    expect(panelPrefix("/web/setup")).toBe(PANEL_PREFIX);
     // A panel named "app" is not the AppShell.
     expect(panelPrefix("/web/app")).toBe(PANEL_PREFIX);
     expect(panelPath("a b", APP_PANEL_PREFIX)).toBe("/web/app/a%20b");

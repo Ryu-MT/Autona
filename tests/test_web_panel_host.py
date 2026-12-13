@@ -414,33 +414,33 @@ def test_the_panel_url_carries_desktop_and_the_qt_language(monkeypatch):
     # has told (SF-5b-3): carried to the page a reload opens.
     assert PanelPath("shell-check", navCollapsed=True) == (
         "/web/app/shell-check?desktop=1&lng=en-US&nav=collapsed")
-    assert PanelPath("event", navCollapsed=True, told=12) == (
-        "/web/app/event?desktop=1&lng=en-US&nav=collapsed&told=12")
-    assert PanelPath("event", told=0) == (
-        "/web/app/event?desktop=1&lng=en-US&told=0")
+    assert PanelPath("setup", navCollapsed=True, told=12) == (
+        "/web/app/setup?desktop=1&lng=en-US&nav=collapsed&told=12")
+    assert PanelPath("setup", told=0) == (
+        "/web/app/setup?desktop=1&lng=en-US&told=0")
 
 
 def test_the_followed_panel_is_the_app_shells(monkeypatch):
     AppPanel = HostModule.AppPanel
     monkeypatch.setattr(WebAccess, "WEB_PANELS",
-                        frozenset({"shell-check", "event"}))
+                        frozenset({"shell-check", "setup"}))
     page = "http://127.0.0.1:5107"
     assert HostModule.AppPanelOf(QUrl(
-        f"{page}/web/app/event?desktop=1&lng=ja")) == AppPanel(
-            "event", False, None)
+        f"{page}/web/app/setup?desktop=1&lng=ja")) == AppPanel(
+            "setup", False, None)
     assert HostModule.AppPanelOf(QUrl(
-        f"{page}/web/app/event?desktop=1&nav=collapsed&told=7")) == AppPanel(
-            "event", True, 7)
+        f"{page}/web/app/setup?desktop=1&nav=collapsed&told=7")) == AppPanel(
+            "setup", True, 7)
     # The first value of each; another value of nav is not collapsed; a told
     # that is not a revision is none.
     assert HostModule.AppPanelOf(QUrl(
-        f"{page}/web/app/event?nav=collapsed&nav=open&told=a&told=2"
-    )) == AppPanel("event", True, None)
+        f"{page}/web/app/setup?nav=collapsed&nav=open&told=a&told=2"
+    )) == AppPanel("setup", True, None)
     assert HostModule.AppPanelOf(QUrl(
-        f"{page}/web/app/event?nav=open")) == AppPanel("event", False, None)
+        f"{page}/web/app/setup?nav=open")) == AppPanel("setup", False, None)
     # Not the AppShell's page, or not a panel: not followed.
-    for path in ("/web/event", "/web/app/", "/web/app/unknown",
-                 "/web/app/event/x", "/web/appx/event", "/layout/app/event",
+    for path in ("/web/setup", "/web/app/", "/web/app/unknown",
+                 "/web/app/setup/x", "/web/appx/setup", "/layout/app/setup",
                  "/web/app/shell-check%2Fx"):
         assert HostModule.AppPanelOf(QUrl(page + path)) is None, path
 
@@ -5697,16 +5697,16 @@ def test_the_window_reopens_on_the_page_shown_not_a_menu_page(windowRig):
     # closeEvent saves _panelToRemember (AutonaWindowState.SaveWindowState).
     rig = windowRig()
     w, host = rig.window, rig.host
-    assert w._panelToRemember == "event"
+    assert w._panelToRemember == "setup"
 
-    host.ShowPanel("stream")
-    assert w._panelToRemember == "stream"
+    host.ShowPanel("board")
+    assert w._panelToRemember == "board"
     # The AppShell's Help & Settings menu's pages: the page before them
     # stays, as the Qt sidebar kept its item while a menu page showed.
     for menu in ("settings", "api", "assets"):
         host.ShowPanel(menu)
         assert host.CurrentPanel() == menu
-        assert w._panelToRemember == "stream"
+        assert w._panelToRemember == "board"
     host.ShowPanel("top8")
     assert w._panelToRemember == "top8"
 
@@ -5719,7 +5719,7 @@ def test_the_window_follows_the_app_shells_own_navigation(windowRig):
     rig = windowRig()
     w, host = rig.window, rig.host
     page = "http://127.0.0.1:5107/web/app/"
-    host.ShowPanel("event")
+    host.ShowPanel("setup")
 
     host._OnUrlChanged(QUrl(f"{page}stats?desktop=1&lng=ja&nav=collapsed"
                             "&told=4"))
@@ -5743,11 +5743,11 @@ def test_a_page_asked_for_from_outside_fronts_the_window_on_it(windowRig):
     # asks the host it gets for SCORE's set selection).
     rig = windowRig()
     w, host = rig.window, rig.host
-    host.ShowPanel("stream")
+    host.ShowPanel("board")
 
     assert w.OpenPanel("scoreboard") is host
 
-    assert rig.fronted == ["stream"]
+    assert rig.fronted == ["board"]
     assert host.CurrentPanel() == "scoreboard"
     assert w._panelToRemember == "scoreboard"
 
@@ -5756,13 +5756,13 @@ def test_a_page_asked_for_while_the_window_closes_does_nothing(windowRig):
     # closeEvent has begun the teardown: not shown again, nothing to ask.
     rig = windowRig()
     w, host = rig.window, rig.host
-    host.ShowPanel("stream")
+    host.ShowPanel("board")
     w._shuttingDown = True
 
     assert w.OpenPanel("scoreboard") is None
 
     assert rig.fronted == []
-    assert host.CurrentPanel() == "stream"
+    assert host.CurrentPanel() == "board"
 
 
 @pytest.mark.parametrize("ok", [True, False])
@@ -5786,7 +5786,7 @@ def test_the_window_shows_a_start_failure_in_place_of_its_page(windowRig):
     # No dialog over the spinner (a QMessageBox until SF-5b-3): the host's
     # error view says why, and the spinner goes.
     rig = windowRig()
-    rig.host.ShowPanel("event")
+    rig.host.ShowPanel("setup")
 
     rig.window.OnWebServerStartFailed("[Errno 10048] address in use")
 
@@ -5818,7 +5818,7 @@ def test_a_web_server_that_cannot_be_started_is_shown_as_a_start_failure(
     rig = windowRig()
     w = rig.window
     w.webserver = None
-    rig.host.ShowPanel("event")
+    rig.host.ShowPanel("setup")
     rig.raises[step] = OSError("the port guard broke")
 
     w._StartWebServer()
@@ -5893,7 +5893,7 @@ def test_a_web_server_module_that_cannot_be_imported_is_a_start_failure(
     rig = windowRig()
     w = rig.window
     w.webserver = None
-    rig.host.ShowPanel("event")
+    rig.host.ShowPanel("setup")
     rig.loadRaises = ModuleNotFoundError("No module named 'flask'")
     rig.settingValues["general.webserver_port"] = 5222
 
@@ -5917,7 +5917,7 @@ def test_the_start_failure_falls_back_to_the_settings_port(windowRig):
     rig = windowRig()
     w = rig.window
     w.webserver = None
-    rig.host.ShowPanel("event")
+    rig.host.ShowPanel("setup")
     rig.loadRaises = ImportError("cannot import name 'WebServer'")
     rig.settingValues["general.webserver_port"] = 5333
 
@@ -5971,7 +5971,7 @@ def test_the_spinners_cap_takes_it_away_and_offers_to_load_again(windowRig):
     # test_a_load_that_failed_for_good_offers_to_load_it_again).
     rig = windowRig()
     w, host = rig.window, rig.host
-    host.ShowPanel("event")
+    host.ShowPanel("setup")
 
     w._OnSpinnerCapReached()
 
@@ -5997,7 +5997,7 @@ def test_the_spinners_cap_takes_it_away_and_offers_to_load_again(windowRig):
 
 def test_the_spinners_cap_does_nothing_once_the_spinner_is_gone(windowRig):
     rig = windowRig()
-    rig.host.ShowPanel("event")
+    rig.host.ShowPanel("setup")
     rig.host.pageLoadFinished.emit(True)
 
     rig.window._OnSpinnerCapReached()
@@ -6062,8 +6062,8 @@ def test_the_window_saves_its_page_and_sidebar_as_they_change(windowRig):
     w, host, settings = rig.window, rig.host, rig.settings
     page = "http://127.0.0.1:5107/web/app/"
 
-    host.ShowPanel("stream")
-    assert rig.onDisk() == {"lastPanel": "stream", "navCollapsed": "false"}
+    host.ShowPanel("board")
+    assert rig.onDisk() == {"lastPanel": "board", "navCollapsed": "false"}
     assert settings.syncs == 1
 
     # A menu page: the page before it stays saved; nothing written.
@@ -6077,10 +6077,10 @@ def test_the_window_saves_its_page_and_sidebar_as_they_change(windowRig):
     # The AppShell's sidebar hidden (its URL): saved.
     host._OnUrlChanged(QUrl(f"{page}about?desktop=1&lng=ja&nav=collapsed"
                             "&told=5"))
-    assert rig.onDisk() == {"lastPanel": "stream", "navCollapsed": "true"}
+    assert rig.onDisk() == {"lastPanel": "board", "navCollapsed": "true"}
     assert settings.syncs == 2
     # The saved page again: nothing written.
-    host.ShowPanel("stream")
+    host.ShowPanel("board")
     assert settings.syncs == 2
     host._OnUrlChanged(QUrl(f"{page}top8?desktop=1&lng=ja"))
     assert rig.onDisk() == {"lastPanel": "top8", "navCollapsed": "false"}
@@ -6105,11 +6105,11 @@ def test_the_window_saves_nothing_before_the_saved_state_is_read(windowRig):
     rig.window._windowStateRestored = False
 
     rig.host.SetNavCollapsed(True)
-    rig.host.ShowPanel("stream")
+    rig.host.ShowPanel("board")
 
     assert rig.settings.writes == []
     assert rig.settings.syncs == 0
-    assert rig.window._panelToRemember == "stream"
+    assert rig.window._panelToRemember == "board"
 
 
 def test_the_host_tells_when_the_sidebar_is_hidden_or_back(windowRig):
@@ -6117,7 +6117,7 @@ def test_the_host_tells_when_the_sidebar_is_hidden_or_back(windowRig):
     host = rig.host
     told = []
     host.navCollapsedChanged.connect(told.append)
-    page = "http://127.0.0.1:5107/web/app/event?desktop=1&lng=ja"
+    page = "http://127.0.0.1:5107/web/app/setup?desktop=1&lng=ja"
 
     host.SetNavCollapsed(True)
     host.SetNavCollapsed(True)

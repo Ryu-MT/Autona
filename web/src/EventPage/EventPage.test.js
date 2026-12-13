@@ -7,7 +7,8 @@ import {autonaStateSlice} from "../redux/autonaState";
 import {STATE_FIELD_DEBOUNCE_MS} from "../PanelShell/useStateField";
 import {WRITE_TIMEOUT_MS} from "../PanelShell/requests";
 import {PanelShellContext} from "../PanelShell/context";
-import EventPage from "./index";
+import {FeedbackProvider} from "../ScoreboardPage/Feedback";
+import {EventContent} from "./index";
 import {
     ENTRANTS_MAX,
     isHiveeEventUrl,
@@ -16,7 +17,8 @@ import {
     parseEntrants,
 } from "./Cards";
 
-// The 大会情報 panel in React (ADR-005 S4g): it shows tournamentInfo.* --
+// The tournament half of the Setup page (ADR-005 S4g's 大会情報 panel; the
+// Setup page's own tests are SetupPage/SetupPage.test.js): it shows tournamentInfo.* --
 // the tournament's URL and how its set / clear went among them (S4g review
 // M1) -- and the game from the state, the games from GET /api/v1/games,
 // and writes through /api/v1 (the tournament, its details, its colours,
@@ -27,9 +29,20 @@ import {
 jest.setTimeout(20000);
 
 jest.mock("../websocketConnection", () => {
-    const socket = {connected: false, emit: jest.fn(), on: jest.fn()};
+    const socket = {connected: false, emit: jest.fn(), on: jest.fn(),
+                    off: jest.fn()};
     return {__esModule: true, default: {instance: () => socket}};
 });
+
+// The page as the Setup page mounts it: its cards inside the one feedback
+// provider.
+function EventPage() {
+    return (
+        <FeedbackProvider>
+            <EventContent/>
+        </FeedbackProvider>
+    );
+}
 
 const EVENT_URL = "https://www.start.gg/tournament/autona-cup/event/singles";
 const OTHER_URL = "https://www.start.gg/tournament/other-cup/event/doubles";
@@ -115,7 +128,7 @@ async function renderPage() {
     render(
         <Provider store={autonaStore}>
             <PanelShellContext.Provider
-                value={{panel: "event", desktop: false, language: "en"}}>
+                value={{panel: "setup", desktop: false, language: "en"}}>
                 <EventPage/>
             </PanelShellContext.Provider>
         </Provider>,
@@ -210,7 +223,6 @@ test("the four cards come up, the URL field with the state's URL", async () => {
     expect(textbox("event_url")).toHaveValue(EVENT_URL);
     expect(within(region("event_tournament")).getByRole("status"))
         .toHaveTextContent(i18n.t("event_status_loaded"));
-    expect(document.title).toBe(`Autona ${i18n.t("event_title")}`);
 });
 
 test("mounting and state updates alone send nothing", async () => {

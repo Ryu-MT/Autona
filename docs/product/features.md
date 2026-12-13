@@ -47,7 +47,7 @@
 [web/src/AppShell/](../../web/src/AppShell/) のサイドバー（`navSections.json`）/ Help & Settings メニュー（フッター）。メインウィンドウ（[src/Autona.py](../../src/Autona.py)）は AppShell を表示する共有ビュー 1 枚（ADR-005 S-final SF-5b-3。Qt のサイドバー・メニュー・ステータスバーは削除）。
 
 ### サイドバー（AppShell のナビ。ページはルーターで切り替え、ビューは読み直さない）
-- **Setup** — Tournament Info / Stream Settings（配信設定）
+- **Setup**（事前設定。見出しなしの 1 項目）— 大会（start.gg / Hivee）・対戦形式・大会の詳細（ゲーム選択と MOD のスイッチ）・大会カラー・アイコン / バナー・配信チャンネルを 1 ページの縦スクロールに並べる（旧 Tournament Info / Stream Settings。§ 4・§ 8）
 - **Scoreboard** — Scoreboard / Board（デザイン選択・ライブプレビュー・機能別カラー・Designer 起動。§ 31 参照）
 - **Display** — Thumbnail Settings / Result Settings / Top 8 Display Settings / Commentary / Stats Display Settings（統計表示設定）
 - **Data** — Statistics / Player List
@@ -62,13 +62,12 @@
 - **Event support inquiries** — イベント運営支援の問い合わせ
 - **About Autona** — アプリ情報・ライセンス表示
 
-### 大会メニュー（AppShell のヘッダーの大会）
-- **Set tournament** — Start.gg イベント URL を入力してロード
-- **Unset tournament** — 大会解除
-
-### ゲーム選択（AppShell のヘッダー）
-- **ゲーム選択メニュー** — 対応ゲームから選択してアセットロード
-- **Modded content** — Mod コンテンツの有効化（対応ゲームのみ表示）
+### 大会・ゲーム・対戦形式（事前設定ページ。旧・AppShell のヘッダー）
+- **大会カード** — Start.gg イベント URL を入力してロード・再取得・解除
+- **対戦形式カード** — 1v1 / Team / Crew の切り替え
+- **大会の詳細カードのゲーム選択** — 対応ゲームから選択してアセットロード
+- **Modded content** — Mod コンテンツの有効化（ゲーム選択の直下。対応ゲームのみ表示）
+- 大会の読み込みに失敗すると、事前設定以外のページには通知が出て、ボタンで事前設定ページへ移る
 
 ---
 
@@ -117,7 +116,7 @@ Qt 版にあった「前セットの読み込み」「サムネイル即時生�
 
 ## 4. 配信チャネル・ストリーム URL 管理
 
-[web/src/StreamPage/](../../web/src/StreamPage/)・[src/core/StreamService.py](../../src/core/StreamService.py)（配信設定のページ。ADR-005 S4d / S4e。Qt のスコアボードの欄は ADR-005 S4ac-3 で削除）。
+[web/src/StreamPage/](../../web/src/StreamPage/)・[src/core/StreamService.py](../../src/core/StreamService.py)（事前設定ページの後半の配信チャンネルのカード。ADR-005 S4d / S4e。Qt のスコアボードの欄は ADR-005 S4ac-3 で削除）。
 
 - スコアボードにストリーム URL 欄（YouTube / Twitch / ニコ生 等）
 - **ストリームチャネル追加ボタン** — 使う URL をドロップダウンにプリセット登録
@@ -160,22 +159,22 @@ SCORE ページの X 投稿ボタン（[web/src/ScorePage/](../../web/src/ScoreP
 
 ## 8. 大会情報（Tournament Info）
 
-React の [web/src/EventPage/](../../web/src/EventPage/)（`/web/event`、デスクトップでは共有ビューに表示。ADR-005 S4g で Qt 版から移行）。ブラウザ（LAN の別の PC・ヘッドレス）からも同じページで操作できる。処理の実体は core の [src/core/TournamentService.py](../../src/core/TournamentService.py)（大会の設定・解除）・[src/core/TournamentInfoService.py](../../src/core/TournamentInfoService.py)（入力欄）・[src/core/TournamentMediaService.py](../../src/core/TournamentMediaService.py)（アイコン / バナー）・[src/core/ColorService.py](../../src/core/ColorService.py)（大会カラー）で、ページは `/api/v1` を呼んで state を描くだけ。
+React の [web/src/EventPage/](../../web/src/EventPage/)（事前設定ページ [web/src/SetupPage/](../../web/src/SetupPage/) の前半。`/web/setup`、デスクトップでは共有ビューに表示。ADR-005 S4g で Qt 版から移行。旧 `/web/event`）。ブラウザ（LAN の別の PC・ヘッドレス）からも同じページで操作できる。処理の実体は core の [src/core/TournamentService.py](../../src/core/TournamentService.py)（大会の設定・解除）・[src/core/TournamentInfoService.py](../../src/core/TournamentInfoService.py)（入力欄）・[src/core/TournamentMediaService.py](../../src/core/TournamentMediaService.py)（アイコン / バナー）・[src/core/ColorService.py](../../src/core/ColorService.py)（大会カラー）で、ページは `/api/v1` を呼んで state を描くだけ。
 
 ### 大会の設定
 - start.gg の event URL、大会管理画面のブラケットの URL（admin）、または Hivee のイベントページの URL（`…/events/…`。管理画面の `…/admin/events/…` と以前の配信オーバーレイ URL も可、トークンは保存しない）を貼り付けて「設定」。アイコン / バナーも一緒に取得する。「再取得」は同じ URL でも読み直す。「解除」は確認つきで、選択中のゲームも外れる
 - Hivee の大会なら URL の下に **Hivee の API キー**（任意）の欄が出る。コミュニティの API キーを保存すると、限定公開・非公開のイベントと配信用の表示名が読める。キーはそのサイトにだけ送り（送り先は未設定のときも欄の下に出る。hivee.jp でもこの PC でもないサイトなら注意を出す）、この Windows ユーザー用に暗号化して保存し、保存後は画面に出さない（「保存済み」とだけ出る）。別の PC にコピーした設定では読めないので入れ直す。削除もここから。Hivee がキーを断ると状態に出る
-- 状態（イベントを探している / 読み込み中 / 読み込み済み / 見つからない / 読み込めない）を URL の下に出す。サイドバー・ほかの端末・起動時の読み直しで設定した大会の状態も出る（state の `tournamentInfo.load`）
+- 状態（イベントを探している / 読み込み中 / 読み込み済み / 見つからない / 読み込めない）を URL の下に出す。ほかの端末・起動時の読み直しで設定した大会の状態も出る（state の `tournamentInfo.load`）
 - URL の欄は今の大会の URL（`tournamentInfo.url`）を出す。打ちかけの間に大会の URL がどこかで変わったら（設定・解除）、打ちかけは捨ててその URL を出す（古い URL で設定し直してしまわないように）。断られた URL・イベントの見つからない admin URL は、直せるように欄に残る。「解除」は打ちかけも消す
 
 ### 自動取得情報
 - 大会名 / イベント名 / 参加者数（0〜999999）/ 開始日 / 会場住所（手で書き換えた値は、次に大会を読み込むまで残る）
-- ゲームの選択（サイドバーのゲームボタンと同じ。一覧はゲームの読み込み（state の `game` の変化）とページの再表示で読み直す。スキャンだけでは state が変わらないので、ページを出し直したときに出る）
+- ゲームの選択（名前順。一覧はゲームの読み込み（state の `game` の変化）・ゲームのスキャンの通知（`games_changed`）・切れた接続が戻ったとき・ページの再表示で読み直す）
 - **大会アイコン / バナー**: Start.gg / Hivee から一括で取得（バックグラウンドのジョブ。状態は `tournamentInfo.media`。Hivee はコミュニティのアイコンとイベントのカバー画像で、WEBP も PNG にして保存。失敗の文言は取得元の名前で出る）、PC の画像で差し替え（アイコンは長辺 512・バナーは長辺 1920 の PNG に縮小）、Autona の既定に戻す（確認つき）
 - **テーマカラー / アクセントカラー** のカラーピッカー（変えると機能別のカラーもその色に揃う）と「既定の色に戻す」
 
 ### 配信用ツール
-配信 URL・配信タイトルコピー・配信サムネイル生成（Center Crop / Netflix Style）は Stream Settings（配信設定）ページ（React の [web/src/StreamPage/](../../web/src/StreamPage/)。`/web/stream`、デスクトップでは共有ビューに表示。ADR-005 S4e で Qt 版から移行）にある。ブラウザからも同じページで操作でき、配信サムネの画像コピーはこの PC で開いたとき（デスクトップ・`localhost`）だけで、LAN の別の PC からは「画像を開く / 保存」になる。処理の実体は core の [src/core/StreamService.py](../../src/core/StreamService.py)（ADR-005 S4d）で、配信タイトルは大会を読み込むとパネルを開かなくても（ヘッドレスでも）生成される。手で書き換えたタイトルは、空にするまで自動生成で上書きしない（再起動しても残る。打っている途中に自動生成が走っても、打った文字が勝つ）。
+配信 URL・配信タイトルコピー・配信サムネイル生成（Center Crop / Netflix Style）は事前設定ページの配信チャンネルのカード（React の [web/src/StreamPage/](../../web/src/StreamPage/)。`/web/setup`、デスクトップでは共有ビューに表示。旧 `/web/stream`。ADR-005 S4e で Qt 版から移行）にある。ブラウザからも同じページで操作でき、配信サムネの画像コピーはこの PC で開いたとき（デスクトップ・`localhost`）だけで、LAN の別の PC からは「画像を開く / 保存」になる。処理の実体は core の [src/core/StreamService.py](../../src/core/StreamService.py)（ADR-005 S4d）で、配信タイトルは大会を読み込むとパネルを開かなくても（ヘッドレスでも）生成される。手で書き換えたタイトルは、空にするまで自動生成で上書きしない（再起動しても残る。打っている途中に自動生成が走っても、打った文字が勝つ）。
 
 - 配信サムネイルの出力: `out/stream/thumbnail_{背景}_{スタイル}_{YYYYMMDD_HHMMSS}.jpg`（背景 `banner` / `org`・スタイル `center` / `netflix`。直近 30 世代を残す）。生成はバックグラウンドで走り、状態は `stream.thumbnail` に出る
 - 生成オプション（背景・スタイル・団体アイコンの合成）は `settings.json` の `stream_thumbnail_options` に保存される

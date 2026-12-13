@@ -5,7 +5,6 @@ import {
     Box,
     Button,
     CircularProgress,
-    Stack,
     Typography,
 } from "@mui/material";
 import i18n from "../i18n/config";
@@ -18,8 +17,8 @@ import {
     apiPost,
     apiPut,
 } from "../api";
-import {FeedbackProvider, showSnackbar} from "../ScoreboardPage/Feedback";
-import {usePanelShell} from "../PanelShell/context";
+import {showSnackbar} from "../ScoreboardPage/Feedback";
+import socketConnection from "../websocketConnection";
 import {
     WRITE_OPTIONS,
     WRITE_TIMEOUT_MS,
@@ -45,11 +44,14 @@ import {
     TournamentCard,
     TournamentLoad,
     TournamentMedia,
+    readLoad,
 } from "./Cards";
 
-// The 大会情報 panel as a React page (ADR-005 S4g), /web/event: the start.gg
-// tournament, its details, its colours and its icon / banner. Shown in the
-// desktop app's shared web view and in a browser alike. It writes through
+// The tournament half of the Setup page (ADR-005 S4g; the 大会情報 panel's
+// page until the Setup page took it in, SetupPage/index.tsx): the start.gg
+// tournament, its details, its colours and its icon / banner. The page puts
+// its battle format card after the tournament card and its modded content
+// switch under the game (the two slots). It writes through
 // /api/v1 only -- core's TournamentService / TournamentInfoService /
 // TournamentMediaService / ColorService do the work -- and renders the
 // state it gets over Socket.IO (tournamentInfo.*, game): the tournament's
@@ -94,15 +96,6 @@ function readMedia(raw: Partial<TournamentMedia> | undefined): TournamentMedia {
     };
 }
 
-function readLoad(raw: Partial<TournamentLoad> | undefined): TournamentLoad {
-    const load = raw && typeof raw === "object" ? raw : {};
-    return {
-        status: load.status ?? "idle",
-        error: typeof load.error === "string" ? load.error : "",
-        revision: version(load.revision),
-    };
-}
-
 // PATCH /api/v1/colors/tournament: a colour or two, or back to the
 // defaults.
 type ColorsBody = Partial<Record<ColorKind, string>> | {reset: true};
@@ -112,8 +105,13 @@ type ColorsBody = Partial<Record<ColorKind, string>> | {reset: true};
 type Refusal = (status: number | undefined,
                 code: string | undefined) => string | null;
 
-function EventContent() {
-    const {language} = usePanelShell();
+// `formatCard` goes after the tournament card, `modsSwitch` right under the
+// game field: the Setup page's, which has the state they read and the way to
+// tell a failure. Only the cards are drawn (no <main> of its own).
+export function EventContent({formatCard, modsSwitch}: {
+    formatCard?: React.ReactNode;
+    modsSwitch?: React.ReactNode;
+}) {
     const state = useSelector((root: ReduxState) =>
         root.autonaState.autonaState as unknown as EventState);
     const info = state.tournamentInfo ?? {};
@@ -152,14 +150,6 @@ function EventContent() {
         };
     }, []);
 
-    React.useEffect(() => {
-        const previous = document.title;
-        document.title = `Autona ${i18n.t("event_title")}`;
-        return () => {
-            document.title = previous;
-        };
-    }, [language]);
-
     // The game list (S4g review L8): read again when the state's game
     // changes (a game loaded) and when the page is on screen again (the
     // desktop's view shown again, a browser tab back) -- a rescan alone
@@ -174,6 +164,28 @@ function EventContent() {
         document.addEventListener("visibilitychange", shown);
         return () => document.removeEventListener("visibilitychange", shown);
     }, []);
+
+    // The list is read again on Socket.IO's `games_changed` (a game added,
+    // removed, rescanned) and once a lost connection is back (what was told
+    // meanwhile is not known). The newest read wins (the effect below).
+    const socketStatus = useSelector(
+        (root: ReduxState) => root.websocketInfo.status);
+    const lastSocketStatus = React.useRef(socketStatus);
+    React.useEffect(() => {
+        const reread = () => setLoads((count) => count + 1);
+        const socket = socketConnection.instance();
+        socket.on("games_changed", reread);
+        return () => {
+            socket.off("games_changed", reread);
+        };
+    }, []);
+    React.useEffect(() => {
+        const was = lastSocketStatus.current;
+        lastSocketStatus.current = socketStatus;
+        if (socketStatus === "connected" && was !== "connected") {
+            setLoads((count) => count + 1);
+        }
+    }, [socketStatus]);
 
     React.useEffect(() => {
         let live = true;
@@ -429,9 +441,11 @@ function EventContent() {
             .catch(() => undefined);
     }, [write]);
 
+    // The battle format card does not wait for the game list: it is drawn
+    // while the list is loading or failed too.
     if (loadFailed) {
         return (
-            <Box component="main" sx={{p: 3}}>
+            <>
                 <Alert
                     severity="error"
                     action={
@@ -442,69 +456,63 @@ function EventContent() {
                 >
                     {i18n.t("event_load_failed")}
                 </Alert>
-            </Box>
+                {formatCard}
+            </>
         );
     }
     if (!games) {
         return (
-            <Box component="main" sx={{p: 3, display: "flex", gap: 1,
-                                       alignItems: "center"}}>
-                <CircularProgress size={20}/>
-                <Typography>{i18n.t("event_loading")}</Typography>
-            </Box>
+            <>
+                <Box sx={{display: "flex", gap: 1, alignItems: "center"}}>
+                    <CircularProgress size={20}/>
+                    <Typography>{i18n.t("event_loading")}</Typography>
+                </Box>
+                {formatCard}
+            </>
         );
     }
 
     return (
-        <Box component="main"
-             sx={{minHeight: "100vh", bgcolor: "background.default", p: 2}}>
-            <Stack spacing={2} sx={{maxWidth: 720, mx: "auto"}}>
-                <TournamentCard
-                    url={url}
-                    load={load}
-                    waiting={requesting || awaiting !== null}
-                    sent={sent}
-                    setTournament={setTournament}
-                    clear={clearTournament}
-                    hiveeKey={hiveeKey}
-                    saveHiveeKey={saveHiveeKey}
-                    clearHiveeKey={clearHiveeKey}
-                />
-                <InfoCard
-                    info={info}
-                    games={games}
-                    game={game?.selected === false ? ""
-                        : game?.codename ?? ""}
-                    sendField={sendField}
-                    chooseGame={chooseGame}
-                    refuseEntrants={refuseEntrants}
-                />
-                <ColorsCard
-                    theme={typeof info.themeColor === "string"
-                        ? info.themeColor : ""}
-                    accent={typeof info.accentColor === "string"
-                        ? info.accentColor : ""}
-                    send={sendColors}
-                    reset={resetColors}
-                />
-                <MediaCard
-                    logoVersion={version(info.logoVersion)}
-                    bannerVersion={version(info.bannerVersion)}
-                    media={media}
-                    hivee={isHiveeEventUrl(url)}
-                    upload={upload}
-                    fetch={fetchMedia}
-                    reset={resetMedia}
-                />
-            </Stack>
-        </Box>
-    );
-}
-
-export default function EventPage() {
-    return (
-        <FeedbackProvider>
-            <EventContent/>
-        </FeedbackProvider>
+        <>
+            <TournamentCard
+                url={url}
+                load={load}
+                waiting={requesting || awaiting !== null}
+                sent={sent}
+                setTournament={setTournament}
+                clear={clearTournament}
+                hiveeKey={hiveeKey}
+                saveHiveeKey={saveHiveeKey}
+                clearHiveeKey={clearHiveeKey}
+            />
+            {formatCard}
+            <InfoCard
+                info={info}
+                games={games}
+                game={game?.selected === false ? ""
+                    : game?.codename ?? ""}
+                sendField={sendField}
+                chooseGame={chooseGame}
+                refuseEntrants={refuseEntrants}
+                belowGame={modsSwitch}
+            />
+            <ColorsCard
+                theme={typeof info.themeColor === "string"
+                    ? info.themeColor : ""}
+                accent={typeof info.accentColor === "string"
+                    ? info.accentColor : ""}
+                send={sendColors}
+                reset={resetColors}
+            />
+            <MediaCard
+                logoVersion={version(info.logoVersion)}
+                bannerVersion={version(info.bannerVersion)}
+                media={media}
+                hivee={isHiveeEventUrl(url)}
+                upload={upload}
+                fetch={fetchMedia}
+                reset={resetMedia}
+            />
+        </>
     );
 }

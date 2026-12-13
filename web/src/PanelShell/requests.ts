@@ -2,7 +2,7 @@ import React from "react";
 import {apiErrorStatus, apiGetJson} from "../api";
 
 // How a React panel talks to /api/v1 (ADR-005 S4b's Commentary page; shared
-// with the Stream page since S4e): its writes go one at a time, none waits
+// with the Setup page's stream cards since S4e): its writes go one at a time, none waits
 // longer than WRITE_TIMEOUT_MS, and the reads it cannot work without are
 // tried again while the server may still be starting.
 
