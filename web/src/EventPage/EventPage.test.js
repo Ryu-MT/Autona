@@ -8,7 +8,13 @@ import {STATE_FIELD_DEBOUNCE_MS} from "../PanelShell/useStateField";
 import {WRITE_TIMEOUT_MS} from "../PanelShell/requests";
 import {PanelShellContext} from "../PanelShell/context";
 import EventPage from "./index";
-import {ENTRANTS_MAX, isSendableDay, parseEntrants} from "./Cards";
+import {
+    ENTRANTS_MAX,
+    isHiveeEventUrl,
+    isKnownHiveeOrigin,
+    isSendableDay,
+    parseEntrants,
+} from "./Cards";
 
 // The 大会情報 panel in React (ADR-005 S4g): it shows tournamentInfo.* --
 // the tournament's URL and how its set / clear went among them (S4g review
@@ -27,6 +33,9 @@ jest.mock("../websocketConnection", () => {
 
 const EVENT_URL = "https://www.start.gg/tournament/autona-cup/event/singles";
 const OTHER_URL = "https://www.start.gg/tournament/other-cup/event/doubles";
+const HIVEE_URL =
+    "https://hivee.example.com/events/0f8e2a4c-1b3d-4e5f-8a9b-0c1d2e3f4a5b";
+const HIVEE_KEY = "hv_" + "0123456789".repeat(4);
 const GAMES = {
     ssbu: {name: "Super Smash Bros. Ultimate"},
     sf6: {name: "Street Fighter 6"},
@@ -76,6 +85,9 @@ let refuse;
 let loadRevision;
 // What POST /api/v1/tournament/media/fetch answers.
 let fetchAnswer;
+// GET /api/v1/tournament's hiveeKey, and what the key's PUT / DELETE make
+// of it.
+let hiveeKey;
 
 function writes(method, path) {
     return global.fetch.mock.calls
@@ -134,6 +146,7 @@ beforeEach(() => {
     jest.useFakeTimers();
     refuse = {};
     loadRevision = 4;
+    hiveeKey = null;
     fetchAnswer = () => answer(202, {ok: true, data: {
         accepted: true, operation: "tournament.media.fetch", queued: false},
         revision: 1});
@@ -153,6 +166,9 @@ beforeEach(() => {
             if (path === "/api/v1/games") {
                 return answer(200, {ok: true, data: GAMES});
             }
+            if (path === "/api/v1/tournament") {
+                return answer(200, {ok: true, data: {hiveeKey}});
+            }
             return answer(404, {ok: false});
         }
         if (path === "/api/v1/tournament") {
@@ -164,6 +180,12 @@ beforeEach(() => {
         }
         if (path === "/api/v1/tournament/media/fetch") {
             return fetchAnswer();
+        }
+        if (path === "/api/v1/tournament/hivee-key") {
+            hiveeKey = {origin: "https://hivee.example.com",
+                        configured: method === "PUT"};
+            return answer(202, {ok: true, data: {
+                accepted: true, loadRevision, hiveeKey}, revision: 1});
         }
         return answer(200, {ok: true, revision: 1});
     });
@@ -668,6 +690,16 @@ test("a chosen image is sent as it is, as a data URL", async () => {
     expect(sent[0].image).toBe("data:image/png;base64,iVBORw==");
 });
 
+test("the icon / banner pickers offer WEBP too", async () => {
+    await renderPage();
+    for (const kind of ["icon", "banner"]) {
+        const accept = screen.getByTestId(`event-media-${kind}-file`)
+            .getAttribute("accept").split(",");
+        expect(accept).toEqual(expect.arrayContaining(
+            ["image/png", "image/webp", ".webp"]));
+    }
+});
+
 test("an image over 20 MB is refused before it is sent", async () => {
     await renderPage();
     const file = new File(["x"], "huge.png", {type: "image/png"});
@@ -725,6 +757,23 @@ test("a download is asked for, then drawn from the state", async () => {
         .toHaveTextContent(i18n.t("event_media_error", {error: "disk full"}));
 });
 
+test("a Hivee tournament's download errors name Hivee", async () => {
+    hiveeKey = {origin: "https://hivee.example.com", configured: false};
+    setState({url: HIVEE_URL});
+    await renderPage();
+    const card = region("event_media");
+    for (const error of ["no_media", "fetch_failed"]) {
+        setState({url: HIVEE_URL,
+                  media: {status: "error", error, revision: 3}});
+        expect(within(card).getByRole("status"))
+            .toHaveTextContent(i18n.t(`event_media_${error}_hivee`));
+    }
+    setState({url: HIVEE_URL,
+              media: {status: "error", error: "save_failed", revision: 4}});
+    expect(within(card).getByRole("status"))
+        .toHaveTextContent(i18n.t("event_media_save_failed"));
+});
+
 test("a download queued behind another tournament's says so", async () => {
     fetchAnswer = () => answer(202, {ok: true, data: {
         accepted: true, operation: "tournament.media.fetch", queued: true},
@@ -780,4 +829,129 @@ test("the icon / banner are set back only once that is confirmed", async () => {
     await settle();
 
     expect(writes("DELETE", "/api/v1/tournament/media")).toEqual([{}]);
+});
+
+// ── the Hivee API key ─────────────────────────────────────────────────────
+
+function keyField() {
+    // A password field has no textbox role.
+    return screen.getByLabelText(i18n.t("event_hivee_key"));
+}
+
+test("a Hivee tournament's URL is told from a start.gg one", () => {
+    expect(isHiveeEventUrl(HIVEE_URL)).toBe(true);
+    expect(isHiveeEventUrl(`${HIVEE_URL}/matches`)).toBe(false);
+    expect(isHiveeEventUrl(EVENT_URL)).toBe(false);
+    expect(isHiveeEventUrl("")).toBe(false);
+    expect(isHiveeEventUrl("not a url")).toBe(false);
+});
+
+test("a key's origin is Hivee's own, this PC, or else warned about", () => {
+    for (const origin of ["https://hivee.jp", "https://stg.hivee.jp",
+                          "http://localhost:3000", "http://app.localhost",
+                          "http://127.0.0.1:3000", "http://[::1]:3000"]) {
+        expect(isKnownHiveeOrigin(origin)).toBe(true);
+    }
+    for (const origin of ["https://hivee.example.com",
+                          "https://hivee.jp.example.com",
+                          "https://nothivee.jp", "not a url"]) {
+        expect(isKnownHiveeOrigin(origin)).toBe(false);
+    }
+});
+
+test("a start.gg tournament has no key field and reads nothing more", async () => {
+    await renderPage();
+    expect(screen.queryByLabelText(i18n.t("event_hivee_key"))).toBeNull();
+    expect(reads("/api/v1/tournament")).toBe(0);
+});
+
+test("a Hivee tournament's key is saved, never shown back, and deleted", async () => {
+    hiveeKey = {origin: "https://hivee.example.com", configured: false};
+    setState({url: HIVEE_URL});
+    await renderPage();
+    await settle();
+    const card = region("event_tournament");
+    expect(reads("/api/v1/tournament")).toBe(1);
+    // Where a key would go, before one is saved; and that it is no
+    // hivee.jp site.
+    const origin = {origin: "https://hivee.example.com"};
+    expect(within(card).getByText(i18n.t("event_hivee_key_none", origin)))
+        .toBeInTheDocument();
+    expect(within(card).getByText(i18n.t("event_hivee_key_foreign", origin)))
+        .toBeInTheDocument();
+    expect(keyField()).toHaveAttribute("autocomplete", "new-password");
+    expect(button(card, "event_hivee_key_save")).toBeDisabled();
+    expect(button(card, "event_hivee_key_delete")).toBeDisabled();
+
+    // Not a key's shape: said, and not sendable.
+    fireEvent.change(keyField(), {target: {value: "hv_short"}});
+    expect(within(card).getByText(i18n.t("event_hivee_key_invalid")))
+        .toBeInTheDocument();
+    expect(button(card, "event_hivee_key_save")).toBeDisabled();
+
+    fireEvent.change(keyField(), {target: {value: ` ${HIVEE_KEY} `}});
+    fireEvent.click(button(card, "event_hivee_key_save"));
+    await settle();
+    expect(writes("PUT", "/api/v1/tournament/hivee-key"))
+        .toEqual([{key: HIVEE_KEY}]);
+    // The field is emptied: the key is never on screen again.
+    expect(keyField()).toHaveValue("");
+    expect(screen.queryByDisplayValue(HIVEE_KEY)).toBeNull();
+    expect(within(card).getByText(i18n.t(
+        "event_hivee_key_saved", {origin: "https://hivee.example.com"})))
+        .toBeInTheDocument();
+
+    // The tournament loads again with it.
+    setState({url: HIVEE_URL,
+              load: {status: "loaded", error: "", revision: 4}});
+    await settle();
+    expect(button(card, "event_hivee_key_delete")).toBeEnabled();
+    fireEvent.click(button(card, "event_hivee_key_delete"));
+    await settle();
+    expect(global.fetch.mock.calls.filter(([url, init]) =>
+        init?.method === "DELETE"
+        && new URL(url).pathname === "/api/v1/tournament/hivee-key"))
+        .toHaveLength(1);
+    expect(within(card).getByText(i18n.t("event_hivee_key_none", origin)))
+        .toBeInTheDocument();
+});
+
+test("hivee.jp's key field has no warning", async () => {
+    hiveeKey = {origin: "https://hivee.jp", configured: false};
+    setState({url: "https://hivee.jp/events/0f8e2a4c-1b3d-4e5f-8a9b-0c1d2e3f4a5b"});
+    await renderPage();
+    await settle();
+    expect(screen.queryByText(i18n.t("event_hivee_key_foreign",
+                                     {origin: "https://hivee.jp"})))
+        .toBeNull();
+});
+
+test("a key Hivee refused is the load's error", async () => {
+    hiveeKey = {origin: "https://hivee.example.com", configured: true};
+    setState({url: HIVEE_URL,
+              load: {status: "error", error: "key_rejected", revision: 4}});
+    await renderPage();
+    await settle();
+    expect(within(region("event_tournament")).getByRole("status"))
+        .toHaveTextContent(i18n.t("event_status_key_rejected"));
+    expect(button(region("event_tournament"), "event_hivee_key_delete"))
+        .toBeEnabled();
+});
+
+test("a key the server refuses says why", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    hiveeKey = {origin: "https://hivee.example.com", configured: false};
+    setState({url: HIVEE_URL});
+    await renderPage();
+    await settle();
+    refuse["/api/v1/tournament/hivee-key"] = 400;
+    fireEvent.change(keyField(), {target: {value: HIVEE_KEY}});
+    fireEvent.click(button(region("event_tournament"),
+                           "event_hivee_key_save"));
+    await settle();
+    expect(await screen.findAllByText(i18n.t("event_hivee_key_invalid")))
+        .not.toHaveLength(0);
+    // What was typed stays for another try: only a saved key is emptied.
+    expect(keyField()).toHaveValue(HIVEE_KEY);
+    console.error.mockRestore();
 });

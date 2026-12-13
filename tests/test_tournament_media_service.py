@@ -157,6 +157,35 @@ def test_anything_else_is_refused_and_changes_nothing(env, kind, data):
     assert SM.Get(LOGO_VERSION, None) is None
 
 
+def test_a_webp_is_taken_in_as_a_png_with_its_transparency(env):
+    """Hivee serves the community icon and the event cover as WEBP."""
+    data = _image_bytes((1024, 1024), (10, 20, 30, 128), mode="RGBA",
+                        fmt="WEBP")
+    assert env.service.ImportMedia("icon", data) == media.IMPORTED
+    with Image.open(ICON_PATH) as saved:
+        assert saved.format == "PNG" and saved.size == (512, 512)
+        assert saved.mode == "RGBA"
+
+
+def test_the_installed_pillow_decodes_webp():
+    """Pillow's own WEBP codec (PIL._webp, built into the Pillow wheel).
+    The release carries it through PyInstaller's PIL hook, which collects
+    PIL's extension modules (packaging/autona.spec lists nothing for it;
+    scripts/validate_release_zip.ps1's required files are Qt's): a Pillow
+    without it would refuse every Hivee icon / banner."""
+    from PIL import features
+    assert features.check("webp")
+    assert "WEBP" in ImageImport.MEDIA_FORMATS
+
+
+def test_webp_is_the_tournament_medias_alone(env):
+    """The stream org assets keep the file dialogs' formats."""
+    data = _image_bytes((10, 10), fmt="WEBP")
+    assert ImageImport.EncodePng(data, 64) is None
+    assert ImageImport.EncodePng(
+        data, 64, formats=ImageImport.MEDIA_FORMATS) is not None
+
+
 def test_a_phone_photo_is_turned_upright(env):
     """A phone saves a portrait photo landscape with an EXIF orientation
     (6: turn it 90 degrees clockwise to view it); the import applies it, for

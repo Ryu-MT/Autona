@@ -1273,7 +1273,8 @@ def load_tournament(url=None):
     changes nothing (it used to be saved and then load no tournament).
     "OK" whichever it was, as it always answered; on the GUI thread the
     load is done when this returns."""
-    # A Hivee URL carries a secret token (core/HiveeUrl.py).
+    # As it was asked for: an old Hivee overlay URL pasted again carries
+    # its token (core/HiveeUrl.py).
     logger.info(f"Tournament URL requested: {HiveeUrl.Mask(url)}")
     if url is None or url == "":
         TournamentService.instance.ClearTournament()
@@ -1291,7 +1292,8 @@ def set_tournament(url, force=False, fetchMedia=False):
     (the load itself runs on the main thread). Its revision -- or a later
     request's, when another one came in between: the one whose result the
     state then shows anyway."""
-    # A Hivee URL carries a secret token (core/HiveeUrl.py).
+    # As it was asked for: an old Hivee overlay URL pasted again carries
+    # its token (core/HiveeUrl.py).
     logger.info(f"Tournament URL requested: {HiveeUrl.Mask(url)}")
     if not url:
         TournamentService.instance.ClearTournament()
@@ -1314,14 +1316,29 @@ def get_tournament():
     the newest set / clear is going: tournamentInfo.url / load as published
     (TournamentService.Load()). `loaded` is the provider's presence, not a
     load that worked (S4g review L6): a tournament whose load failed has
-    one too -- `status` tells how it went. A Hivee URL's token is masked
-    (TournamentService.PublishedUrl)."""
+    one too -- `status` tells how it went. `hiveeKey`: whether a community
+    API key is saved for the URL's Hivee site ({"origin", "configured"};
+    None when the URL is no Hivee one) -- never the key."""
     return {
-        "url": TournamentService.PublishedUrl(),
+        "url": TournamentService.TournamentUrl(),
         "loaded": AutonaTournamentDataProvider.instance.GetProvider()
         is not None,
         **TournamentService.Load(),
+        "hiveeKey": TournamentService.HiveeKeyStatus(),
     }
+
+
+def set_hivee_key(key):
+    """v1's PUT /tournament/hivee-key: save `key` as the API key of the
+    tournament URL's Hivee site and load the tournament again with it
+    (TournamentService.SetHiveeKey's answer). Never logged."""
+    return TournamentService.instance.SetHiveeKey(key)
+
+
+def clear_hivee_key():
+    """v1's DELETE /tournament/hivee-key (TournamentService.ClearHiveeKey's
+    answer)."""
+    return TournamentService.instance.ClearHiveeKey()
 
 
 def update_tournament_info(fields):
@@ -1428,9 +1445,9 @@ def get_analysis():
                    if provider is not None else None)
         status = AnalysisService.Progress()["status"]
     if not url or url != current:
-        return {"status": status, "url": HiveeUrl.Mask(""), "rows": []}
-    # Compared as the provider's own URL; shown with a Hivee token masked.
-    return {"status": status, "url": HiveeUrl.Mask(url),
+        return {"status": status, "url": "", "rows": []}
+    # Compared as the provider's own URL.
+    return {"status": status, "url": url,
             "rows": copy.deepcopy(rows) if rows is not None else []}
 
 
@@ -1488,8 +1505,8 @@ def _get_selection_list(kind):
     if result is None or not result["url"] or result["url"] != current:
         return {"status": status, "url": "", "fetchedAt": None, "rows": [],
                 "query": None}
-    # Compared as the provider's own URL; shown with a Hivee token masked.
-    return {"status": status, "url": HiveeUrl.Mask(result["url"]),
+    # Compared as the provider's own URL.
+    return {"status": status, "url": result["url"],
             "fetchedAt": result["fetchedAt"], "rows": result["rows"],
             "query": result["query"]}
 

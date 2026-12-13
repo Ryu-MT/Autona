@@ -36,6 +36,7 @@ class StartGGDataProvider(TournamentDataProvider):
     TournamentPhasesQuery = None
     TournamentPhaseGroupQuery = None
     AnalysisPhaseGroupQuery = None
+    PhaseGroupSetsQuery = None
     TournamentStandingsQuery = None
     TournamentSlugQuery = None
     ArchiveSetsQuery = None
@@ -85,6 +86,8 @@ class StartGGDataProvider(TournamentDataProvider):
             "TournamentPhaseGroup")
         StartGGDataProvider.AnalysisPhaseGroupQuery = readQueryFile(
             "AnalysisPhaseGroup")
+        StartGGDataProvider.PhaseGroupSetsQuery = readQueryFile(
+            "PhaseGroupSets")
         StartGGDataProvider.TournamentStandingsQuery = readQueryFile(
             "TournamentStandings")
         StartGGDataProvider.TournamentSlugQuery = readQueryFile(
@@ -105,6 +108,11 @@ class StartGGDataProvider(TournamentDataProvider):
         # class-level dict carried the previous tournament's seeds over to
         # the next one's players (_parse_participant_new_api's fallback).
         self.player_seeds = {}
+        # Phase group id (str) -> how far start.gg's raw losers `round`
+        # runs ahead of the side's round count (LosersRoundOffset), learnt
+        # from the sets seen or looked up (_GroupLosersOffset). Plain dict
+        # reads and writes: atomic, and every writer stores the same truth.
+        self._losersOffsets = {}
 
     # Queries the provided URL until a proper 200 status code has been provided back
     #
@@ -445,27 +453,98 @@ class StartGGDataProvider(TournamentDataProvider):
                     gfsReset = finalSets[str(lastRound)].pop()
                     finalSets[str(lastRound + 1)] = [gfsReset]
 
-    def GetTournamentPhaseGroup(self, id, progress_callback=None, cancel_event=None):
+    # ── a phase group's sets, page by page ───────────────────────────────
+    #
+    # start.gg refuses a request whose list may return 5000 objects or more
+    # ("Your query complexity is too high. A maximum of 5000 objects may be
+    # returned by each request"), as an HTTP 200 with `errors` and no data:
+    # the phase group queries asked for perPage 9999 and came back with no
+    # sets at all, which read as a bracket with no matches. The sets are
+    # asked for PHASE_GROUP_SETS_PER_PAGE at a time instead: the first page
+    # with the group's query (its seeds and progressions), the others with
+    # PhaseGroupSetsQuery. A double elimination group's sets, byes included,
+    # are about 3.5 per entrant (95 for 28, 148 for 64), so one request
+    # covers a group of up to ~140 entrants and a 512-entrant one takes 4.
+    # Sequential: few pages, and the first says how many there are.
+    PHASE_GROUP_SETS_PER_PAGE = 500
+    # A page count past which the answer is taken as broken rather than
+    # followed (a page that keeps answering a full page with no pageInfo).
+    _PHASE_GROUP_PAGES_MAX = 40
+
+    def _FetchPhaseGroup(self, id, operation, query, cancel_event=None):
+        """Phase group `id` as `query` (`operation`) answers it, with every
+        page of its sets in ``sets.nodes`` (a set that moved across a page
+        boundary in a live bracket once). Raises LookupError when start.gg
+        did not answer a page, answered no phase group or no sets (null), or
+        refused it (`errors`): a missing page is a failure, never fewer
+        matches."""
+        perPage = StartGGDataProvider.PHASE_GROUP_SETS_PER_PAGE
+
+        def ask(operationName, text, variables):
+            answer = self.QueryRequests(
+                "https://www.start.gg/api/-/gql",
+                type=requests.post,
+                jsonParams={
+                    "operationName": operationName,
+                    "variables": variables,
+                    "query": text,
+                },
+                # A replaced tournament's request stops retrying.
+                cancel_event=cancel_event,
+            )
+            return _PhaseGroupOf(answer, operationName, id)
+
+        group = ask(operation, query, {"id": id, "perPage": perPage})
+        pages = [group["sets"]["nodes"]]
+        totalPages = deep_get(group, "sets.pageInfo.totalPages", None)
+        while _MorePages(len(pages), totalPages, len(pages[-1]), perPage):
+            more = ask("PhaseGroupSetsQuery",
+                       StartGGDataProvider.PhaseGroupSetsQuery,
+                       {"id": id, "page": len(pages) + 1,
+                        "perPage": perPage})
+            pages.append(more["sets"]["nodes"])
+            if not isinstance(totalPages, int):
+                totalPages = deep_get(more, "sets.pageInfo.totalPages", None)
+
+        nodes = []
+        seen = set()
+        for page in pages:
+            for node in page:
+                if not isinstance(node, dict):
+                    continue
+                setId = node.get("id")
+                if setId is not None:
+                    if setId in seen:
+                        continue
+                    seen.add(setId)
+                nodes.append(node)
+        group["sets"] = {"nodes": nodes}
+        # All of the group's sets: what they say is the answer, "no
+        # numbered losers round" (None) included.
+        self._RememberLosersOffset(id, StartGGDataProvider.LosersRoundOffset(
+            nodes), complete=True)
+        return group
+
+    def GetTournamentPhaseGroup(self, id, progress_callback=None,
+                                cancel_event=None, strict=False):
+        """Phase group `id` for the Top 8 import: its entrants (by seed),
+        sets (by round), progressions. A request that failed (no answer, no
+        phase group, a page start.gg refused, an answer that could not be
+        read): {} -- or, when `strict`, it raises (LookupError for no
+        answer), how the Top 8 import tells it from a group it cannot make a
+        Top 8 of."""
         finalData = {}
         status_token = StatusService.Push("startgg_bracket")
 
         try:
-            data = self.QueryRequests(
-                "https://www.start.gg/api/-/gql",
-                type=requests.post,
-                jsonParams={
-                    "operationName": "TournamentPhaseGroupQuery",
-                    "variables": {
-                        "id": id,
-                    },
-                    "query": StartGGDataProvider.TournamentPhaseGroupQuery
-                }
-            )
+            group = self._FetchPhaseGroup(
+                id, "TournamentPhaseGroupQuery",
+                StartGGDataProvider.TournamentPhaseGroupQuery, cancel_event)
 
-            seeds = deep_get(data, "data.phaseGroup.seeds.nodes", []) or []
+            seeds = deep_get(group, "seeds.nodes", []) or []
             seeds.sort(key=lambda s: s.get("seedNum") or 0)
 
-            seedMap: list = deep_get(data, "data.phaseGroup.seedMap.1")
+            seedMap: list = deep_get(group, "seedMap.1")
 
             if seedMap:
                 seedMap = [s if s != "bye" else -1 for s in seedMap]
@@ -503,7 +582,7 @@ class StartGGDataProvider(TournamentDataProvider):
             finalData["entrants"] = teams
 
             finalData["sets"] = StartGGDataProvider._parse_sets_to_rounds(
-                deep_get(data, "data.phaseGroup.sets.nodes", []))
+                deep_get(group, "sets.nodes", []))
 
             finalData["progressionsIn"] = []
 
@@ -514,12 +593,21 @@ class StartGGDataProvider(TournamentDataProvider):
                     finalData["progressionsIn"].append(originPhaseId)
 
             finalData["progressionsOut"] = deep_get(
-                data, "data.phaseGroup.progressionsOut")
+                group, "progressionsOut")
 
             StartGGDataProvider._split_gf_reset(
                 finalData["sets"], finalData["progressionsOut"])
+        except LookupError as error:
+            if strict:
+                raise
+            logger.error(f"GetTournamentPhaseGroup ({id}): {error}")
+            finalData = {}
         except Exception:
+            if strict:
+                raise
             logger.error(traceback.format_exc())
+            # Half a group is no group: the Top 8 would be made of it.
+            finalData = {}
         finally:
             StatusService.Pop(status_token)
 
@@ -536,32 +624,20 @@ class StartGGDataProvider(TournamentDataProvider):
         so Bracket() can consume it directly:
             {"entrants": [...], "sets": {...}, "progressionsOut": [...]}
 
-        A request that failed (no answer, no phase group, an answer that
-        could not be read): that shape, empty -- or, when `strict`, it
-        raises (LookupError for no answer), how the match list tells a
-        failed group from one with no sets (ADR-005 S4j review M1).
+        A request that failed (no answer, no phase group, a page start.gg
+        refused, an answer that could not be read): that shape, empty -- or,
+        when `strict`, it raises (LookupError for no answer), how the match
+        list tells a failed group from one with no sets (ADR-005 S4j review
+        M1). The sets come page by page (_FetchPhaseGroup).
         """
         finalData = {"entrants": [], "sets": {}, "progressionsOut": []}
 
         try:
-            data = self.QueryRequests(
-                "https://www.start.gg/api/-/gql",
-                type=requests.post,
-                jsonParams={
-                    "operationName": "AnalysisPhaseGroupQuery",
-                    "variables": {"id": id},
-                    "query": StartGGDataProvider.AnalysisPhaseGroupQuery
-                },
-                # A replaced tournament's request stops retrying.
-                cancel_event=cancel_event,
-            )
-            if strict and not isinstance(
-                    deep_get(data, "data.phaseGroup", None), dict):
-                raise LookupError(
-                    "start.gg answered no phase group to "
-                    f"AnalysisPhaseGroupQuery ({id})")
+            group = self._FetchPhaseGroup(
+                id, "AnalysisPhaseGroupQuery",
+                StartGGDataProvider.AnalysisPhaseGroupQuery, cancel_event)
 
-            seeds = deep_get(data, "data.phaseGroup.seeds.nodes", []) or []
+            seeds = deep_get(group, "seeds.nodes", []) or []
             seeds.sort(key=lambda s: s.get("seedNum") or 0)
 
             teams = []
@@ -590,17 +666,23 @@ class StartGGDataProvider(TournamentDataProvider):
             finalData["entrants"] = teams
 
             finalData["sets"] = StartGGDataProvider._parse_sets_to_rounds(
-                deep_get(data, "data.phaseGroup.sets.nodes", []) or [],
+                deep_get(group, "sets.nodes", []) or [],
                 include_full_round_text=True)
             finalData["progressionsOut"] = deep_get(
-                data, "data.phaseGroup.progressionsOut") or []
+                group, "progressionsOut") or []
 
             StartGGDataProvider._split_gf_reset(
                 finalData["sets"], finalData["progressionsOut"])
+        except LookupError as error:
+            if strict:
+                raise
+            logger.error(f"GetAnalysisPhaseGroup ({id}): {error}")
+            finalData = {"entrants": [], "sets": {}, "progressionsOut": []}
         except Exception:
             if strict:
                 raise
             logger.error(traceback.format_exc())
+            finalData = {"entrants": [], "sets": {}, "progressionsOut": []}
 
         return finalData
 
@@ -840,6 +922,16 @@ class StartGGDataProvider(TournamentDataProvider):
                     status_token, "startgg_sets_failed",
                     {"failed": len(stillFailed), "pages": totalPages})
 
+            # The groups' losers offsets the list's numbered rounds tell,
+            # before any named one is translated (RoundForTopName): no
+            # lookup for a group whose numbered rounds are listed.
+            self._LearnLosersOffsets(
+                [node for page in pageNodes.values() for node in page or ()])
+
+            # The groups whose offset the list did not tell: a few looked
+            # up, cancellable with the list (_OffsetLookups).
+            lookups = _OffsetLookups(cancel_event)
+
             # Assemble in page order. Live brackets can shift sets across
             # page boundaries mid-fetch, so dedupe by set id.
             seenIds = set()
@@ -850,7 +942,8 @@ class StartGGDataProvider(TournamentDataProvider):
                         if setId in seenIds:
                             continue
                         seenIds.add(setId)
-                    final_data.append(self.ParseMatchDataNewApi(_set))
+                    final_data.append(
+                        self.ParseMatchDataNewApi(_set, lookups))
             return final_data
         except Exception:
             if strict:
@@ -1030,8 +1123,14 @@ class StartGGDataProvider(TournamentDataProvider):
         TOP-N notation (0 keeps the plain 'Winners Round {N}' fallback);
         presplit as in RoundNumberToTopName.
 
-        roundNumber is the set's numeric ``round`` field (negative = losers
-        side). Start.gg names the deepest rounds of EVERY phase bracket
+        roundNumber is the set's round counted from its side's first real
+        round, as the numbered names count (negative = losers side): the
+        set's ``round`` on the winners side, which start.gg starts at 1;
+        on the losers side the ``round`` less its group's losers offset
+        (start.gg starts the losers side with rounds of byes alone:
+        LosersRoundOffset; RoundForTopName does the subtraction). None for
+        a losers round whose offset is not known: the name is kept.
+        Start.gg names the deepest rounds of EVERY phase bracket
         WQF/WSF/WF/LQF/..., so an early phase's "Winners Semi-Final" is only
         phase-local. With roundNumber those named rounds are pushed through
         the same alive-count conversion as numbered ones: phase-local finals
@@ -1083,8 +1182,138 @@ class StartGGDataProvider(TournamentDataProvider):
 
         return name
 
-    def _build_set_metadata(self, _set, p1, p2):
-        """Extract set-level metadata from a new API response."""
+    # ── the losers side's offset ─────────────────────────────────────────
+    #
+    # start.gg opens a double elimination's losers side with rounds of
+    # byes alone and numbers its names from the first round that has a
+    # real set: a 28-entrant bracket's losers `round`s run -1 .. -10, with
+    # -1 and -2 byes only, "Losers Round 1" at -3 and the Losers
+    # Quarter-Final at -8 -- its 6th real round, not its 8th. The numbered
+    # rounds are converted by the number in their name; a named one has
+    # only its `round`, so the offset (2 there; 3 in an 18-entrant pool,
+    # whose -3 holds byes only as well) is taken off first. The winners
+    # side starts at round 1 in every group (a pool, a pre-split phase
+    # alike: its round 1 is what start.gg calls Winners Round 1, or a
+    # Winners Semi-Final in a Top 8).
+    LOSERS_NAMED_ROUNDS = ("Losers Quarter-Final", "Losers Semi-Final",
+                           "Losers Final")
+    _LOSERS_NUMBERED = re.compile(r"^Losers Round (\d+)$")
+
+    @staticmethod
+    def LosersRoundOffset(sets):
+        """How far start.gg's losers ``round`` runs ahead of the side's real
+        round count, read off `sets` (nodes with ``round`` and
+        ``fullRoundText``): the largest ``-round - N`` of a "Losers Round
+        N" -- the rounds of byes alone are named "Losers Round 1" too, and
+        come before (a smaller value). None when no numbered losers round
+        is among them."""
+        offset = None
+        for node in sets or ():
+            if not isinstance(node, dict):
+                continue
+            named = StartGGDataProvider._LOSERS_NUMBERED.match(
+                str(node.get("fullRoundText") or ""))
+            try:
+                raw = int(node.get("round"))
+            except (TypeError, ValueError):
+                continue
+            if named is None or raw >= 0:
+                continue
+            candidate = -raw - int(named.group(1))
+            if candidate >= 0 and (offset is None or candidate > offset):
+                offset = candidate
+        return offset
+
+    def _RememberLosersOffset(self, groupId, offset, complete=False):
+        """Remember group `groupId`'s `offset`. None from some of a group's
+        sets (a set list's) says nothing; from all of them (`complete`) it
+        is the answer -- the group has no numbered losers round -- and is
+        remembered as such (a key holding None): it is not asked again."""
+        if groupId is None:
+            return
+        key = str(groupId)
+        if offset is None:
+            if complete and key not in self._losersOffsets:
+                self._losersOffsets[key] = None
+            return
+        known = self._losersOffsets.get(key)
+        if known is None or offset > known:
+            self._losersOffsets[key] = offset
+
+    def _LearnLosersOffsets(self, sets):
+        """The offsets `sets` (set nodes with ``phaseGroup.id``) say, group
+        by group: the numbered rounds of a set list, a stream queue."""
+        byGroup = {}
+        for node in sets or ():
+            groupId = deep_get(node, "phaseGroup.id") \
+                if isinstance(node, dict) else None
+            if groupId is not None:
+                byGroup.setdefault(str(groupId), []).append(node)
+        for groupId, nodes in byGroup.items():
+            self._RememberLosersOffset(
+                groupId, StartGGDataProvider.LosersRoundOffset(nodes))
+
+    def _GroupLosersOffset(self, groupId, lookups=None):
+        """Group `groupId`'s losers offset: remembered (None remembered: the
+        group has no numbered losers round), else -- only with `lookups`
+        (an _OffsetLookups the set list hands in) that still has one to
+        spend -- read off its sets (PhaseGroupSetsQuery, page by page;
+        usually one request) and remembered. None when it is not known: no
+        id, no lookup allowed, a failed request (not remembered: a later
+        set list asks again), no numbered losers round."""
+        if groupId is None:
+            return None
+        key = str(groupId)
+        if key in self._losersOffsets:
+            return self._losersOffsets[key]
+        if lookups is None or not lookups.Take():
+            return None
+        try:
+            group = self._FetchPhaseGroup(
+                groupId, "PhaseGroupSetsQuery",
+                StartGGDataProvider.PhaseGroupSetsQuery,
+                cancel_event=lookups.cancel_event)
+        except LookupError as error:
+            logger.warning(f"The losers offset of phase group {groupId} is "
+                           f"unknown: {error}")
+            return None
+        except Exception:
+            logger.error(traceback.format_exc())
+            return None
+        offset = StartGGDataProvider.LosersRoundOffset(
+            deep_get(group, "sets.nodes", []))
+        if offset is None:
+            logger.info(f"Phase group {groupId} has no numbered losers "
+                        "round: its named ones keep their names")
+        return offset
+
+    def RoundForTopName(self, _set, topAnchor, lookups=None):
+        """The ``roundNumber`` TranslateRoundName takes for set node `_set`:
+        its ``round``, less its group's losers offset when it is a named
+        losers round, and only for a bracket the TOP-N notation applies to
+        (`topAnchor` 8 or more). The offset is the one remembered; it is
+        looked up only with `lookups` (the set list's: _GroupLosersOffset).
+        None when that offset is not known, or the ``round`` is not a
+        number: the name is kept."""
+        try:
+            raw = int(_set.get("round"))
+        except (TypeError, ValueError):
+            return None
+        if raw >= 0 or _set.get("fullRoundText") \
+                not in StartGGDataProvider.LOSERS_NAMED_ROUNDS:
+            return raw
+        if not topAnchor or topAnchor < 8:
+            return None
+        offset = self._GroupLosersOffset(deep_get(_set, "phaseGroup.id"),
+                                         lookups)
+        if offset is None or -raw - offset <= 0:
+            return None
+        return raw + offset
+
+    def _build_set_metadata(self, _set, p1, p2, lookups=None):
+        """Extract set-level metadata from a new API response. `lookups`:
+        RoundForTopName's (the set list's; a set's own fetch -- the load,
+        the follow's polling -- passes none and asks nothing more)."""
         phase_name = deep_get(_set, "phaseGroup.phase.name")
         bracket_type = deep_get(_set, "phaseGroup.phase.bracketType", "")
 
@@ -1102,7 +1331,7 @@ class StartGGDataProvider(TournamentDataProvider):
 
         round_name = StartGGDataProvider.TranslateRoundName(
             _set.get("fullRoundText"), topAnchor, presplit=presplit,
-            roundNumber=_set.get("round"))
+            roundNumber=self.RoundForTopName(_set, topAnchor, lookups))
 
         if bracket_type == "MATCHMAKING":
             round_name = ""
@@ -1253,13 +1482,13 @@ class StartGGDataProvider(TournamentDataProvider):
 
         return playerData
 
-    def ParseMatchDataNewApi(self, _set):
+    def ParseMatchDataNewApi(self, _set, lookups=None):
         try:
             slots = deep_get(_set, "slots", [])
             p1 = slots[0] if len(slots) > 0 else {}
             p2 = slots[1] if len(slots) > 1 else {}
 
-            setData = self._build_set_metadata(_set, p1, p2)
+            setData = self._build_set_metadata(_set, p1, p2, lookups)
 
             # One game asset snapshot for every lookup of this set: a game
             # load landing mid-parse must not mix two games (ADR-005 S1b).
@@ -1676,7 +1905,7 @@ class StartGGDataProvider(TournamentDataProvider):
             "id": _set.get("id"),
             "match": StartGGDataProvider.TranslateRoundName(
                 frt, topAnchor, presplit=presplit,
-                roundNumber=_set.get("round")),
+                roundNumber=self.RoundForTopName(_set, topAnchor)),
             "phase": phase_name,
             "pool": pool_name,
             "best_of": total_games,
@@ -1765,6 +1994,8 @@ class StartGGDataProvider(TournamentDataProvider):
                 logger.info("(No stream queue was found)")
                 return finalData
 
+            self._LearnLosersOffsets(
+                [s for q in queues for s in (q.get("sets") or [])])
             for q in queues:
                 streamName = q.get("stream", {}).get("streamName", "")
                 queueData = {}
@@ -2611,6 +2842,75 @@ def _StripSponsor(name):
     # start.gg entrant names may carry a sponsor prefix: "TEAM | name"
     # (vodsplit's results._strip_sponsor).
     return name.split(" | ")[-1].strip()
+
+
+class _OffsetLookups:
+    """How many groups' losers offsets one set list may still look up
+    (StartGGDataProvider._GroupLosersOffset), and the list's cancel event,
+    which the lookups' requests stop at.
+
+    At most LIMIT a list: a lookup is one request for a group of up to
+    ~140 entrants (PHASE_GROUP_SETS_PER_PAGE), made on the list's own
+    thread after its pages, so a few keep the list quick and well inside
+    start.gg's 80 requests a minute however many pools it shows. Most
+    groups need none -- their numbered rounds in the list tell the offset
+    (_LearnLosersOffsets) -- and an answer, "none" included, is remembered:
+    the groups left over keep their names until a later list (or a fetch
+    of the group) tells theirs."""
+
+    LIMIT = 3
+
+    def __init__(self, cancel_event=None, limit=None):
+        self.cancel_event = cancel_event
+        self.remaining = self.LIMIT if limit is None else limit
+
+    def Take(self) -> bool:
+        """Whether one more lookup may be made (and count it)."""
+        if self.remaining <= 0 or (self.cancel_event is not None
+                                   and self.cancel_event.is_set()):
+            return False
+        self.remaining -= 1
+        return True
+
+
+def _PhaseGroupOf(answer, operation, id):
+    """`answer`'s ``data.phaseGroup``. LookupError when start.gg did not
+    answer (QueryRequests' {} once its retries are spent), refused the
+    request (`errors`: a 200 whose data is null or partial -- the sets'
+    "query complexity is too high" came back beside the seeds), answered
+    no phase group, or a phase group without its list of sets."""
+    if not isinstance(answer, dict) or not answer:
+        raise LookupError(f"start.gg did not answer {operation} ({id})")
+    errors = answer.get("errors")
+    if errors:
+        messages = [error.get("message") if isinstance(error, dict)
+                    else error for error in
+                    (errors if isinstance(errors, list) else [errors])]
+        raise LookupError(
+            f"start.gg refused {operation} ({id}): {messages}")
+    group = deep_get(answer, "data.phaseGroup", None)
+    if not isinstance(group, dict):
+        raise LookupError(
+            f"start.gg answered no phase group to {operation} ({id})")
+    # No sets (null) is no page of them, with or without `errors`: never
+    # read as a group with no matches.
+    if not isinstance(deep_get(group, "sets.nodes", None), list):
+        raise LookupError(
+            f"start.gg answered no sets to {operation} ({id})")
+    return group
+
+
+def _MorePages(fetched, totalPages, lastCount, perPage):
+    """Whether a phase group's sets go on past the `fetched` pages: up to
+    `totalPages` when start.gg said it, else while a page comes back full
+    (`lastCount` sets of `perPage`). Never past _PHASE_GROUP_PAGES_MAX."""
+    if fetched >= StartGGDataProvider._PHASE_GROUP_PAGES_MAX:
+        logger.warning(f"A phase group's sets stop at page {fetched}: "
+                       f"start.gg said {totalPages!r} pages")
+        return False
+    if isinstance(totalPages, int) and not isinstance(totalPages, bool):
+        return fetched < totalPages
+    return lastCount >= perPage
 
 
 def _ArchiveSetNodes(answer):

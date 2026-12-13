@@ -1,105 +1,136 @@
-"""The Hivee tournament provider: a Hivee event read through its stream
-overlay's JSON, read only (core/HiveeUrl.py has the URL and its token).
+"""The Hivee tournament provider: a Hivee event read through Hivee's public
+API v1 (``{origin}/api/v1``, Hivee's ADR-0073), read only. core/HiveeUrl.py
+has the URL (the event's page) and its origin.
 
-What the overlay hands out is what is read: the match on stream
-(``current``: names, scores, seeds, X handles and avatars, the grand final's
-losers flags, the characters of the set, the round's label, the station,
-the program and its pool), the matches queued for the stream (``queue``:
-the same without the X handles and the avatars -- and the seeds but a
-bracket's) and the Top 8 of a double elimination program (``view=top8``).
-Nothing is written back to Hivee. A seat not decided yet ("未定") and a
-name Hivee hides ("（不明）") are no name.
+What is read, one resource each (snake_case JSON in a ``data`` envelope):
+
+- ``events/{id}``: the event (its title, dates, venue, cover image, its
+  community's icon) and its programs (title, content -- ``smash_sp`` is
+  Super Smash Bros. Ultimate --, format, pools, when they started);
+- ``events/{id}/entrants``: the participants, each with their display name,
+  the stream name (with an API key only), the X handle, the avatar, the
+  characters they registered and their seed in each program;
+- ``events/{id}/matches``: every match of the event (bracket, round, label,
+  number, pool, state, the two slots with their participant, score and
+  characters, the winner, where the winner and the loser go next, the
+  station);
+- ``events/{id}/stations`` (each station and the match on it) and
+  ``events/{id}/stream-queue`` (the match on stream and the queue);
+- ``programs/{id}/standings``: a program's placements.
+
+No key: the public events of public communities. A community's API key
+(``hv_…``; TournamentService.HiveeKey, saved per origin in settings.json) is
+sent as ``Authorization: Bearer`` to the origin it was saved for and to no
+other host, and never after a redirect (none is followed: a 3xx is a
+failure that says to check the URL's host) -- every event of that
+community, and the stream names, which are then the names used. A key Hivee
+refuses (401 to a request that sent it; a 401 without one is an ordinary
+failure) is warned about once, the tournament's load fails as
+``key_rejected`` (TournamentService.LOAD_ERROR_KEY) and the provider sends
+that key no more. Neither the key nor anything else secret is logged, put in
+the state, the READ APIs or out/.
 
 How it fits what the app asks a provider for:
 
-- the stream follow (core/SetFollowService.py): the event is one stream.
-  ``GetStations`` answers one stream row and ``GetStreamMatchId`` the match
-  on stream (else the first one queued) whatever the stream is called -- so
-  the station dialog's row and the web's pull of the streamer's channel both
-  follow it -- and ``GetMatch`` its set, in StartGGDataProvider's set shape
+- the tournament (``GetTournamentData``): the title, the venue's address,
+  the start and end, the number of entrants; the icon is the community's,
+  the banner the event's cover image. The game is SSBU when a program's
+  content is ``smash_sp``: start.gg's SSBU id (``SSBU_STARTGG_ID``), selected
+  the way a start.gg tournament's is. The characters are Hivee's SSBU codes
+  mapped to the asset config's keys (``HIVEE_TO_SSBU``; its English name for
+  a code the table does not know), on the colour entered (Hivee's 0-7, the
+  skin) under the loaded game's codename when it is an SSBU game (a mod of
+  it included), else the first scanned SSBU game's. A match's characters
+  are read only when its program is SSBU's (``SsbuOnly``).
+- the entrants (``GetEntrants``): the participants with a name into the
+  player DB and the name candidates the way start.gg's are, with their X
+  handle, avatar, characters (registered, else played) and seed -- never
+  their participant id (it names a player within this event only) -- and
+  the stream title's top entrants.
+- the phases are the programs, their groups the pools (one group for a
+  program without pools); their sets (``GetMatches``: the set selection),
+  the match list (``GetAnalysisPhaseGroup``, start.gg's phase group shape,
+  wired by Hivee's winner_to / loser_to) and a player's last sets
+  (``GetLastSets``: a board slot's id is the participant's, tagged,
+  ``PlayerId``) come from the matches. The adapter does not ask start.gg's
+  statistics for such an id.
+- the stream follow (core/SetFollowService.py): ``GetStations`` answers
+  every station and one stream row (the event's stream queue);
+  ``GetStationMatchsId`` the match on a station, ``GetStreamMatchId`` the
+  match on stream (else the first one queued) whatever the stream is called,
+  and ``GetMatch`` a match as a set in StartGGDataProvider.GetMatch's shape
   (Hivee's match id, a uuid string, is the set id). The stream queue is
-  ``streamQueue.hivee`` (a fixed key: the event's title is no state key).
-- what is remembered of a match across reads, by its id (``_Memory``; per
-  event, outside the provider, so a forced reload -- which builds the
-  provider again -- keeps it; the newest ``_KEPT`` matches):
-  - its sides: the overlay's own swap (Hivee's display-only "左右入れ替え")
-    is undone within a match -- the sides a match was first read with stay
-    its sides, or a swap in Hivee mid-set would put one player's score
-    under the other's name on the next update. A side read with no name is
-    filled in once its name comes.
-  - its last content: a match that has left the stream and the queue (it
-    ended) answers what was read of it last, so a board following it gets
-    the score it ended on rather than nothing.
-  - each player's characters and their seed, X handle and avatar, as last
-    handed out: an update (the follow's tick: SetFollowService
-    ._PlayerUpdate) writes a player's characters only when they changed
-    since (``selection_changed``; writing them again would put back the
-    skin the operator picked), and the seed, X handle and avatar when they
-    were filled in since (``filled_in``: a queued match loaded first gets
-    them once it is on stream). A value the overlay stops handing out (the
-    match back in the queue) is kept. "Since the last read" is the
-    provider's, not a board's: two boards following the same match, or a
-    v1 GET /sets/{id} in between, see a change once between them.
-- the game: Hivee is Super Smash Bros. Ultimate only, so the tournament's
-  videogame is start.gg's SSBU id (``SSBU_STARTGG_ID``) and the adapter
-  selects it the way it does a start.gg tournament's. The characters are
-  Hivee's SSBU codes, mapped to the asset config's character keys
-  (``HIVEE_TO_SSBU``; tests/test_hivee_provider.py keeps it whole), under
-  the loaded game's codename when it is an SSBU game (a mod of it with its
-  own codename included), else the first scanned SSBU game's.
-- the Top 8 (core/Top8Service.py): ``GetTop8`` answers the overlay's eleven
-  matches in Top8Model.FromBracket's shapes.
-- the bracket (``view=bracket``: the programs and every match, with each
-  player's participant id, seed and characters): read once per
-  ``BRACKET_CACHE_SECS``, it is
-  - the entrants (``GetEntrants``): the participants with a name, into the
-    player DB and the name candidates the way start.gg's are, and the
-    stream title's top entrants. Without their participant id: it names a
-    player within this event only, and the DB's record of a tag outlives
-    the event (its id is start.gg's, or whichever tournament listed the
-    tag last);
-  - the phases (the programs), their groups (a program's pools, and its
-    bracket outside them) and their sets (``GetTournamentPhases`` /
-    ``GetMatches``: the set selection) -- a match chosen there that was
-    never queued is a set too (``GetMatch``) -- and the match list
-    (``GetAnalysisPhaseGroup``, start.gg's phase group shape);
-  - the event's last sets of a player (``GetLastSets``): a board slot's id
-    is the participant's, tagged (``PlayerId``), when the player came with
-    a set. The adapter does not ask start.gg's statistics for such an id
-    once another provider is loaded;
-  - what a scoreboard match's players are looked up in, with no request of
-    its own: their id, and the seed of a queued match's player (the
-    overlay gives a bracket's only), from the last bracket read
-    (``_known``), filled in as the seed is once it comes.
-  A Hivee from before the bracket view (it answers the scoreboard, not the
-  bracket) is told once per provider and not asked again: the entrants are
-  the whole player DB, and the phases, sets, match list and last sets
-  none -- an empty answer, strict or not, as before the view. A bracket
-  that could not be read otherwise is a failure (LookupError when strict),
-  kept as long as a read and warned about once until one answers.
-- what the overlay does not carry -- standings, players' history across
-  events -- answers empty. The head-to-head and the placement history are
-  start.gg's only (AutonaStatsUtil.IsStartGG).
+  ``streamQueue.hivee`` (a fixed key).
+- what an update writes (SetFollowService._PlayerUpdate): per event and
+  match, outside the provider (a forced reload keeps it), each player's
+  characters and their seed, X handle and avatar as last handed out
+  (``_Memory``): a player's characters are written only when they changed
+  since (``selection_changed``; writing them again would put back the skin
+  the operator picked), and the seed, X handle and avatar when they were
+  filled in since (``filled_in``). "Since the last read" is the provider's,
+  not a board's: a read of the match by anything else in between -- v1's
+  GET /sets/{id}, the legacy /get-match -- takes the change, and the
+  board's next tick sees none (a change is seen once).
+- the Top 8 (``GetTop8``, core/Top8Service.py): the matches of the double
+  elimination program (the URL's ``?p=``, else the last one) as start.gg's
+  phase group, through Top8Model.FromBracket.
+- the standings (``GetStandings``, the result's import): the placements of
+  the URL's program, else of the last program with a format that is not
+  fed from a lower rank (a "B bracket" is not the event's result).
+- what Hivee does not carry -- players' history across events -- answers
+  empty. The head-to-head and the placement history are start.gg's only
+  (AutonaStatsUtil.IsStartGG).
 
-The token is a secret: no URL is logged, and a failed request is logged by
-its kind alone (a requests exception's text carries the URL). The state and
-the READ APIs show the URL masked (TournamentService.PublishedUrl).
+The request budget. Without a key Hivee takes 60 requests a minute from an
+IP (300 a key, and 600 an IP whatever the key), a 304 included. Each
+resource is kept and answers the reads after it: the live ones (the
+matches, the stations, the stream queue) for ``LIVE_SECS`` (4 s), the
+event and the entrants for ``SLOW_SECS`` (60 s), a program's standings for
+``STANDINGS_SECS``, a read that failed for ``FAILURE_SECS``; a read made
+while another read of the same resource is asking Hivee waits for its
+answer (one asking with the same key, by this provider or a newer one),
+and each request sends the ETag it has (``If-None-Match``: a 304
+costs a request, but no body). ``GetMatch`` answers from the stream queue
+(which the follow's tick reads anyway), then the stations when they are
+fresh, then the matches -- no request of its own. The follow's 5-second
+tick (each board: the set, the stream queue, a station's or the stream's
+set) therefore asks at most each live resource once per ``LIVE_SECS``,
+however many boards follow: the stream queue, the stations and the matches
+15 times a minute at most -- 45 -- and the event and the entrants once each:
+47 a minute in the worst case (a board following one match on stream: 12,
+the stream queue alone). On top of that a hard cap, ``BUDGET`` (50 a minute
+without a key, 250 with one): a read past it answers what it has (an older
+payload) without asking. A 429 is not asked again for its ``Retry-After``
+(answered the same way meanwhile). The budget and a 429's wait are kept per
+origin, with a key and without one, and the payloads with their ETags per
+event, outside the provider instances: a forced reload (再取得, an API key
+saved or removed) neither gives the budget back nor asks during a 429's
+wait (its first read of each resource asks again, with the ETag kept). A
+payload answers only reads made with the key it was read with (or with
+none): a key removed takes what it read along. They
+are this app's: several PCs behind one address (one NAT) share Hivee's
+limit of that address without knowing of each other -- three PCs following
+at once can come near 60 a minute without a key.
+
+A transient failure (a connection error, a 5xx) is asked again once after
+``RETRY_WAIT_SECS``; a timeout, a 404 (no such event, or not readable without
+a key -- Hivee does not say which), a 401 and a 429 are not, nor anything
+once the app is stopping. Through a transient failure (a timeout included)
+a read that is not strict answers the last payload, as one past the budget
+does: the follow's state does not flicker through a short outage. A strict
+read raises.
 
 Threads: the reads come from jobs of the task executor (the follow, the
-Top 8, the tournament's data, the media), several at once, and ``GetMatch``
-also from a web request's thread (the legacy /get-match, Socket.IO's
-get_match, v1's GET /sets/{id}); the constructor and ``videogame`` are the
-adapter's, on the main thread. Nothing here needs the GUI thread or holds a
-lock while asking Hivee. The overlay is read once per view and kept for
-``CACHE_SECS`` (a read that failed for ``FAILURE_SECS``, so a Hivee that is
-down does not hold a job for every read), and reads that ask while a read
-of the same view is waiting for Hivee wait for its answer rather than ask
-again: the follow's 5-second tick -- the set, the stream queue, the
-stream's current set, each board -- makes one request. A transient failure
-(a connection error, a 429 or a 5xx) is asked again once after
-``RETRY_WAIT_SECS``; a timeout and a 404 are not, nor anything once the
-app is stopping. Import side effects: none (pitfalls #1).
+Top 8, the tournament's data, the media, the result), several at once, and
+``GetMatch`` also from a web request's thread (the legacy /get-match,
+Socket.IO's get_match, v1's GET /sets/{id}); the constructor and
+``videogame`` are the adapter's, on the main thread. Nothing here needs the
+GUI thread or holds a lock while asking Hivee. Import side effects: none
+(pitfalls #1).
 """
+import collections
+import datetime
+import hashlib
 import re
 import threading
 import time
@@ -112,10 +143,13 @@ from loguru import logger
 from ..AutonaPlayerDB import AutonaPlayerDB
 from ..core import HiveeUrl
 from ..core import Top8Model as top8
+from ..core.Bracket import Bracket
 from ..core.GameAssetCatalog import GameAssetCatalog
 from ..core.PlayerDB import PlayerDB
 from ..core.StreamService import StreamService
 from ..core.TaskExecutor import TaskExecutor
+from ..core.TournamentService import (
+    KEY_REJECTED, LOAD_ERROR_KEY, TournamentService)
 from ..Helpers.AutonaLocaleHelper import AutonaLocaleHelper
 from .StartGGDataProvider import StartGGDataProvider
 from .TournamentDataProvider import TournamentDataProvider
@@ -126,32 +160,49 @@ from .TournamentDataProvider import TournamentDataProvider
 SSBU_STARTGG_ID = 1386
 # The game's codename when no scanned game has that id.
 SSBU_CODENAME = "ssbu"
+# A program's content that is SSBU (Hivee's character titles).
+SSBU_CONTENT = "smash_sp"
 
-SCOREBOARD = "scoreboard"
-TOP8 = "top8"
-BRACKET = "bracket"
+# The resources read (paths under the event, and the standings').
+EVENT = "event"
+ENTRANTS = "entrants"
+MATCHES = "matches"
+STATIONS = "stations"
+STREAM_QUEUE = "stream-queue"
+STANDINGS = "standings"
 
 # A Hivee player's id on a board slot (`score.*.player.*.id`): the
 # participant's id, which names them within this event only, tagged so that
 # nothing takes it for a start.gg id (the adapter answers start.gg's
-# statistics nothing for it). Never in the player DB: the entrants are
-# handed to it without one.
+# statistics nothing for it). Never in the player DB.
 PLAYER_ID_PREFIX = "hivee:"
 
 # The phase of the matches that belong to no program.
 NO_PROGRAM = "none"
 
 # A match's bracket side, in the order a player goes through them: the
-# winners side (or a single bracket's "main"), the losers side, the grand
-# final. A player's path never goes back.
-_STAGES = {"main": 0, "winners": 0, "losers": 1, "grand_final": 2}
+# winners side (or a single bracket's "main" and its third place match), the
+# losers side, the grand final. A player's path never goes back.
+_STAGES = {"main": 0, "third_place": 0, "winners": 0, "losers": 1,
+           "grand_final": 2}
+
+# A program's format as start.gg's bracketType ("" for one start.gg has no
+# name for: matchmaking).
+_BRACKET_TYPES = {
+    "single_elim": "SINGLE_ELIMINATION",
+    "double_elim": "DOUBLE_ELIMINATION",
+    "round_robin": "ROUND_ROBIN",
+    "swiss": "SWISS",
+}
+# The formats that rank the players (standings).
+_RANKED = frozenset(_BRACKET_TYPES)
 
 # How many of a player's sets the last sets list (start.gg's query asks 10).
 LAST_SETS_KEPT = 10
 
 # Hivee's SSBU character codes (Hivee's src/lib/ssbu/characters.ts) -> the
 # character's key in the asset config (character_to_codename: its en_name).
-# Hivee's nameEn is the config's key for every fighter; the config's
+# Hivee's English name is the config's key for every fighter; the config's
 # "Random" has no Hivee code.
 HIVEE_TO_SSBU = {
     "mario": "Mario",
@@ -246,14 +297,6 @@ HIVEE_TO_SSBU = {
 # the hyphen ("Winners Semi Final"); the round names are translated from
 # start.gg's spelling (StartGGDataProvider.TranslateRoundName).
 _UNHYPHENATED = re.compile(r" (Semi|Quarter) Final$")
-# Hivee's single elimination round labels (決勝 / 準決勝 / 準々決勝 / R{n})
-# and its round robin's.
-_SINGLE_ELIMINATION = re.compile(r"^(決勝|準決勝|準々決勝|R\d+)$")
-_ROUND_ROBIN_LABEL = "総当たり（リーグ戦）"
-
-# What the overlay puts for a seat not decided yet and for a name it hides
-# (Hivee's src/lib/overlay/payload.ts nameOf): no name.
-_NO_NAMES = ("未定", "（不明）")
 
 # The stream queue's one stream (streamQueue.<this>).
 STREAM_NAME = "hivee"
@@ -267,13 +310,24 @@ _unknownCodes = set()
 _unknownLock = threading.Lock()
 
 
-def Characters(codes):
-    """Hivee's character codes as the asset config's keys, in order; codes
-    the table does not know are left out (and logged, once a code)."""
-    if not isinstance(codes, list):
+# ── the characters ──────────────────────────────────────────────────────
+
+def _Picks(characters):
+    """[(config key, skin)] of a slot's or an entrant's characters (Hivee's
+    [{"code", "name_en", "color"?, "content"?}]), in order: the key from the
+    table, else Hivee's English name (logged, once a code); the skin is the
+    colour entered (0-7), else 0. An entrant's characters of another title
+    than SSBU are left out."""
+    if not isinstance(characters, list):
         return []
-    names = []
-    for code in codes:
+    picks = []
+    for character in characters:
+        if not isinstance(character, dict):
+            continue
+        content = character.get("content")
+        if content is not None and content != SSBU_CONTENT:
+            continue
+        code = character.get("code")
         name = HIVEE_TO_SSBU.get(code) if isinstance(code, str) else None
         if name is None:
             key = code if isinstance(code, str) else repr(code)
@@ -282,18 +336,34 @@ def Characters(codes):
                 _unknownCodes.add(key)
             if first:
                 logger.warning(f"Hivee: unknown character code {code!r}")
-            continue
-        names.append(name)
-    return names
+            english = character.get("name_en")
+            if not isinstance(english, str) or not english:
+                continue
+            name = english
+        color = character.get("color")
+        skin = color if isinstance(color, int) and not isinstance(
+            color, bool) and 0 <= color <= 7 else 0
+        picks.append((name, skin))
+    return picks
 
 
-def Mains(codes, codename):
-    """A player's `mains` (PlayerService.ApplyData's dict form) for the
-    characters `codes`: {codename: [[key, skin 0], ...]}; {} when none."""
-    names = Characters(codes)
-    if not names:
+def Characters(characters):
+    """The asset config's keys of `characters`, in order (_Picks)."""
+    return [name for name, _ in _Picks(characters)]
+
+
+def Mains(characters, codename):
+    """A player's `mains` (PlayerService.ApplyData's dict form) for
+    `characters`: {codename: [[key, skin], ...]}; {} when none."""
+    picks = _Picks(characters)
+    if not picks:
         return {}
-    return {codename: [[name, 0] for name in names]}
+    return {codename: [[name, skin] for name, skin in picks]}
+
+
+def _PickKey(characters):
+    """What is compared across reads of a seat's characters."""
+    return tuple(_Picks(characters))
 
 
 def RoundName(label):
@@ -318,51 +388,14 @@ def RoundNameEn(label):
     return _UNHYPHENATED.sub(r" \1-Final", label)
 
 
-def BracketType(match):
-    """start.gg's bracketType a Hivee match stands for, as far as its
-    bracket and round label tell; "" when they do not."""
-    bracket = match.get("bracket")
-    label = match.get("roundLabel") or ""
-    if bracket in ("losers", "grand_final") or label.startswith(
-            ("Winners ", "Losers ", "Grand Final")):
-        return "DOUBLE_ELIMINATION"
-    if _SINGLE_ELIMINATION.match(label):
-        return "SINGLE_ELIMINATION"
-    if label == _ROUND_ROBIN_LABEL:
-        return "ROUND_ROBIN"
-    return ""
-
-
-def PoolName(match):
-    """The pool's name (tournament_pool) of a match in a program split in
-    pools; "" otherwise."""
-    number = match.get("poolNumber")
-    if number is None:
-        return ""
+def PoolName(number):
+    """A pool's name (tournament_pool)."""
     template = AutonaLocaleHelper.phaseNames.get("group") \
         if isinstance(AutonaLocaleHelper.phaseNames, dict) else None
     try:
         return (template or "Pool {0}").format(number)
     except (IndexError, KeyError, ValueError):
         return f"Pool {number}"
-
-
-def _Player(side):
-    return side if isinstance(side, dict) else {}
-
-
-def _Name(side):
-    """A seat's name; "" when it has none (undecided, hidden)."""
-    name = _Player(side).get("name")
-    if not isinstance(name, str) or name in _NO_NAMES:
-        return ""
-    return name
-
-
-def _Codes(side):
-    """A seat's character codes as a tuple (what is compared across reads)."""
-    codes = _Player(side).get("characters")
-    return tuple(codes) if isinstance(codes, list) else ()
 
 
 def _IsSsbu(game):
@@ -376,8 +409,6 @@ def _IsSsbu(game):
         if isinstance(alternate, dict)]
     return str(SSBU_STARTGG_ID) in {str(i) for i in ids if i is not None}
 
-
-# ── the bracket view (view=bracket) ──────────────────────────────────────
 
 def PlayerId(participantId):
     """A participant's id as a board slot's id (PLAYER_ID_PREFIX); "" for
@@ -395,30 +426,104 @@ def ParticipantOf(playerId):
     return None
 
 
-def _Pid(side):
-    pid = _Player(side).get("participantId")
-    return pid if isinstance(pid, str) and pid else None
-
-
-def _Seed(side):
-    seed = _Player(side).get("seed")
-    if isinstance(seed, int) and not isinstance(seed, bool) and seed > 0:
-        return seed
+def _Int(value):
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
     return None
 
 
+def _Str(value):
+    return value if isinstance(value, str) and value else ""
+
+
+def _Epoch(text):
+    """An ISO 8601 time as unix seconds (an int), or None."""
+    if not isinstance(text, str) or not text:
+        return None
+    try:
+        moment = datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=datetime.timezone.utc)
+    return int(moment.timestamp())
+
+
+# ── the event's pieces ──────────────────────────────────────────────────
+
+def Programs(event):
+    """The event's programs (dicts with an id), in the event page's order."""
+    programs = (event or {}).get("programs") if isinstance(event, dict) \
+        else None
+    if not isinstance(programs, list):
+        return []
+    return [p for p in programs if isinstance(p, dict) and p.get("id")]
+
+
+def _ProgramsById(event):
+    return {p["id"]: p for p in Programs(event)}
+
+
+def _SsbuProgramIds(event):
+    """The ids of the event's SSBU programs (content ``smash_sp``)."""
+    return {p["id"] for p in Programs(event)
+            if p.get("content") == SSBU_CONTENT}
+
+
+def SsbuOnly(match, ssbuPrograms):
+    """`match` with its slots' characters left out unless its program is
+    one of `ssbuPrograms` (_SsbuProgramIds): Hivee's codes of another title
+    are no SSBU character. `match` itself when they are kept, else a
+    copy."""
+    if match.get("program_id") in ssbuPrograms:
+        return match
+    slots = match.get("slots")
+    if not isinstance(slots, list) or not any(
+            isinstance(s, dict) and s.get("characters") for s in slots):
+        return match
+    copied = dict(match)
+    copied["slots"] = [dict(s, characters=[]) if isinstance(s, dict) else s
+                       for s in slots]
+    return copied
+
+
+def _HasPools(program):
+    return (_Int((program or {}).get("pool_count")) or 1) > 1
+
+
+def BracketType(program):
+    """start.gg's bracketType of a program's format; "" when start.gg has
+    none for it."""
+    return _BRACKET_TYPES.get((program or {}).get("format"), "")
+
+
+def MatchList(payload):
+    """The matches of a matches payload (dicts with an id)."""
+    if not isinstance(payload, list):
+        return []
+    return [m for m in payload if isinstance(m, dict) and m.get("id")]
+
+
+def _Slots(match):
+    """The match's two slots ({} for one missing)."""
+    slots = match.get("slots")
+    if not isinstance(slots, list):
+        slots = []
+    slots = [s if isinstance(s, dict) else {} for s in slots[:2]]
+    return slots + [{}] * (2 - len(slots))
+
+
+def _Pid(slot):
+    pid = (slot or {}).get("participant_id")
+    return pid if isinstance(pid, str) and pid else None
+
+
 def _Round(match):
-    number = match.get("round")
-    if isinstance(number, int) and not isinstance(number, bool):
-        return number
-    return 0
+    return _Int(match.get("round")) or 0
 
 
 def _Number(match):
-    number = match.get("matchNumber")
-    if isinstance(number, int) and not isinstance(number, bool):
-        return number
-    return 0
+    return _Int(match.get("match_number")) or 0
 
 
 def _Progress(match):
@@ -429,18 +534,30 @@ def _Progress(match):
 
 
 def _PhaseId(match):
-    return match.get("programId") or NO_PROGRAM
+    return match.get("program_id") or NO_PROGRAM
 
 
-def GroupId(match):
-    """The phase group a bracket match is in: its program's pool, or the
-    program's bracket outside its pools."""
-    pool = match.get("poolNumber")
+def GroupId(match, programs):
+    """The phase group a match is in: its program's pool when the program
+    has pools, else the program."""
+    program = programs.get(match.get("program_id"))
+    pool = _Int(match.get("pool")) if _HasPools(program) else None
     return f"{_PhaseId(match)}#{'' if pool is None else pool}"
 
 
+def _Winner(match):
+    """The index of the slot that won (0 / 1), or None while undecided."""
+    winner = match.get("winner_id")
+    if not winner:
+        return None
+    for index, slot in enumerate(_Slots(match)):
+        if _Pid(slot) == winner:
+            return index
+    return None
+
+
 def _Completed(match):
-    return match.get("state") == "completed" and match.get("winner") in (0, 1)
+    return match.get("state") == "completed" and _Winner(match) is not None
 
 
 def Scores(match):
@@ -448,215 +565,223 @@ def Scores(match):
     do not say who won (a DQ, nothing entered) as start.gg answers one --
     the DQ'd side -1 against 0, else 1-0 to the winner. A score not
     entered is None."""
-    raw = [_Player(match.get(key)).get("score")
-           for key in ("playerA", "playerB")]
-    scores = [s if isinstance(s, int) and not isinstance(s, bool) else None
-              for s in raw]
+    slots = _Slots(match)
+    scores = [_Int(slot.get("score")) for slot in slots]
     if not _Completed(match):
         return scores
-    winner = match.get("winner")
+    winner = _Winner(match)
     if None not in scores and scores[winner] > scores[1 - winner]:
         return scores
-    dq = match.get("dq")
-    loserDq = isinstance(dq, list) and len(dq) == 2 and bool(dq[1 - winner])
+    dq = match.get("dq") if isinstance(match.get("dq"), dict) else {}
+    loserDq = bool(dq.get("both")) or (
+        dq.get("participant_id") is not None
+        and dq.get("participant_id") == _Pid(slots[1 - winner]))
     decided = [None, None]
     decided[winner] = 0 if loserDq else 1
     decided[1 - winner] = -1 if loserDq else 0
     return decided
 
 
-def BracketMatches(payload):
-    """The bracket view's matches (dicts with a matchId)."""
-    matches = (payload or {}).get("matches")
-    if not isinstance(matches, list):
-        return []
-    return [m for m in matches if isinstance(m, dict) and m.get("matchId")]
+class Entrant:
+    """What is known of a participant from the entrants
+    (events/{id}/entrants): `name` (the stream name when Hivee gave one --
+    an API key's --, else the display name), `twitter`, `avatar`, their
+    registered characters and their seed in each program."""
+
+    def __init__(self, raw):
+        self.id = raw.get("id")
+        self.displayName = _Str(raw.get("display_name"))
+        self.name = _Str(raw.get("stream_name")) or self.displayName
+        self.isTeam = bool(raw.get("is_team"))
+        self.twitter = _Str(raw.get("x_handle"))
+        player = raw.get("player") if isinstance(raw.get("player"),
+                                                 dict) else {}
+        self.avatar = _Str(player.get("avatar_url"))
+        self.characters = raw.get("characters") \
+            if isinstance(raw.get("characters"), list) else []
+        self.memberIds = [m for m in raw.get("member_ids") or []
+                          if isinstance(m, str)]
+        self.seeds = {}
+        for program in raw.get("programs") or []:
+            if isinstance(program, dict) and program.get("program_id"):
+                seed = _Int(program.get("seed"))
+                self.seeds[program["program_id"]] = seed \
+                    if seed is not None and seed > 0 else None
+
+    def Seed(self, programId):
+        return self.seeds.get(programId)
 
 
-def _Programs(payload):
-    programs = (payload or {}).get("programs")
-    if not isinstance(programs, list):
-        return []
-    return [p for p in programs if isinstance(p, dict) and p.get("id")]
+def EntrantIndex(payload):
+    """{participant id: Entrant} of an entrants payload."""
+    if not isinstance(payload, list):
+        return {}
+    return {raw["id"]: Entrant(raw) for raw in payload
+            if isinstance(raw, dict) and isinstance(raw.get("id"), str)}
 
 
-def _ProgramRank(payload):
-    """{program id: its place in time}: the programs by startedAt (one not
-    started after those that did), the event page's order between equals;
-    the matches of a program the list does not have, last."""
-    programs = _Programs(payload)
-    ordered = sorted(
-        range(len(programs)),
-        key=lambda i: (not isinstance(programs[i].get("startedAt"), str),
-                       programs[i].get("startedAt") or "", i))
-    return {programs[i]["id"]: rank for rank, i in enumerate(ordered)}
+def _SlotName(slot, entrants):
+    """A slot's player's name: the entrant's stream name (an API key's),
+    else the slot's display name, else the entrant's; "" when Hivee hides
+    it (no key, out of the public list) or the seat is not decided."""
+    entrant = entrants.get(_Pid(slot))
+    if entrant is not None and entrant.name != entrant.displayName:
+        return entrant.name
+    return _Str(slot.get("display_name")) or (
+        entrant.name if entrant is not None else "")
 
 
-def KnownIndex(payload):
-    """What a scoreboard match's players are looked up in, once a bracket
-    was read: {"matches": {match id: match}, "players": {(program name,
-    name): (participant id, seed)}}. A name two participants of a program
-    share names neither."""
-    matches = {}
-    players = {}
-    shared = set()
-    for match in BracketMatches(payload):
-        matches[str(match["matchId"]).lower()] = match
-        for key in ("playerA", "playerB"):
-            side = match.get(key)
-            name, pid = _Name(side), _Pid(side)
-            if not name or pid is None:
-                continue
-            at = (match.get("programName") or "", name)
-            known = players.get(at)
-            if known is not None and known[0] != pid:
-                shared.add(at)
-            players[at] = (pid, _Seed(side) or (known or (None, None))[1])
-    for at in shared:
-        players.pop(at, None)
-    return {"matches": matches, "players": players}
+def _LosersSide(match, matches):
+    """(a from the losers side, b from the losers side) of a grand final:
+    its reset both, its first set the player the losers final sent (by
+    where the losers side's matches send their winner)."""
+    if match.get("bracket") != "grand_final":
+        return False, False
+    slots = _Slots(match)
+    if _Round(match) >= 2:
+        return tuple(_Pid(slot) is not None for slot in slots)
+    fromLosers = None
+    for other in matches:
+        link = other.get("winner_to")
+        if other.get("bracket") == "losers" and isinstance(link, dict) \
+                and link.get("match_id") == match.get("id"):
+            fromLosers = other.get("winner_id")
+            break
+    return tuple(fromLosers is not None and _Pid(slot) == fromLosers
+                 for slot in slots)
 
 
-def Entrants(payload, codename):
-    """The participants of every match, once each (by participant id, those
-    with a name only), for the player DB and the stream title: (players,
-    top entrants). A player is {"gamerTag", "seed", "mains"} -- no id (a
-    participant's names them in this event only) and nothing the DB keeps
-    of its own (prefix, X handle) to be overwritten; "seed" and "mains"
-    only when they have one. Their seed is their
-    first program's that gives one (the event page's order), their mains
-    the characters they played, most played first, as start.gg's
-    (one-element rows: the DB keeps its skin)."""
-    order = {p["id"]: i for i, p in enumerate(_Programs(payload))}
-    found = {}
-    for match in sorted(BracketMatches(payload),
-                        key=lambda m: order.get(m.get("programId"),
-                                                len(order))):
-        for key in ("playerA", "playerB"):
-            side = match.get(key)
-            name, pid = _Name(side), _Pid(side)
-            if not name or pid is None:
-                continue
-            entry = found.setdefault(
-                pid, {"name": name, "seed": None, "codes": Counter()})
-            if entry["seed"] is None:
-                entry["seed"] = _Seed(side)
-            for code in _Player(side).get("characters") or []:
-                if isinstance(code, str):
-                    entry["codes"][code] += 1
-    players, top = [], []
-    for entry in found.values():
-        names = Characters([code for code, _ in entry["codes"].most_common()])
-        player = {"gamerTag": entry["name"]}
-        if entry["seed"] is not None:
-            # No key for none: the merge would put None over a seed.
-            player["seed"] = entry["seed"]
-        if names:
-            player["mains"] = {codename: [[name] for name in names]}
-        players.append(player)
-        top.append({"seed": entry["seed"] or 999999,
-                    "gamerTag": entry["name"]})
-    top.sort(key=lambda e: e["seed"])
-    return players, top
-
-
-def Phases(payload):
+def Phases(event, matches):
     """The programs as start.gg's phases: each program's matches in groups
-    -- its pools by number, then its bracket outside them -- with the
-    groups' bracket type. A program with no match yet has no group; the
-    matches of no program (or of one the list does not have) come last."""
-    matches = BracketMatches(payload)
+    -- its pools by number, or the program whole -- with the program's
+    bracket type. A program with no match yet has no group; the matches of
+    no program (or of one the event does not list) come last."""
+    programs = _ProgramsById(event)
     phases = []
     seen = set()
-    for program in _Programs(payload):
+    for program in Programs(event):
         seen.add(program["id"])
         phases.append({"id": program["id"],
-                       "name": program.get("title") or "", "groups": []})
+                       "name": _Str(program.get("title")), "groups": []})
     for match in matches:
         phaseId = _PhaseId(match)
         if phaseId not in seen:
             seen.add(phaseId)
-            phases.append({"id": phaseId,
-                           "name": match.get("programName") or "",
-                           "groups": []})
+            phases.append({"id": phaseId, "name": "", "groups": []})
     byPhase = {phase["id"]: phase for phase in phases}
     groups = {}
     for match in matches:
-        groupId = GroupId(match)
-        group = groups.get(groupId)
-        if group is None:
-            group = groups[groupId] = {
-                "id": groupId, "name": PoolName(match), "bracketType": "",
-                "_pool": match.get("poolNumber")}
-            byPhase[_PhaseId(match)]["groups"].append(group)
-        if not group["bracketType"]:
-            group["bracketType"] = BracketType(match)
+        groupId = GroupId(match, programs)
+        if groupId in groups:
+            continue
+        program = programs.get(match.get("program_id"))
+        pool = _Int(match.get("pool")) if _HasPools(program) else None
+        groups[groupId] = {
+            "id": groupId,
+            "name": PoolName(pool) if pool is not None else "",
+            "bracketType": BracketType(program),
+            "_pool": pool}
+        byPhase[_PhaseId(match)]["groups"].append(groups[groupId])
     for phase in phases:
         phase["groups"].sort(key=lambda g: (
-            g["_pool"] is None,
-            g["_pool"] if isinstance(g["_pool"], int) else 0))
+            g["_pool"] is None, g["_pool"] if g["_pool"] is not None else 0))
         for group in phase["groups"]:
             del group["_pool"]
     return phases
 
 
-def _GroupMatches(payload, groupIds=None):
-    """The bracket's matches, of the groups `groupIds` (None: all), in the
-    order of their phases and groups, then each group's progress."""
-    phases = Phases(payload)
+def _GroupMatches(event, matches, groupIds=None):
+    """The matches of the groups `groupIds` (None: all), in the order of
+    their phases and groups, then each group's progress."""
+    programs = _ProgramsById(event)
+    phases = Phases(event, matches)
     place = {group["id"]: (i, j) for i, phase in enumerate(phases)
              for j, group in enumerate(phase["groups"])}
     wanted = None if groupIds is None else {str(g) for g in groupIds}
-    chosen = [m for m in BracketMatches(payload)
-              if wanted is None or GroupId(m) in wanted]
-    return sorted(chosen, key=lambda m: (place.get(GroupId(m), (0, 0)),
-                                         _Progress(m)))
+    chosen = [m for m in matches
+              if wanted is None or GroupId(m, programs) in wanted]
+    return sorted(chosen, key=lambda m: (
+        place.get(GroupId(m, programs), (0, 0)), _Progress(m)))
 
 
-def AnalysisGroup(payload, groupId):
+def _PlayedMains(matches, participantId, codename):
+    """The characters a participant played in `matches`, most played first,
+    as mains (one-element rows: the DB keeps its skin); {} for none."""
+    counts = Counter()
+    for match in matches:
+        for slot in _Slots(match):
+            if _Pid(slot) == participantId:
+                for name in Characters(slot.get("characters")):
+                    counts[name] += 1
+    if not counts:
+        return {}
+    return {codename: [[name] for name, _ in counts.most_common()]}
+
+
+def _LatestMains(matches, participantId, codename, entrant=None):
+    """The characters of a participant's latest match that has some (by
+    progress), else the ones they registered, as mains with their skins."""
+    for match in sorted(matches, key=_Progress, reverse=True):
+        for slot in _Slots(match):
+            if _Pid(slot) == participantId:
+                found = Mains(slot.get("characters"), codename)
+                if found:
+                    return found
+    if entrant is not None:
+        return Mains(entrant.characters, codename)
+    return {}
+
+
+def AnalysisGroup(event, matches, entrants, groupId, codename=SSBU_CODENAME):
     """One group's matches as StartGGDataProvider.GetAnalysisPhaseGroup's
     {entrants, sets, progressionsOut} (core.Bracket's input): the rounds
     keyed as start.gg's (the winners side or a single bracket positive, the
-    losers side negative, the grand final -- and its reset -- after the
-    last winners round), each round's matches by number, the round's name
-    Hivee's label. A set's sides are the players' seeds (an entrant
-    number past the seeds for a player with none; no side for a hidden
-    one). In an elimination bracket each set is wired to where its players
-    went next -- a player's next match, which the overlay does not say, is
-    found by their id -- so that the match list's numbers that follow the
-    bracket (where a loser places, a losers run) can be worked out."""
-    matches = _GroupMatches(payload, [groupId])
-    if not matches:
+    losers side negative, the grand final -- and its reset -- after the last
+    winners round), each round's matches by number, the round's name
+    Hivee's label. A set's sides are the players' entrant numbers (their
+    seed in the program, then numbers past the seeds for the players with
+    none), and each set is wired to where Hivee sends its winner and loser
+    (winner_to / loser_to). An entrant's player carries their name and
+    mains (their latest characters) for the Top 8."""
+    chosen = _GroupMatches(event, matches, [groupId])
+    if not chosen:
         return {"entrants": [], "sets": {}, "progressionsOut": []}
+    programId = chosen[0].get("program_id")
 
-    # The entrant numbers: the seeds, then the players with none.
     numbers = {}
     taken = set()
-    for match in matches:
-        for key in ("playerA", "playerB"):
-            side = match.get(key)
-            pid, seed = _Pid(side), _Seed(side)
-            if pid is not None and pid not in numbers and seed is not None \
-                    and seed not in taken:
-                numbers[pid] = seed
-                taken.add(seed)
+    pids = []
+    for match in chosen:
+        for slot in _Slots(match):
+            pid = _Pid(slot)
+            if pid is not None and pid not in pids:
+                pids.append(pid)
+    for pid in pids:
+        entrant = entrants.get(pid)
+        seed = entrant.Seed(programId) if entrant is not None else None
+        if seed is not None and seed not in taken:
+            numbers[pid] = seed
+            taken.add(seed)
     following = max(taken, default=0)
     names = {}
-    for match in matches:
-        for key in ("playerA", "playerB"):
-            side = match.get(key)
-            pid = _Pid(side)
+    for match in chosen:
+        for slot in _Slots(match):
+            pid = _Pid(slot)
             if pid is None:
                 continue
             if pid not in numbers:
                 following += 1
                 numbers[pid] = following
-            names.setdefault(pid, _Name(side))
-    entrants = [{} for _ in range(max(numbers.values(), default=0))]
+            if not names.get(pid):
+                names[pid] = _SlotName(slot, entrants)
+    entrantRows = [{} for _ in range(max(numbers.values(), default=0))]
     for pid, number in numbers.items():
-        entrants[number - 1] = {"players": [{"gamerTag": names[pid]}]}
+        entrantRows[number - 1] = {"players": [{
+            "gamerTag": names.get(pid, ""),
+            "mains": _LatestMains(chosen, pid, codename, entrants.get(pid)),
+        }]}
 
-    upper = max((_Round(m) for m in matches
+    upper = max((_Round(m) for m in chosen
                  if _STAGES.get(m.get("bracket"), 0) == 0), default=0)
 
     def roundKey(match):
@@ -668,89 +793,165 @@ def AnalysisGroup(payload, groupId):
             return upper + number
         return number
 
-    slots = {}
-    for match in matches:
-        slots[match["matchId"]] = [
-            {"prereqType": "seed", "prereqId": None, "prereqPlacement": None,
-             "seedNum": numbers.get(_Pid(match.get(key)))}
-            for key in ("playerA", "playerB")]
-    bracketType = next((group["bracketType"] for phase in Phases(payload)
-                        for group in phase["groups"]
-                        if group["id"] == str(groupId)), "")
-    if bracketType in ("DOUBLE_ELIMINATION", "SINGLE_ELIMINATION"):
-        paths = {}
-        for match in matches:
-            for index, key in enumerate(("playerA", "playerB")):
-                pid = _Pid(match.get(key))
-                if pid is not None:
-                    paths.setdefault(pid, []).append((match, index))
-        for path in paths.values():
-            path.sort(key=lambda step: _Progress(step[0]))
-            for (match, index), (after, seat) in zip(path, path[1:]):
-                if not _Completed(match):
-                    continue
-                slot = slots[after["matchId"]][seat]
-                slot["prereqType"] = "set"
-                slot["prereqId"] = match["matchId"]
-                slot["prereqPlacement"] = \
-                    1 if match.get("winner") == index else 2
+    ids = {m["id"] for m in chosen}
+    slots = {m["id"]: [
+        {"prereqType": "seed", "prereqId": None, "prereqPlacement": None,
+         "seedNum": numbers.get(_Pid(slot))}
+        for slot in _Slots(m)] for m in chosen}
+    for match in chosen:
+        for key, placement in (("winner_to", 1), ("loser_to", 2)):
+            link = match.get(key)
+            if not isinstance(link, dict) or link.get("match_id") not in ids:
+                continue
+            seat = {"a": 0, "b": 1}.get(link.get("seat"))
+            if seat is None:
+                continue
+            slot = slots[link["match_id"]][seat]
+            slot["prereqType"] = "set"
+            slot["prereqId"] = match["id"]
+            slot["prereqPlacement"] = placement
 
-    # In their progress (_GroupMatches): a round's sets by number.
     sets = {}
-    for match in matches:
+    for match in chosen:
         sets.setdefault(str(roundKey(match)), []).append({
-            "id": match["matchId"],
+            "id": match["id"],
             "identifier": None,
             "score": Scores(match),
             "finished": _Completed(match),
-            "slots": slots[match["matchId"]],
-            "fullRoundText": RoundName(match.get("roundLabel") or ""),
+            "slots": slots[match["id"]],
+            "fullRoundText": RoundName(match.get("round_label") or ""),
         })
-    return {"entrants": entrants, "sets": sets, "progressionsOut": []}
+    return {"entrants": entrantRows, "sets": sets, "progressionsOut": []}
 
 
-def LastSets(payload, participantId):
+def _ProgramRank(event):
+    """{program id: its place in time}: the programs by started_at (one not
+    started after those that did), the event page's order between equals."""
+    programs = Programs(event)
+    ordered = sorted(
+        range(len(programs)),
+        key=lambda i: (not isinstance(programs[i].get("started_at"), str),
+                       programs[i].get("started_at") or "", i))
+    return {programs[i]["id"]: rank for rank, i in enumerate(ordered)}
+
+
+def LastSets(event, matches, entrants, participantId):
     """A participant's decided sets, the latest first (the programs by
     when they started, then each one's progress), in
     StartGGDataProvider.GetLastSets' rows: the participant is player 1."""
-    rank = _ProgramRank(payload)
+    programs = _ProgramsById(event)
+    rank = _ProgramRank(event)
     played = []
-    for match in BracketMatches(payload):
+    for match in matches:
         if not _Completed(match):
             continue
-        sides = [match.get("playerA"), match.get("playerB")]
-        pids = [_Pid(side) for side in sides]
+        pids = [_Pid(slot) for slot in _Slots(match)]
         if participantId not in pids:
             continue
         played.append((match, pids.index(participantId)))
     played.sort(key=lambda step: (
-        rank.get(step[0].get("programId"), len(rank)), _Progress(step[0])),
+        rank.get(step[0].get("program_id"), len(rank)), _Progress(step[0])),
         reverse=True)
     rows = []
     for match, index in played[:LAST_SETS_KEPT]:
-        sides = [_Player(match.get("playerA")), _Player(match.get("playerB"))]
+        slots = _Slots(match)
         scores = Scores(match)
-        pool = match.get("poolNumber")
+        programId = match.get("program_id")
+        program = programs.get(programId)
+        pool = _Int(match.get("pool")) if _HasPools(program) else None
         row = {"phase_id": "" if pool is None else str(pool),
-               "phase_name": match.get("programName") or "",
-               "round_name": RoundName(match.get("roundLabel") or "")}
+               "phase_name": _Str((program or {}).get("title")),
+               "round_name": RoundName(match.get("round_label") or "")}
         for number, seat in (("1", index), ("2", 1 - index)):
+            entrant = entrants.get(_Pid(slots[seat]))
             row[f"player{number}_score"] = scores[seat] \
                 if scores[seat] is not None else "0"
             # 0 for none, as start.gg's (a None is no delta row).
-            row[f"player{number}_seed"] = _Seed(sides[seat]) or 0
+            row[f"player{number}_seed"] = (
+                entrant.Seed(programId) if entrant is not None else None) or 0
             row[f"player{number}_team"] = ""
-            row[f"player{number}_name"] = _Name(sides[seat])
+            row[f"player{number}_name"] = _SlotName(slots[seat], entrants)
         rows.append(row)
     return rows
 
 
+def EntrantPlayers(event, entrants, matches, codename):
+    """The participants with a name, once each, for the player DB and the
+    stream title: (players, top entrants). A player is {"gamerTag"} and,
+    when Hivee has them, "seed" (their first program's that gives one, in
+    the event page's order), "twitter", "avatar" and "mains" (the characters
+    they registered, else the ones they played, most played first) -- never
+    their participant id (it names them in this event only). A team is not
+    a player (its members are)."""
+    order = [p["id"] for p in Programs(event)]
+    players, top = [], []
+    for pid, entrant in entrants.items():
+        if entrant.isTeam or not entrant.name:
+            continue
+        seed = next((entrant.Seed(program) for program in order
+                     if entrant.Seed(program) is not None), None)
+        if seed is None:
+            seed = next((s for s in entrant.seeds.values() if s is not None),
+                        None)
+        player = {"gamerTag": entrant.name}
+        # No key for none: the merge would put None (or "") over a value.
+        if seed is not None:
+            player["seed"] = seed
+        if entrant.twitter:
+            player["twitter"] = entrant.twitter
+        if entrant.avatar:
+            player["avatar"] = entrant.avatar
+        names = Characters(entrant.characters)
+        mains = {codename: [[name] for name in names]} if names \
+            else _PlayedMains(matches, pid, codename)
+        if mains:
+            player["mains"] = mains
+        players.append(player)
+        top.append({"seed": seed or 999999, "gamerTag": entrant.name})
+    top.sort(key=lambda e: e["seed"])
+    return players, top
+
+
+def MainProgram(event, matches=None, named=""):
+    """The program the result is read from: `named` (the URL's ``?p=``)
+    when the event has it with a format that ranks, else the last program
+    (the event page's order) with such a format that is not fed from a
+    lower rank (its feeder's ranks start at 1, or it has none) -- else the
+    last one with such a format. None when there is none."""
+    programs = [p for p in Programs(event) if p.get("format") in _RANKED]
+    if named:
+        for program in programs:
+            if program["id"] == named:
+                return program
+    main = [p for p in programs
+            if not isinstance(p.get("feeder"), dict)
+            or _Int(p["feeder"].get("rank_from")) in (None, 1)]
+    if main:
+        return main[-1]
+    return programs[-1] if programs else None
+
+
+def Top8Program(event, matches, named=""):
+    """The double elimination program the Top 8 is read from: `named` when
+    it is one, else the last one that has matches. None when there is
+    none."""
+    withMatches = {m.get("program_id") for m in matches}
+    programs = [p for p in Programs(event)
+                if p.get("format") == "double_elim"]
+    for program in programs:
+        if program["id"] == named:
+            return program
+    played = [p for p in programs if p["id"] in withMatches]
+    return played[-1] if played else None
+
+
+# ── what is remembered of a match ───────────────────────────────────────
+
 class _Memory:
     """What is remembered of one event's matches (see the module
-    docstring): {match id: record}, the newest _KEPT. A record's keys:
-    "sides" (the two names, as first read and filled in), "match" (the last
-    content read) and "players" ({name: what was handed out of them:
-    "codes", and "seed" / "twitter" / "avatar" once known})."""
+    docstring): {match id: {player key: what was handed out of them:
+    "picks", and "seed" / "twitter" / "avatar" / "id" once known}}, the
+    newest _KEPT."""
 
     def __init__(self):
         self.lock = threading.Lock()
@@ -769,70 +970,126 @@ class _Memory:
             self.matches.move_to_end(key)
         return record
 
-    def Find(self, matchId):
-        """Match `matchId`'s record, or None. The caller holds the lock."""
-        return self.matches.get(str(matchId).lower())
-
 
 class _Flight:
-    """One read of a view asking Hivee: the reads that come meanwhile wait
-    for its answer."""
+    """One read of a resource asking Hivee: the reads that come meanwhile
+    with the same key (`credential`, _Fingerprint) from a provider of its
+    `generation` or an older one wait for its answer."""
 
-    def __init__(self):
+    def __init__(self, generation=0, credential=None):
         self.done = threading.Event()
         self.payload = None
+        self.generation = generation
+        self.credential = credential
+
+
+class _Entry:
+    """A resource as last read: when (monotonic), whether that read
+    answered, whether a failure was a transient one (a timeout, a
+    connection error, a 5xx: the last payload answers through it), the last
+    payload that came (kept through a failure: what a 304, a read past the
+    budget and a transient failure answer), its ETag and the key both were
+    read with (_Fingerprint; None: no key), and the generation of the
+    provider that settled it last (_Store)."""
+
+    def __init__(self):
+        self.generation = 0
+        self.at = None
+        self.ok = False
+        self.transient = False
+        self.payload = None
+        self.etag = None
+        self.credential = None
+
+
+class _Store:
+    """One event's resources ({resource: _Entry}), the reads of them
+    asking Hivee now ({resource: _Flight}) and the generation of the newest
+    provider made for the event (each one's is one more)."""
+
+    def __init__(self):
+        self.generation = 0
+        self.entries = {}
+        self.flights = {}
+
+
+class _Gate:
+    """The requests to one origin with a key or without one: their times
+    (the budget) and the end of a 429's wait."""
+
+    def __init__(self):
+        self.asked = collections.deque()
+        self.blockedUntil = 0.0
+
+
+def _Fingerprint(key):
+    """What tells the keys a payload was read with apart: a short SHA-256
+    of the key; None for none. Never logged."""
+    if not key:
+        return None
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
 
 
 class HiveeDataProvider(TournamentDataProvider):
     _request_timeout_secs = 10.0
-    # How long an overlay read answers the reads after it, and a read that
-    # failed (nothing is asked of Hivee meanwhile).
-    CACHE_SECS = 2.0
+    # How long a read answers the reads after it (see the module docstring).
+    LIVE_SECS = 4.0
+    SLOW_SECS = 60.0
+    STANDINGS_SECS = 10.0
     FAILURE_SECS = 5.0
-    # The bracket view (every match of the event) is kept longer -- a read
-    # that failed too: the set selection opened again, a player loaded after
-    # another, the match list, a follow of a match no read has do not each
-    # ask Hivee for it. Short enough that the set selection's refresh shows
-    # what was reported since (the provider cannot tell a refresh from an
-    # opening).
-    BRACKET_CACHE_SECS = 10.0
-    # What a Hivee from before the bracket view answers it (while it answers
-    # the scoreboard): an unknown view's status, or another view's payload.
-    _NO_BRACKET_STATUSES = frozenset({400, 404})
+    # The most requests asked in any minute: without a key and with one.
+    BUDGET = 50
+    KEYED_BUDGET = 250
+    BUDGET_WINDOW_SECS = 60.0
+    # How long a 429 without a usable Retry-After holds the requests, and
+    # the longest Retry-After taken.
+    DEFAULT_RETRY_AFTER_SECS = 60
+    MAX_RETRY_AFTER_SECS = 600
     # A transient failure is asked again once, after this wait (tests set
     # it to 0). The statuses that count as transient:
     RETRY_WAIT_SECS = 1.0
-    _RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
+    _RETRY_STATUSES = frozenset({500, 502, 503, 504})
+    # How much longer than the leader's worst case a read waits for a read
+    # of the same resource under way.
+    FLIGHT_MARGIN_SECS = 5.0
 
-    # {(origin, event id): _Memory}: outside the instances, which a forced
-    # reload replaces (see the module docstring).
+    # Outside the instances, which a forced reload (再取得, an API key saved
+    # or removed) replaces: {(origin, event id): _Memory} (see the module
+    # docstring) under _memoriesLock; under _lock, {(origin, event id):
+    # _Store} -- the payloads, their ETags and the reads under way -- and
+    # {(origin, with a key): _Gate} -- the budget and a 429's wait. A new
+    # provider so starts with the budget spent so far and a 429's wait still
+    # running; its own first read of each resource asks again (with the
+    # ETag kept: a 304 when nothing changed), so a reload shows what Hivee
+    # has now.
     _memories = OrderedDict()
     _memoriesLock = threading.Lock()
+    _stores = OrderedDict()
+    _gates = {}
+    _lock = threading.Lock()
 
     def __init__(self, url, tshTdp) -> None:
         super().__init__(url, tshTdp)
         self.name = "Hivee"
         self.target = HiveeUrl.Parse(url)
-        # {view: (monotonic time, payload or None)}, and the reads asking
-        # Hivee now ({view: _Flight}); the lock guards these two only.
-        self._cache = {}
-        self._flights = {}
-        self._lock = threading.Lock()
+        # A read settled by an older provider (a lower generation) answers
+        # this one's reads as fresh only when they take any read that
+        # answered (maxAge None).
+        self._store, self._generation = self._StoreOf(self.target)
         self._memory = self._MemoryOf(self.target)
-        # The last bracket read that answered, as KnownIndex gives it: what
-        # a scoreboard match's players' ids and missing seeds are looked up
-        # in (SetData), with no request of its own. This provider's only,
-        # so a tournament replaced (or loaded again by force) drops it with
-        # the provider. Guarded by `_lock`.
-        self._known = None
-        # Set once this Hivee is found to have no bracket view (it answers
-        # the scoreboard but not the bracket): the bracket is not asked for
-        # again by this provider, and what is read of it is none -- the set
-        # selection and the match list empty, as before the view.
-        self._noBracket = False
-        # The views whose failure was warned about, until one answers: a
-        # bracket that keeps failing is warned about once.
+        # Under _lock: the fingerprint of the key Hivee refused (401) to
+        # this provider -- what the tournament's load reports (key_rejected);
+        # while it is the saved key, this provider asks nothing more -- and
+        # the resources whose failure was warned about, until one answers.
+        self._rejected = None
         self._warned = set()
+
+    @property
+    def keyRejected(self):
+        """Whether Hivee refused the API key saved for the origin (401) to
+        this provider."""
+        with self._lock:
+            return self._rejected is not None
 
     @classmethod
     def _MemoryOf(cls, target):
@@ -850,197 +1107,427 @@ class HiveeDataProvider(TournamentDataProvider):
             return memory
 
     @classmethod
+    def _StoreOf(cls, target):
+        """(the event's _Store, the generation of a provider made now)."""
+        if target is None:
+            return _Store(), 1
+        key = (target.origin, target.eventId)
+        with cls._lock:
+            store = cls._stores.get(key)
+            if store is None:
+                store = cls._stores[key] = _Store()
+                while len(cls._stores) > _EVENTS_KEPT:
+                    cls._stores.popitem(last=False)
+            else:
+                cls._stores.move_to_end(key)
+            store.generation += 1
+            return store, store.generation
+
+    def _GateOf(self, keyed):
+        """The requests' gate of this origin with a key or without one. The
+        caller holds _lock."""
+        key = (self.target.origin, bool(keyed))
+        gate = self._gates.get(key)
+        if gate is None:
+            gate = self._gates[key] = _Gate()
+        return gate
+
+    @classmethod
     def ForgetMemories(cls):
         """Drop what is remembered of every event's matches (tests)."""
         with cls._memoriesLock:
             cls._memories.clear()
 
-    # ── the overlay ──────────────────────────────────────────────────────
+    @classmethod
+    def ForgetReads(cls):
+        """Drop every event's payloads and every origin's budget and 429
+        wait (tests)."""
+        with cls._lock:
+            cls._stores.clear()
+            cls._gates.clear()
 
-    def _Overlay(self, view):
-        """The overlay's payload for `view` (a dict), or None when it could
-        not be read. Logged without the URL. Hivee is asked by one read at
-        a time per view, with no lock held: a read that comes meanwhile
-        waits for that read's answer."""
-        if self.target is None:
-            logger.error("Hivee: the tournament URL is not a Hivee overlay "
-                         "URL")
-            return None
+    # ── reading Hivee ────────────────────────────────────────────────────
+
+    def _Path(self, resource):
+        event = self.target.eventId
+        if isinstance(resource, tuple) and resource[0] == STANDINGS:
+            return f"/programs/{resource[1]}/standings"
+        if resource == EVENT:
+            return f"/events/{event}"
+        return f"/events/{event}/{resource}"
+
+    @staticmethod
+    def _Name(resource):
+        """A resource as the log lines name it."""
+        return resource if isinstance(resource, str) else resource[0]
+
+    def _Credential(self):
+        return _Fingerprint(TournamentService.HiveeKey(self.target.origin))
+
+    def _Fresh(self, entry, maxAge, credential):
+        """Whether `entry` answers a read within `maxAge` seconds (None: any
+        read that answered, whenever) with the key `credential` -- a payload
+        read with another key (or with none, or with one since removed)
+        never answers. The caller holds _lock."""
+        if entry is None or not entry.ok or entry.payload is None \
+                or entry.credential != credential:
+            return False
+        if maxAge is None:
+            return True
+        return (entry.generation >= self._generation
+                and time.monotonic() - entry.at < maxAge)
+
+    def _Cached(self, resource, maxAge):
+        """The payload of `resource` read within `maxAge` seconds (None:
+        any read that answered), asking nothing; None when there is
+        none."""
+        credential = self._Credential()
         with self._lock:
-            if view == BRACKET and self._noBracket:
-                return None
-            cached = self._cache.get(view)
-            if cached is not None:
-                at, payload = cached
-                if view == BRACKET:
-                    kept = self.BRACKET_CACHE_SECS
-                elif payload is None:
-                    kept = self.FAILURE_SECS
-                else:
-                    kept = self.CACHE_SECS
-                if time.monotonic() - at < kept:
-                    return payload
-            flight = self._flights.get(view)
-            leading = flight is None
+            entry = self._store.entries.get(resource)
+            return entry.payload if self._Fresh(entry, maxAge, credential) \
+                else None
+
+    def _FlightWaitSecs(self):
+        """How long a read waits for a read of the same resource under way:
+        longer than the leader's worst case -- two attempts, each a connect
+        and a read that can each take the whole timeout, and the retry wait
+        between them."""
+        return (2 * 2 * self._request_timeout_secs + self.RETRY_WAIT_SECS
+                + self.FLIGHT_MARGIN_SECS)
+
+    def _Read(self, resource, maxAge, strict=False):
+        """The payload of `resource` (the ``data`` of its answer), or None
+        when it could not be read. A read within `maxAge` seconds answers
+        (None: any read that answered), a failure within FAILURE_SECS too;
+        otherwise Hivee is asked, by one read at a time per resource, with
+        no lock held: a read that comes meanwhile waits for that read's
+        answer -- one asking with the same key, started by this provider or a
+        newer one (after a forced reload, a read the older provider started,
+        perhaps with another key, is not taken: this one asks itself).
+        Unless `strict`, a transient failure (_Through) answers the last
+        payload."""
+        if self.target is None:
+            logger.error("Hivee: the tournament URL is not a Hivee event's")
+            return None
+        credential = self._Credential()
+        with self._lock:
+            entry = self._store.entries.get(resource)
+            if self._Fresh(entry, maxAge, credential):
+                return entry.payload
+            if entry is not None and not entry.ok and entry.at is not None \
+                    and entry.generation >= self._generation \
+                    and time.monotonic() - entry.at < self.FAILURE_SECS:
+                return self._Through(entry, strict, credential)
+            flight = self._store.flights.get(resource)
+            leading = flight is None or flight.credential != credential \
+                or flight.generation < self._generation
             if leading:
-                flight = self._flights[view] = _Flight()
+                flight = self._store.flights[resource] = _Flight(
+                    self._generation, credential)
         if not leading:
-            # The leader's worst case: a first attempt that fails fast, the
-            # retry wait, then a second attempt whose connect and read can
-            # each take the whole timeout (a timeout is not retried, so a
-            # slow first attempt is not followed by a second one).
-            if not flight.done.wait(2 * self._request_timeout_secs
-                                    + self.RETRY_WAIT_SECS + 2):
-                logger.warning(f"Hivee: the overlay ({view}) read under way "
-                               "did not answer in time")
-                return None
-            return flight.payload
+            if not flight.done.wait(self._FlightWaitSecs()):
+                logger.warning(f"Hivee: the {self._Name(resource)} read "
+                               "under way did not answer in time")
+                return None if strict else self._Held(
+                    resource, "a read under way did not answer in time")
+            if flight.payload is not None:
+                return flight.payload
+            with self._lock:
+                return self._Through(self._store.entries.get(resource),
+                                     strict, credential)
         payload = None
         try:
-            payload, status = self._Request(view)
-            if payload is not None and view == SCOREBOARD:
-                self._Remember(payload)
-            if view == BRACKET:
-                payload = self._BracketRead(payload, status)
-            if payload is not None:
-                self._warned.discard(view)
+            payload = self._Request(resource)
         finally:
             with self._lock:
-                self._cache[view] = (time.monotonic(), payload)
-                self._flights.pop(view, None)
+                # A newer provider's read may have taken the slot meanwhile.
+                if self._store.flights.get(resource) is flight:
+                    del self._store.flights[resource]
             flight.payload = payload
             flight.done.set()
+        if payload is not None:
+            return payload
+        with self._lock:
+            return self._Through(self._store.entries.get(resource), strict,
+                                 credential)
+
+    @staticmethod
+    def _Through(entry, strict, credential):
+        """What a read that failed answers: the last payload -- read with
+        the key `credential` -- when the failure was transient (a timeout, a
+        connection error, a 5xx) and the read is not `strict` -- the
+        follow's state does not flicker through a short outage --, else
+        None. The caller holds _lock."""
+        if strict or entry is None or entry.ok or not entry.transient \
+                or entry.credential != credential:
+            return None
+        return entry.payload
+
+    def _Need(self, resource, maxAge, strict):
+        """_Read, raising LookupError for a failure when `strict`."""
+        payload = self._Read(resource, maxAge, strict)
+        if payload is None and strict:
+            raise LookupError(
+                f"Hivee: the {self._Name(resource)} could not be read") \
+                from None
         return payload
 
-    def _BracketRead(self, payload, status):
-        """What a bracket read answered (`status`: the HTTP status, None
-        with no answer): the payload, its players looked up from then on
-        (`_known`); or None. A Hivee from before the bracket view -- an
-        unknown view's status, or another view's payload, while the
-        scoreboard reads -- is told once and not asked again
-        (`_noBracket`); a failure otherwise is a failure."""
-        if payload is not None and isinstance(payload.get("matches"), list):
-            known = KnownIndex(payload)
-            with self._lock:
-                self._known = known
-            return payload
-        if payload is None and status not in self._NO_BRACKET_STATUSES:
-            return None
-        if self._Overlay(SCOREBOARD) is None:
-            # Hivee itself cannot be read (or the token is wrong): not the
-            # bracket view missing.
-            return None
+    def _Settle(self, resource, ok, payload=None, etag=None,
+                transient=False, credential=None):
+        """Record how a read of `resource` went: the payload it answered
+        with `credential` (ok), or a failure, `transient` or not (the last
+        payload kept). What it answers. A provider older than the one that
+        settled it last (a forced reload since) does not record it: what it
+        read is its own callers' only."""
         with self._lock:
-            first = not self._noBracket
-            self._noBracket = True
-        if first:
-            logger.warning("Hivee: this Hivee has no bracket view; the set "
-                           "selection and the match list stay empty")
-        return None
+            entry = self._store.entries.get(resource)
+            if entry is not None and entry.generation > self._generation:
+                return payload if ok else None
+            if entry is None:
+                entry = self._store.entries[resource] = _Entry()
+            entry.generation = self._generation
+            entry.at = time.monotonic()
+            entry.ok = ok
+            entry.transient = bool(transient) and not ok
+            if ok:
+                entry.payload = payload
+                entry.credential = credential
+                entry.etag = etag
+            return entry.payload if ok else None
 
-    def _Warn(self, view, message):
-        """A failed read's warning: a bracket that keeps failing is warned
+    def _Spend(self, keyed):
+        """Whether a request may be made now -- not within a 429's wait,
+        nor past the budget of the origin with a key or without (`keyed`)
+        -- taking its place in the budget when it may."""
+        budget = self.KEYED_BUDGET if keyed else self.BUDGET
+        now = time.monotonic()
+        with self._lock:
+            gate = self._GateOf(keyed)
+            if now < gate.blockedUntil:
+                return False
+            while gate.asked and now - gate.asked[0] >= \
+                    self.BUDGET_WINDOW_SECS:
+                gate.asked.popleft()
+            if len(gate.asked) >= budget:
+                return False
+            gate.asked.append(now)
+            return True
+
+    def _Held(self, resource, why):
+        """A read that may not ask now (`why`): what it has, as the read
+        before it left it."""
+        logger.debug(f"Hivee: the {self._Name(resource)} is not asked for "
+                     f"({why}); the last read answers")
+        credential = self._Credential()
+        with self._lock:
+            entry = self._store.entries.get(resource)
+            # Only what was read with this provider's key (or with none, by
+            # a provider with none): a key removed takes its payloads along.
+            return entry.payload if entry is not None \
+                and entry.credential == credential else None
+
+    def _Warn(self, resource, message):
+        """A failed read's warning: a resource that keeps failing is warned
         about once (debug until it answers again)."""
-        if view == BRACKET:
-            if view in self._warned:
-                logger.debug(message)
-                return
-            self._warned.add(view)
-        logger.warning(message)
-
-    def _Request(self, view):
-        """The overlay's payload for `view`, or None, and the last answer's
-        HTTP status (None: no answer). A transient failure is asked again
-        once after RETRY_WAIT_SECS, unless the app is stopping (the wait
-        ends early when it starts to)."""
-        payload, retryable, status = self._RequestOnce(view)
-        if not retryable:
-            return payload, status
-        executor = TaskExecutor.instance
-        if executor is not None:
-            if executor.stopping.is_set():
-                return None, status
-            logger.info(f"Hivee: the overlay ({view}) retrying once")
-            if executor.stopping.wait(self.RETRY_WAIT_SECS):
-                return None, status
+        with self._lock:
+            first = resource not in self._warned
+            self._warned.add(resource)
+        if first:
+            logger.warning(message)
         else:
-            logger.info(f"Hivee: the overlay ({view}) retrying once")
-            threading.Event().wait(self.RETRY_WAIT_SECS)
-        payload, _, status = self._RequestOnce(view)
-        return payload, status
+            logger.debug(message)
 
-    def _RequestOnce(self, view):
-        """One request: (the payload or None, whether a failure is worth
-        asking again -- a connection error or a transient status only --,
-        the HTTP status or None)."""
+    def _Answered(self, resource):
+        """`resource` answered: its next failure is warned about again."""
+        with self._lock:
+            self._warned.discard(resource)
+
+    def _Request(self, resource):
+        """Ask Hivee for `resource` and settle it (_Settle): its payload,
+        or None. A transient failure is asked again once after
+        RETRY_WAIT_SECS, unless the app is stopping (the wait ends early
+        when it starts to)."""
+        outcome = self._RequestOnce(resource)
+        if outcome == "retry":
+            executor = TaskExecutor.instance
+            name = self._Name(resource)
+            if executor is not None:
+                if executor.stopping.is_set():
+                    return self._Settle(resource, False, transient=True)
+                logger.info(f"Hivee: the {name} retrying once")
+                if executor.stopping.wait(self.RETRY_WAIT_SECS):
+                    return self._Settle(resource, False, transient=True)
+            else:
+                logger.info(f"Hivee: the {name} retrying once")
+                threading.Event().wait(self.RETRY_WAIT_SECS)
+            outcome = self._RequestOnce(resource)
+        if isinstance(outcome, tuple):
+            return outcome[1]
+        if outcome == "held":
+            return self._Held(resource, "the request budget or a 429")
+        return self._Settle(resource, False,
+                            transient=outcome in ("retry", "transient"))
+
+    def _RequestOnce(self, resource):
+        """One request: ("ok", payload) once settled, "retry" (a transient
+        failure asked again), "transient" (one that is not: a timeout),
+        "held" (not asked: the budget, a 429's wait) or "failed"."""
         executor = TaskExecutor.instance
         if executor is not None and executor.stopping.is_set():
-            return None, False, None
-        params = {"token": self.target.token, "view": view}
-        if view == TOP8 and self.target.program:
-            params["program"] = self.target.program
+            return "failed"
+        key = TournamentService.HiveeKey(self.target.origin)
+        credential = _Fingerprint(key)
+        with self._lock:
+            refused = credential is not None and credential == self._rejected
+        if refused:
+            # The key Hivee refused to this provider: not sent again.
+            logger.debug(f"Hivee: the {self._Name(resource)} is not asked "
+                         "for with the API key Hivee refused")
+            return "failed"
+        if not self._Spend(key is not None):
+            return "held"
+        name = self._Name(resource)
+        headers = {"Accept": "application/json"}
+        with self._lock:
+            entry = self._store.entries.get(resource)
+            etag = entry.etag if entry is not None \
+                and entry.credential == credential else None
+        if etag:
+            headers["If-None-Match"] = etag
+        if key:
+            # To the origin it was saved for only (this provider's), and
+            # never after a redirect (not followed).
+            headers["Authorization"] = f"Bearer {key}"
         try:
             response = requests.get(
-                f"{self.target.origin}/api/events/{self.target.eventId}"
-                "/overlay",
-                params=params, timeout=self._request_timeout_secs)
+                HiveeUrl.ApiBase(self.target) + self._Path(resource),
+                headers=headers, timeout=self._request_timeout_secs,
+                allow_redirects=False)
         except Exception as e:
-            # Not the exception's text: it carries the URL and its token.
-            self._Warn(view, f"Hivee: the overlay ({view}) could not be "
-                             f"read ({type(e).__name__})")
+            # By its kind: an exception's text may carry a request's URL.
+            self._Warn(resource, f"Hivee: the {name} could not be read "
+                                 f"({type(e).__name__})")
             # A timeout has already taken up to the whole timeout: not
             # asked again. Checked first: requests.ConnectTimeout is both a
             # Timeout and a ConnectionError.
             if isinstance(e, requests.Timeout):
-                return None, False, None
-            return None, isinstance(e, requests.ConnectionError), None
+                return "transient"
+            return "retry" if isinstance(e, requests.ConnectionError) \
+                else "failed"
         status = response.status_code
+        if status == 304:
+            with self._lock:
+                entry = self._store.entries.get(resource)
+                kept = entry.payload if entry is not None \
+                    and entry.credential == credential else None
+                if kept is None and entry is not None:
+                    # A 304 for what is not kept: asked again with no ETag
+                    # next time.
+                    entry.etag = None
+            if kept is None:
+                return "failed"
+            self._Answered(resource)
+            return "ok", self._Settle(resource, True, kept, etag, False,
+                                      credential)
+        if status == 401:
+            if key is None:
+                # Not the key's answer: none was sent.
+                self._Warn(resource, f"Hivee: the {name} answered 401")
+                return "failed"
+            with self._lock:
+                first = self._rejected is None
+                self._rejected = credential
+            if first:
+                logger.warning(
+                    f"Hivee: {self.target.origin} refused the API key saved "
+                    "for it (401): it was revoked, or it is not this "
+                    "community's. Check it on the Event page, or remove it")
+            return "failed"
+        if 300 <= status < 400:
+            self._Warn(resource, f"Hivee: the {name} answered a redirect "
+                                 f"({status}), which is not followed: check "
+                                 "the host of the tournament URL (the event "
+                                 "page's own host)")
+            return "failed"
         if status == 404:
-            self._Warn(view, f"Hivee: the overlay ({view}) answered 404 -- "
-                             "no such event, or the token is wrong or was "
-                             "reissued")
-            return None, False, status
+            self._Warn(resource, f"Hivee: the {name} answered 404 -- no such "
+                                 "event, or it is not readable without the "
+                                 "community's API key")
+            return "failed"
+        if status == 429:
+            wait = self._RetryAfter(response)
+            with self._lock:
+                gate = self._GateOf(key is not None)
+                gate.blockedUntil = max(gate.blockedUntil,
+                                        time.monotonic() + wait)
+            logger.warning(f"Hivee: too many requests (429); none for "
+                           f"{wait} s")
+            return "held"
         if status != 200:
-            self._Warn(view, f"Hivee: the overlay ({view}) answered "
-                             f"{status}")
-            return None, status in self._RETRY_STATUSES, status
+            self._Warn(resource, f"Hivee: the {name} answered {status}")
+            return "retry" if status in self._RETRY_STATUSES else "failed"
         try:
-            payload = orjson.loads(response.content)
+            body = orjson.loads(response.content)
         except Exception as e:
-            self._Warn(view, f"Hivee: the overlay ({view}) did not answer "
-                             f"JSON ({type(e).__name__})")
-            return None, False, status
-        if not isinstance(payload, dict):
-            self._Warn(view, f"Hivee: the overlay ({view}) did not answer "
-                             "an object")
-            return None, False, status
-        return payload, False, status
+            self._Warn(resource, f"Hivee: the {name} did not answer JSON "
+                                 f"({type(e).__name__})")
+            return "failed"
+        if not isinstance(body, dict) or "data" not in body:
+            self._Warn(resource, f"Hivee: the {name} did not answer its "
+                                 "envelope")
+            return "failed"
+        self._Answered(resource)
+        headerEtag = response.headers.get("ETag") \
+            if getattr(response, "headers", None) is not None else None
+        return "ok", self._Settle(resource, True, body["data"], headerEtag,
+                                  False, credential)
 
-    def _Remember(self, payload):
-        """Each match of a scoreboard read as its last content."""
-        with self._memory.lock:
-            for match in self._Matches(payload):
-                self._memory.Record(match.get("matchId"))["match"] = match
+    def _RetryAfter(self, response):
+        """A 429's Retry-After in seconds (DEFAULT_RETRY_AFTER_SECS when it
+        has none that is a number), at most MAX_RETRY_AFTER_SECS."""
+        headers = getattr(response, "headers", None) or {}
+        try:
+            wait = int(str(headers.get("Retry-After", "")).strip())
+        except ValueError:
+            wait = self.DEFAULT_RETRY_AFTER_SECS
+        return max(1, min(wait, self.MAX_RETRY_AFTER_SECS))
 
-    @staticmethod
-    def _Matches(payload):
-        """The match on stream, then the ones queued, as they come."""
-        matches = []
-        current = payload.get("current")
-        if isinstance(current, dict) and current.get("matchId"):
-            matches.append(current)
-        queue = payload.get("queue")
-        if isinstance(queue, list):
-            matches += [m for m in queue
-                        if isinstance(m, dict) and m.get("matchId")]
-        return matches
+    # ── what the reads are made of ───────────────────────────────────────
 
-    def _StreamName(self, payload=None):
-        """What the event's one stream is called on the station row: the
-        event's title."""
-        event = (payload or {}).get("event")
-        title = event.get("title") if isinstance(event, dict) else None
-        return title if isinstance(title, str) and title else "Hivee"
+    def _Event(self, maxAge=None, strict=False):
+        payload = self._Need(EVENT, self.SLOW_SECS if maxAge is None
+                             else maxAge, strict)
+        return payload if isinstance(payload, dict) else None
+
+    def _Entrants(self, strict=False):
+        """{participant id: Entrant}; {} when they could not be read
+        (LookupError when `strict`)."""
+        return EntrantIndex(self._Need(ENTRANTS, self.SLOW_SECS, strict))
+
+    def _Matches(self, strict=False):
+        """The matches, read within LIVE_SECS -- the characters of the
+        ones of a program that is not SSBU's left out (SsbuOnly) --; None
+        when they could not be read (LookupError when `strict`)."""
+        payload = self._Need(MATCHES, self.LIVE_SECS, strict)
+        if payload is None:
+            return None
+        ssbu = self._SsbuPrograms()
+        return [SsbuOnly(match, ssbu) for match in MatchList(payload)]
+
+    def _SsbuPrograms(self):
+        """_SsbuProgramIds of the event (none when it could not be
+        read)."""
+        return _SsbuProgramIds(self._Event())
+
+    def _StationNames(self):
+        """{station id: name} of any stations read (asked for once when
+        none was: the names do not change during an event)."""
+        payload = self._Cached(STATIONS, None)
+        if payload is None:
+            payload = self._Read(STATIONS, None)
+        return {s.get("id"): _Str(s.get("name"))
+                for s in (payload if isinstance(payload, list) else [])
+                if isinstance(s, dict)}
 
     @staticmethod
     def _Codename():
@@ -1054,103 +1541,65 @@ class HiveeDataProvider(TournamentDataProvider):
             return snapshot.codename
         return catalog.GameFromStartGGId(SSBU_STARTGG_ID) or SSBU_CODENAME
 
-    @staticmethod
-    def _Orient(record, match):
-        """(player a, player b) of `match` on the sides it was first read
-        with: a match whose names come back the other way round (Hivee's
-        swap turned on or off since) is swapped back. A side first read
-        with no name takes its name once it comes. The memory's lock is
-        held."""
-        a, b = _Player(match.get("playerA")), _Player(match.get("playerB"))
-        names = (_Name(a), _Name(b))
-        first = record.get("sides")
-        if first is None:
-            record["sides"] = names
-            return a, b
-        # A name known on one side that is now on the other.
-        swapped = any(
-            first[i] and first[i] == names[1 - i] and first[i] != names[i]
-            for i in (0, 1))
-        if swapped:
-            a, b = b, a
-            names = (names[1], names[0])
-        record["sides"] = tuple(known or name
-                                for known, name in zip(first, names))
-        return a, b
-
-    @staticmethod
-    def _Handed(record, side, known=("", None)):
-        """What a seat's player is handed out as -- their seed, X handle and
-        avatar, and their id (PlayerId), the ones known since when the
-        overlay no longer gives them -- and what changed since the last
-        read: whether their characters did, and the fields filled in.
-        `known`: the (id, seed) the bracket gives them (SetData), the seed
-        for when the overlay gives none. The memory's lock is held."""
-        name = _Name(side)
-        codes = _Codes(side)
-        seed = side.get("seed")
-        given = {"seed": seed if seed is not None else known[1],
-                 "twitter": side.get("xHandle") or "",
-                 "avatar": side.get("avatarUrl") or "",
-                 "id": known[0] or ""}
-        if not name:
-            # No one to remember it of.
-            return given, bool(codes), {}
-        players = record.setdefault("players", {})
-        known = players.get(name)
-        changed = bool(codes) if known is None else codes != known["codes"]
-        if known is None:
-            known = players[name] = {}
-        known["codes"] = codes
-        filled = {}
-        for key, value in given.items():
-            if value in (None, ""):
-                continue
-            if known.get(key) != value:
-                filled[key] = value
-                known[key] = value
-        handed = {key: known.get(key, value) for key, value in given.items()}
-        return handed, changed, filled
+    def _StreamName(self):
+        """What the event's one stream is called on the station row: the
+        event's title."""
+        event = self._Event(maxAge=None)
+        title = (event or {}).get("title")
+        return title if isinstance(title, str) and title else "Hivee"
 
     # ── the tournament ───────────────────────────────────────────────────
 
     def GetTournamentData(self, progress_callback=None, cancel_event=None):
-        payload = self._Overlay(SCOREBOARD)
-        if payload is None:
+        event = self._Event(maxAge=self.SLOW_SECS)
+        if event is None:
+            if self.keyRejected:
+                return {LOAD_ERROR_KEY: KEY_REJECTED}
             return {}
-        event = payload.get("event") if isinstance(
-            payload.get("event"), dict) else {}
-        self.videogame = SSBU_STARTGG_ID
-        return {
-            "_videogame": SSBU_STARTGG_ID,
-            "tournamentName": event.get("title") or "",
+        entrants = list(self._Entrants().values())
+        players = [e for e in entrants if not e.isTeam]
+        data = {
+            "tournamentName": _Str(event.get("title")),
+            "eventName": "",
+            "address": _Str(event.get("venue_address"))
+            or _Str(event.get("venue")),
+            "numEntrants": len(players) or len(entrants),
         }
+        for key, field in (("startAt", "starts_at"), ("endAt", "ends_at")):
+            moment = _Epoch(event.get(field))
+            if moment is not None:
+                data[key] = moment
+        if any(p.get("content") == SSBU_CONTENT for p in Programs(event)):
+            self.videogame = SSBU_STARTGG_ID
+            data["_videogame"] = SSBU_STARTGG_ID
+        return data
+
+    def _Image(self, strict, pick):
+        event = self._Event(maxAge=self.SLOW_SECS, strict=strict)
+        if event is None:
+            return None
+        url = pick(event)
+        return url if isinstance(url, str) and url else None
 
     def GetIconURL(self, strict=False):
-        """The organising group's icon (the overlay's event.logoUrl); None
-        when it has none. A read that failed: None, or LookupError when
-        `strict` (TournamentMediaService tells the two apart)."""
-        payload = self._Overlay(SCOREBOARD)
-        if payload is None:
-            if strict:
-                raise LookupError("Hivee: the overlay could not be read") \
-                    from None
-            return None
-        event = payload.get("event")
-        logo = event.get("logoUrl") if isinstance(event, dict) else None
-        return logo if isinstance(logo, str) and logo else None
+        """The community's icon; None when it has none. A read that failed:
+        None, or LookupError when `strict` (TournamentMediaService tells the
+        two apart)."""
+        return self._Image(strict, lambda event: (
+            event.get("community") or {}).get("icon_url")
+            if isinstance(event.get("community"), dict) else None)
 
     def GetBannerURL(self, strict=False):
-        # Hivee has no banner.
-        return None
+        """The event's cover image; as GetIconURL."""
+        return self._Image(strict, lambda event: event.get("cover_image_url"))
 
     def GetEntrants(self, cancel_event=None):
         """The event's participants as the name candidates, as start.gg's
         entrants are (StartGGDataProvider.GetEntrantsWorker): the tournament
         filter a tournament loaded before set is dropped at once (queued to
         the GUI thread, ahead of any later tournament's) -- the whole player
-        DB is the candidates until the bracket is read, and stays them when
-        it cannot be -- then a job reads the bracket (_EntrantsJob)."""
+        DB is the candidates until the entrants are read, and stays them
+        when they cannot be -- then a job reads them (_EntrantsJob)."""
         if cancel_event is not None and cancel_event.is_set():
             return
         AutonaPlayerDB.ClearTournamentPlayers()
@@ -1161,12 +1610,11 @@ class HiveeDataProvider(TournamentDataProvider):
                         task_name="Hivee entrants")
 
     def _EntrantsJob(self, cancel_event=None):
-        """The bracket's participants (Entrants) into the player DB -- no id
-        and nothing the DB keeps of its own but the mains, merged as
-        start.gg's are -- saved, made the name candidates, and handed to the
-        stream title. Nothing once another tournament is loaded
-        (`cancel_event`) or the app is stopping. A job of the task
-        executor."""
+        """The participants (EntrantPlayers) into the player DB -- their
+        mains merged as start.gg's are, the DB's own mains of the game
+        kept -- saved, made the name candidates, and handed to the stream
+        title. Nothing once another tournament is loaded (`cancel_event`)
+        or the app is stopping. A job of the task executor."""
         def stopped():
             executor = TaskExecutor.instance
             return (cancel_event is not None and cancel_event.is_set()) or (
@@ -1174,11 +1622,18 @@ class HiveeDataProvider(TournamentDataProvider):
 
         if stopped():
             return
-        payload = self._Overlay(BRACKET)
+        payload = self._Read(ENTRANTS, self.SLOW_SECS)
         if payload is None or stopped():
             return
+        entrants = EntrantIndex(payload)
+        event = self._Event()
         codename = self._Codename()
-        players, top = Entrants(payload, codename)
+        # The characters played, for the players who registered none: the
+        # matches as they are (no request of their own when none was read).
+        ssbu = _SsbuProgramIds(event)
+        matches = [SsbuOnly(match, ssbu)
+                   for match in MatchList(self._Cached(MATCHES, None))]
+        players, top = EntrantPlayers(event, entrants, matches, codename)
         db = PlayerDB.instance
         if db is None:
             return
@@ -1209,110 +1664,174 @@ class HiveeDataProvider(TournamentDataProvider):
 
     def GetStations(self, progress_callback=None, cancel_event=None,
                     strict=False):
-        """The event's one stream, as a stream row (the station dialog's).
-        A read that failed: [] (LookupError when `strict`)."""
-        payload = self._Overlay(SCOREBOARD)
+        """Every station, and the event's stream (its stream queue) as one
+        stream row: the station dialog's rows. A read that failed: []
+        (LookupError when `strict`)."""
+        payload = self._Need(STATIONS, self.LIVE_SECS, strict)
         if payload is None:
-            if strict:
-                raise LookupError("Hivee: the overlay could not be read") \
-                    from None
             return []
-        name = self._StreamName(payload)
-        return [{"type": "stream", "id": None, "identifier": name,
-                 "stream": name}]
+        stream = self._StreamName()
+        rows = []
+        for station in payload if isinstance(payload, list) else []:
+            if not isinstance(station, dict) or not station.get("id"):
+                continue
+            rows.append({
+                "type": "station", "id": station["id"],
+                "identifier": _Str(station.get("name")),
+                "stream": stream if station.get("type") == "stream" else ""})
+        rows.append({"type": "stream", "id": None, "identifier": stream,
+                     "stream": stream})
+        return rows
 
     def GetStreamMatchId(self, streamName):
         """The match on stream -- else the first one queued -- as a set node
-        ({"id"}), whatever `streamName` is: the event is one stream. None
-        when there is none (or the overlay could not be read)."""
-        payload = self._Overlay(SCOREBOARD)
-        if payload is None:
-            return None
-        matches = self._Matches(payload)
-        if not matches:
-            return None
-        return {"id": matches[0].get("matchId")}
+        ({"id"}), whatever `streamName` is: the event has one stream queue.
+        None when there is none (or it could not be read)."""
+        match = self._StreamMatches()
+        return {"id": match[0]["id"]} if match else None
+
+    def _StreamMatches(self):
+        """The match on stream, then the ones queued, as they come."""
+        payload = self._Read(STREAM_QUEUE, self.LIVE_SECS)
+        return self._QueueMatches(payload)
+
+    @staticmethod
+    def _QueueMatches(payload):
+        if not isinstance(payload, dict):
+            return []
+        matches = []
+        current = payload.get("current_match")
+        if isinstance(current, dict) and current.get("id"):
+            matches.append(current)
+        for item in payload.get("queue") or []:
+            match = item.get("match") if isinstance(item, dict) else None
+            if isinstance(match, dict) and match.get("id"):
+                matches.append(match)
+        return matches
 
     def GetStationMatchsId(self, stationId):
-        # No stations: the event is one stream.
+        """The match on station `stationId`, as [set node ({"id"})]; [] when
+        none is on it, or the stations could not be read."""
+        payload = self._Read(STATIONS, self.LIVE_SECS)
+        for station in payload if isinstance(payload, list) else []:
+            if isinstance(station, dict) and station.get("id") == stationId:
+                current = station.get("current_match")
+                if isinstance(current, dict) and current.get("id"):
+                    return [{"id": current["id"]}]
+                return []
         return []
 
     def GetMatch(self, setId, progress_callback=None, cancel_event=None):
-        """The set of match `setId` -- on stream or queued, else as it was
-        last read (a match that ended has left both), else as the bracket
-        has it (a match chosen in the set selection that was never queued)
-        -- in StartGGDataProvider.GetMatch's shape; {} when the overlay
-        could not be read or no read has the match."""
-        payload = self._Overlay(SCOREBOARD)
-        if payload is None:
-            return {}
+        """The set of match `setId`, in StartGGDataProvider.GetMatch's
+        shape: as the stream queue has it (the follow's tick reads it
+        anyway), else the stations when read within LIVE_SECS, else the
+        matches. {} when none of them could be read, or none has it."""
         wanted = str(setId).lower()
-        for match in self._Matches(payload):
-            if str(match.get("matchId")).lower() == wanted:
-                return self.SetData(match)
-        with self._memory.lock:
-            record = self._memory.Find(setId)
-            last = record.get("match") if record is not None else None
-        if last is not None:
-            logger.debug(f"Hivee: match {setId} has left the stream; its "
-                         "last read answers")
-            return self.SetData(last)
-        bracket = self._Overlay(BRACKET)
-        for match in BracketMatches(bracket):
-            if str(match.get("matchId")).lower() == wanted:
-                return self.SetData(match)
-        logger.info(f"Hivee: match {setId} is neither on stream, queued nor "
-                    "in the bracket")
-        return {}
 
-    def _KnownPlayer(self, match, side):
-        """(PlayerId, seed) of a seat's player: a bracket match's own
-        participant, else looked up in the last bracket read -- the same
-        match's seat of that name, else the program's player of that name.
-        ("", None) when none is known."""
-        pid = _Pid(side)
-        if pid is not None:
-            return PlayerId(pid), _Seed(side)
-        name = _Name(side)
-        with self._lock:
-            known = self._known
-        if not name or known is None:
-            return "", None
-        same = known["matches"].get(str(match.get("matchId")).lower())
-        for key in ("playerA", "playerB"):
-            seat = (same or {}).get(key)
-            if _Name(seat) == name and _Pid(seat) is not None:
-                return PlayerId(_Pid(seat)), _Seed(seat)
-        found = known["players"].get((match.get("programName") or "", name))
+        def find(matches):
+            for match in matches:
+                if str(match.get("id")).lower() == wanted:
+                    return match
+            return None
+
+        found = find(self._StreamMatches())
         if found is None:
-            return "", None
-        return PlayerId(found[0]), found[1]
+            stations = self._Cached(STATIONS, self.LIVE_SECS)
+            found = find([s.get("current_match") for s in (
+                stations if isinstance(stations, list) else [])
+                if isinstance(s, dict)
+                and isinstance(s.get("current_match"), dict)])
+        if found is None:
+            matches = self._Matches()
+            if matches is None:
+                return {}
+            found = find(matches)
+        if found is None:
+            logger.info(f"Hivee: match {setId} is not in the event")
+            return {}
+        return self.SetData(found)
 
     def SetData(self, match):
         """A Hivee match as a set (StartGGDataProvider.GetMatch's keys that
         the board reads), each player with what changed since the last read
-        (see the module docstring)."""
-        sides = (_Player(match.get("playerA")), _Player(match.get("playerB")))
-        known = {_Name(side): self._KnownPlayer(match, side)
-                 for side in sides if _Name(side)}
+        (see the module docstring); the characters only when its program is
+        SSBU's (SsbuOnly). A grand final's sides (who came from the losers
+        side, _LosersSide) are read from the matches as any read left them
+        -- asked for once when none did: where its two players came from no
+        longer changes once they are in it."""
+        entrants = self._Entrants()
+        event = self._Event()
+        programs = _ProgramsById(event)
+        match = SsbuOnly(match, _SsbuProgramIds(event))
+        losers = (False, False)
+        if match.get("bracket") == "grand_final":
+            payload = self._Cached(MATCHES, None)
+            if payload is None:
+                payload = self._Read(MATCHES, None)
+            losers = _LosersSide(match, MatchList(payload))
+        slots = _Slots(match)
         with self._memory.lock:
-            record = self._memory.Record(match.get("matchId"))
-            a, b = self._Orient(record, match)
-            handed = [self._Handed(record, side,
-                                   known.get(_Name(side), ("", None)))
-                      for side in (a, b)]
-        return self._Set(match, a, b, handed, self._Codename())
+            record = self._memory.Record(match.get("id"))
+            handed = [self._Handed(record, slot, entrants,
+                                   match.get("program_id"))
+                      for slot in slots]
+        return self._Set(match, slots, handed, entrants, programs, losers,
+                         self._StationNames(), self._Codename())
 
     @staticmethod
-    def _Set(match, a, b, handed, codename):
-        """The set of `match` with player a and b handed out as `handed`
-        (_Handed's (given, characters changed, filled in) each)."""
-        label = match.get("roundLabel") or ""
+    def _Given(slot, entrants, programId):
+        """What a seat's player is handed out as: their seed in the program,
+        X handle, avatar and id (PlayerId)."""
+        pid = _Pid(slot)
+        entrant = entrants.get(pid)
+        return {
+            "seed": entrant.Seed(programId) if entrant is not None else None,
+            "twitter": entrant.twitter if entrant is not None else "",
+            "avatar": _Str(slot.get("avatar_url")) or (
+                entrant.avatar if entrant is not None else ""),
+            "id": PlayerId(pid),
+        }
 
-        def entrant(side, read):
+    @classmethod
+    def _Handed(cls, record, slot, entrants, programId):
+        """(what a seat's player is handed out as -- the values known since
+        when Hivee no longer gives one --, whether their characters changed
+        since the last read, the fields filled in since). The memory's lock
+        is held."""
+        given = cls._Given(slot, entrants, programId)
+        picks = _PickKey(slot.get("characters"))
+        who = _Pid(slot) or _SlotName(slot, entrants)
+        if not who:
+            # No one to remember it of.
+            return given, bool(picks), {}
+        known = record.get(who)
+        changed = bool(picks) if known is None else picks != known["picks"]
+        if known is None:
+            known = record[who] = {}
+        known["picks"] = picks
+        filled = {}
+        for key, value in given.items():
+            if value in (None, ""):
+                continue
+            if known.get(key) != value:
+                filled[key] = value
+                known[key] = value
+        handed = {key: known.get(key, value) for key, value in given.items()}
+        return handed, changed, filled
+
+    @staticmethod
+    def _Set(match, slots, handed, entrants, programs, losers, stations,
+             codename):
+        """The set of `match`, its two seats handed out as `handed`
+        (_Handed's (given, characters changed, filled in) each)."""
+        label = match.get("round_label") or ""
+        program = programs.get(match.get("program_id"))
+        pools = _HasPools(program)
+
+        def entrant(slot, read):
             given, changed, filled = read
             player = {
-                "gamerTag": _Name(side),
+                "gamerTag": _SlotName(slot, entrants),
                 "prefix": "",
                 "twitter": given["twitter"],
                 "avatar": given["avatar"],
@@ -1324,36 +1843,37 @@ class HiveeDataProvider(TournamentDataProvider):
                 # The board slot's id: the event's last sets of this
                 # player (GetLastSets).
                 player["id"] = given["id"]
-            mains = Mains(side.get("characters"), codename)
+            mains = Mains(slot.get("characters"), codename)
             if mains:
                 player["mains"] = mains
             if filled:
                 player["filled_in"] = filled
             return player
 
-        entrants = [[entrant(a, handed[0])], [entrant(b, handed[1])]]
         return {
-            "id": match.get("matchId"),
-            "team1score": a.get("score"),
-            "team2score": b.get("score"),
+            "id": match.get("id"),
+            "team1score": _Int(slots[0].get("score")),
+            "team2score": _Int(slots[1].get("score")),
             "round_name": RoundName(label),
             "round_name_en": RoundNameEn(label),
-            "tournament_phase": match.get("programName") or "",
-            "tournament_pool": PoolName(match),
-            "bracket_type": BracketType(match),
-            "p1_name": _Name(a),
-            "p2_name": _Name(b),
+            "tournament_phase": _Str((program or {}).get("title")),
+            "tournament_pool": PoolName(match.get("pool"))
+            if pools and _Int(match.get("pool")) is not None else "",
+            "bracket_type": BracketType(program),
+            "p1_name": _SlotName(slots[0], entrants),
+            "p2_name": _SlotName(slots[1], entrants),
             "p1_seed": handed[0][0]["seed"],
             "p2_seed": handed[1][0]["seed"],
             "stream": "",
-            "station": match.get("stationName") or "",
+            "station": stations.get(match.get("station_id"), ""),
             "isOnline": False,
-            "isPools": match.get("poolNumber") is not None,
+            "isPools": pools,
             "round": match.get("round"),
-            "team1losers": bool(a.get("losers")),
-            "team2losers": bool(b.get("losers")),
+            "team1losers": bool(losers[0]),
+            "team2losers": bool(losers[1]),
             "bestOf": None,
-            "entrants": entrants,
+            "entrants": [[entrant(slots[0], handed[0])],
+                         [entrant(slots[1], handed[1])]],
             # An update writes characters only when a player's changed.
             "has_selection_data": handed[0][1] or handed[1][1],
         }
@@ -1362,26 +1882,34 @@ class HiveeDataProvider(TournamentDataProvider):
                        cancel_event=None):
         """The match on stream and the ones queued, as the stream queue
         (StartGGDataProvider.GetStreamQueue's shape) of STREAM_NAME; {}
-        when the overlay could not be read."""
-        payload = self._Overlay(SCOREBOARD)
-        if payload is None:
+        when it could not be read."""
+        payload = self._Read(STREAM_QUEUE, self.LIVE_SECS)
+        if not isinstance(payload, dict):
             return {}
+        entrants = self._Entrants()
+        programs = _ProgramsById(self._Event())
+        stations = self._StationNames()
+        cached = MatchList(self._Cached(MATCHES, None))
         queue = {}
-        for index, match in enumerate(self._Matches(payload)):
-            queue[str(index + 1)] = self._FutureSet(match)
+        for index, match in enumerate(self._QueueMatches(payload)):
+            queue[str(index + 1)] = self._FutureSet(
+                match, entrants, programs, stations, cached)
         return {STREAM_NAME: queue}
 
     @staticmethod
-    def _FutureSet(match):
+    def _FutureSet(match, entrants, programs, stations, matches):
         """A queued match as StartGGDataProvider.ProcessFutureSet's set."""
+        program = programs.get(match.get("program_id"))
+        losers = _LosersSide(match, matches)
         teams = {}
-        for index, key in enumerate(("playerA", "playerB")):
-            side = _Player(match.get(key))
-            name = _Name(side)
+        for index, slot in enumerate(_Slots(match)):
+            entrant = entrants.get(_Pid(slot))
+            name = _SlotName(slot, entrants)
             teams[str(index + 1)] = {
                 "teamName": "",
-                "losers": bool(side.get("losers")),
-                "seed": side.get("seed"),
+                "losers": bool(losers[index]),
+                "seed": entrant.Seed(match.get("program_id"))
+                if entrant is not None else None,
                 "player": {"1": {
                     "country": {},
                     "state": {},
@@ -1389,92 +1917,96 @@ class HiveeDataProvider(TournamentDataProvider):
                     "team": "",
                     "mergedName": name,
                     "real_name": "",
-                    "online_avatar": side.get("avatarUrl") or "",
-                    "twitter": side.get("xHandle") or "",
+                    "online_avatar": _Str(slot.get("avatar_url")) or (
+                        entrant.avatar if entrant is not None else ""),
+                    "twitter": entrant.twitter if entrant is not None
+                    else "",
                 }},
             }
         return {
-            "id": match.get("matchId"),
-            "match": RoundName(match.get("roundLabel") or ""),
-            "phase": match.get("programName") or "",
-            "pool": PoolName(match),
+            "id": match.get("id"),
+            "match": RoundName(match.get("round_label") or ""),
+            "phase": _Str((program or {}).get("title")),
+            "pool": PoolName(match.get("pool"))
+            if _HasPools(program) and _Int(match.get("pool")) is not None
+            else "",
             "best_of": 0,
             "best_of_text": "",
             "state": None,
             "team": teams,
-            "station": match.get("stationName") or "",
+            "station": stations.get(match.get("station_id"), ""),
             "event": "",
             "isCurrentEvent": True,
         }
 
     # ── the Top 8 ────────────────────────────────────────────────────────
 
-    def GetTop8(self):
-        """The overlay's Top 8 as Top8Model.FromBracket answers one --
-        (players, matches) -- or None when there is none to import (the
-        overlay could not be read, or the program is not a double
-        elimination Top 8)."""
-        payload = self._Overlay(TOP8)
-        if payload is None:
+    def GetTop8(self, strict=False):
+        """The Top 8 of the double elimination program (Top8Program) as
+        Top8Model.FromBracket answers it -- (players, matches) -- or None
+        when there is none to import (no such program, or its bracket is
+        not a Top 8's shape). The event or the matches not read: None, or
+        LookupError when `strict` (Top8Service tells a failure from no Top
+        8)."""
+        event = self._Event(strict=strict)
+        matches = self._Matches(strict=strict)
+        if event is None or matches is None:
             return None
-        data = payload.get("top8")
-        if not isinstance(data, dict):
-            logger.info("Hivee: the overlay has no Top 8")
+        program = Top8Program(event, matches, self.target.program)
+        if program is None:
+            logger.info("Hivee: no double elimination program to read the "
+                        "Top 8 from")
             return None
-        if data.get("status") != "ok":
-            logger.info(f"Hivee: no Top 8 ({data.get('status')})")
+        groups = [g for phase in Phases(event, matches)
+                  if phase["id"] == program["id"] for g in phase["groups"]]
+        if not groups:
             return None
-        return Top8FromCards(data.get("cards"), self._Codename())
+        group = AnalysisGroup(event, matches, self._Entrants(),
+                              groups[0]["id"], self._Codename())
+        return top8.FromBracket(Bracket(group), group["entrants"])
 
-    # ── the bracket: phases, sets, the match list, the last sets ─────────
-
-    def _Bracket(self, strict):
-        """The bracket view's payload; an empty one when this Hivee has no
-        bracket view (nothing to list: as before the view, not a failure);
-        None when it could not be read (LookupError when `strict`)."""
-        payload = self._Overlay(BRACKET)
-        if payload is None and self._noBracket:
-            return {"programs": [], "matches": []}
-        if payload is None and strict:
-            raise LookupError("Hivee: the bracket could not be read") \
-                from None
-        return payload
+    # ── the phases, the sets, the match list, the last sets ──────────────
 
     def GetTournamentPhases(self, progress_callback=None, cancel_event=None,
                             strict=False):
         """The programs as phases, their pools as groups (Phases). A read
         that failed: [] (LookupError when `strict`)."""
-        payload = self._Bracket(strict)
-        if payload is None:
+        event = self._Event(strict=strict)
+        matches = self._Matches(strict=strict)
+        if event is None or matches is None:
             return []
-        return Phases(payload)
+        return Phases(event, matches)
 
     def GetMatches(self, getFinished=False, phaseGroupIds=None,
                    progress_callback=None, cancel_event=None, strict=False,
                    failed_pages=None):
-        """The bracket's matches of the groups `phaseGroupIds` (None:
-        every one; a group the bracket does not have: none) as sets, the
-        ones decided only when `getFinished`, the ones with neither seat
-        filled never (start.gg's hideEmpty). A set is SetData's shape, read
-        as it is -- nothing remembered of it (the set selection lists
-        them; choosing one is GetMatch). One read, no pages. A read that
-        failed: [] (LookupError when `strict`)."""
-        payload = self._Bracket(strict)
-        if payload is None:
+        """The matches of the groups `phaseGroupIds` (None: every one; a
+        group the event does not have: none) as sets, the ones decided only
+        when `getFinished`, the ones with neither seat filled never
+        (start.gg's hideEmpty). A set is SetData's shape, read as it is --
+        nothing remembered of it (the set selection lists them; choosing
+        one is GetMatch). One read, no pages. A read that failed: []
+        (LookupError when `strict`)."""
+        event = self._Event(strict=strict)
+        matches = self._Matches(strict=strict)
+        if event is None or matches is None:
             return []
+        entrants = self._Entrants()
+        programs = _ProgramsById(event)
+        stations = self._StationNames()
         codename = self._Codename()
         sets = []
-        for match in _GroupMatches(payload, phaseGroupIds):
+        for match in _GroupMatches(event, matches, phaseGroupIds):
             if match.get("state") == "completed" and not getFinished:
                 continue
-            a = _Player(match.get("playerA"))
-            b = _Player(match.get("playerB"))
-            if not a and not b:
+            slots = _Slots(match)
+            if _Pid(slots[0]) is None and _Pid(slots[1]) is None:
                 continue
-            handed = [({"seed": _Seed(side), "twitter": "", "avatar": "",
-                        "id": PlayerId(_Pid(side))}, False, {})
-                      for side in (a, b)]
-            sets.append(self._Set(match, a, b, handed, codename))
+            handed = [(self._Given(slot, entrants, match.get("program_id")),
+                       False, {}) for slot in slots]
+            sets.append(self._Set(match, slots, handed, entrants, programs,
+                                  _LosersSide(match, matches), stations,
+                                  codename))
         if progress_callback is not None:
             progress_callback(1, 1)
         return sets
@@ -1484,162 +2016,88 @@ class HiveeDataProvider(TournamentDataProvider):
         """One group's matches as the match list reads a start.gg phase
         group (AnalysisGroup). A read that failed: that shape, empty
         (LookupError when `strict`)."""
-        payload = self._Bracket(strict)
-        if payload is None:
+        event = self._Event(strict=strict)
+        matches = self._Matches(strict=strict)
+        if event is None or matches is None:
             return {"entrants": [], "sets": {}, "progressionsOut": []}
-        return AnalysisGroup(payload, id)
+        return AnalysisGroup(event, matches, self._Entrants(), id,
+                             self._Codename())
 
     def GetLastSets(self, playerID=None, playerNumber=None, callback=None,
                     progress_callback=None, cancel_event=None):
         """The event's last sets of the player whose slot holds `playerID`
-        (a PlayerId: a Hivee player loaded with a set), from the bracket's
-        decided matches (LastSets). None -- with no request for an id that
-        is no Hivee player's -- when the bracket could not be read, so the
+        (a PlayerId: a Hivee player loaded with a set), from the decided
+        matches (LastSets). None -- with no request for an id that is no
+        Hivee player's -- when the matches could not be read, so the
         board's are emptied as for a start.gg player with none."""
         rows = []
         participant = ParticipantOf(playerID)
         if participant is not None:
-            payload = self._Overlay(BRACKET)
-            if payload is not None:
-                rows = LastSets(payload, participant)
+            matches = self._Matches()
+            if matches is not None:
+                rows = LastSets(self._Event(), matches, self._Entrants(),
+                                participant)
         if callback is not None:
             callback.emit({"playerNumber": playerNumber, "last_sets": rows})
 
-    # ── what the overlay does not carry ──────────────────────────────────
-
-    def GetTournamentPhaseGroup(self, id, progress_callback=None,
-                                cancel_event=None):
-        return {}
+    # ── the standings ────────────────────────────────────────────────────
 
     def GetStandings(self, playerNumber, progress_callback=None,
                      cancel_event=None):
-        return []
+        """The first `playerNumber` placements of the result's program
+        (MainProgram), in StartGGDataProvider.GetStandings' shape: [{
+        "placement", "players": [{"gamerTag", "prefix", "twitter", "avatar",
+        "mains"}]}] (a team with its "name" and members). A read that
+        failed raises LookupError -- how the result's import tells it from
+        an event with no standings yet, which is []."""
+        event = self._Event(strict=True)
+        program = MainProgram(event, named=self.target.program)
+        if program is None:
+            return []
+        payload = self._Need((STANDINGS, program["id"]), self.STANDINGS_SECS,
+                             True)
+        rows = payload.get("rows") if isinstance(payload, dict) else None
+        if not isinstance(rows, list):
+            return []
+        entrants = self._Entrants()
+        matches = self._Matches() or []
+        codename = self._Codename()
 
+        def player(pid, fallback=""):
+            entrant = entrants.get(pid)
+            return {
+                "gamerTag": (entrant.name if entrant is not None else "")
+                or fallback,
+                "prefix": "",
+                "twitter": entrant.twitter if entrant is not None else "",
+                "avatar": entrant.avatar if entrant is not None else "",
+                "mains": _LatestMains(matches, pid, codename, entrant),
+            }
 
-# ── the Top 8 ────────────────────────────────────────────────────────────
-
-def _Card(cards, matchId):
-    card = cards.get(matchId)
-    return card if isinstance(card, dict) else None
-
-
-def _Seats(card):
-    """The card's two seats: {"name", "characters", ...} or None each."""
-    players = (card or {}).get("players")
-    if not isinstance(players, list) or len(players) != 2:
-        return [None, None]
-    return [p if isinstance(p, dict) and _Name(p) else None for p in players]
-
-
-def _Loser(card):
-    """The name of the card's loser, or None while it is undecided."""
-    winner = (card or {}).get("winner")
-    if winner not in (0, 1):
-        return None
-    seat = _Seats(card)[1 - winner]
-    return _Name(seat) if seat else None
-
-
-def _Holds(card, name):
-    return name is not None and any(
-        seat is not None and _Name(seat) == name for seat in _Seats(card))
-
-
-def _Aligned(cards):
-    """Hivee's eleven cards on Top8Model's matches. Hivee orders its losers
-    quarter finals by the losers semi final's seats and feeds lr1a -> lqf1,
-    lr1b -> lqf2; Top8Model's fixed cross sends WSF1's loser to lqf2 and
-    WSF2's to lqf1. The overlay does not say where a WSF loser goes: it is
-    found by name, once a WSF is decided (Hivee's order otherwise)."""
-    aligned = {mid: _Card(cards, mid) for mid in top8.MATCH_IDS}
-    wsf1, wsf2 = _Loser(aligned["wsf1"]), _Loser(aligned["wsf2"])
-    lqf1, lqf2 = aligned["lqf1"], aligned["lqf2"]
-    swap = _Holds(lqf1, wsf1) or _Holds(lqf2, wsf2)
-    if not swap and not (_Holds(lqf2, wsf1) or _Holds(lqf1, wsf2)):
-        logger.info("Hivee: Top 8 losers' routing not known yet, "
-                    "taking Hivee's order")
-    if swap:
-        aligned["lqf1"], aligned["lqf2"] = lqf2, lqf1
-        aligned["lr1a"], aligned["lr1b"] = aligned["lr1b"], aligned["lr1a"]
-    return aligned
-
-
-def _Score(card):
-    """A decided card's score [a, b]: its own when it says who won, else
-    (a DQ, no score entered) 1-0 to the winner."""
-    winner = card.get("winner")
-    scores = card.get("scores")
-    if isinstance(scores, list) and len(scores) == 2 and all(
-            isinstance(s, int) and not isinstance(s, bool) for s in scores) \
-            and scores[winner] > scores[1 - winner]:
-        return list(scores)
-    return [1, 0] if winner == 0 else [0, 1]
-
-
-def Top8FromCards(cards, codename):
-    """Hivee's Top 8 cards ({slot id: card or None}) as
-    Top8Model.FromBracket's (players, matches): the 8 starting seats as the
-    players (1/2 = WSF1, 3/4 = WSF2, 5/6 = LR1A, 7/8 = LR1B; each with the
-    characters of their latest set that has some), and every decided card's
-    score oriented to Top8Model's slots. None when `cards` is not a
-    mapping. A player is known by their name (the overlay has no ids)."""
-    if not isinstance(cards, dict):
-        logger.warning("Hivee: the Top 8 has no cards")
-        return None
-    aligned = _Aligned(cards)
-
-    def mains(name):
-        # The latest match first.
-        for matchId in reversed(top8.MATCH_IDS):
-            for seat in _Seats(aligned[matchId]):
-                if seat is not None and _Name(seat) == name:
-                    found = Mains(seat.get("characters"), codename)
-                    if found:
-                        return found
-        return {}
-
-    players = {}
-    slotOf = {}
-    ambiguous = set()
-    for matchId, slots in top8.INITIAL_SLOTS.items():
-        for seat, slot in zip(_Seats(aligned[matchId]), slots):
-            name = _Name(seat) if seat else ""
-            players[str(slot)] = {"name": name, "sponsor": "",
-                                  "country_code": None,
-                                  "mains": mains(name) if name else {}}
-            if not name:
+        standings = []
+        for row in rows:
+            if not isinstance(row, dict) or _Int(row.get("placement")) is None:
                 continue
-            if name in slotOf:
-                ambiguous.add(name)
-            slotOf[name] = slot
-    for name in ambiguous:
-        logger.warning("Hivee: two Top 8 players share a name; their sets "
-                       "are not scored")
-        slotOf.pop(name, None)
+            pid = row.get("participant_id")
+            entrant = entrants.get(pid)
+            name = _Str(row.get("display_name"))
+            if entrant is not None and entrant.isTeam:
+                standing = {"placement": row["placement"],
+                            "name": entrant.name or name,
+                            "players": [player(member)
+                                        for member in entrant.memberIds]}
+            else:
+                standing = {"placement": row["placement"],
+                            "players": [player(pid, name)]}
+            standings.append(standing)
+            if len(standings) >= playerNumber:
+                break
+        return standings
 
-    matches = top8.Recompute(
-        {mid: top8.DefaultMatch(mid) for mid in top8.MATCH_IDS})
-    for matchId in top8.MATCH_IDS:
-        card = aligned[matchId]
-        if card is None or card.get("winner") not in (0, 1):
-            continue
-        score = _Score(card)
-        ours = matches[matchId]["slots"]
-        theirs = [slotOf.get(_Name(seat), top8.TBD) if seat else top8.TBD
-                  for seat in _Seats(card)]
-        if top8.TBD in ours or top8.TBD in theirs:
-            logger.warning(f"Top8: participants unresolved for {matchId} "
-                           f"(ours={ours}, hivee={theirs}), skipping its "
-                           "score")
-            continue
-        if theirs == ours[::-1]:
-            score = score[::-1]
-        elif theirs != ours:
-            logger.warning(f"Top8: participant mismatch for {matchId} "
-                           f"(ours={ours}, hivee={theirs}), skipping its "
-                           "score")
-            continue
-        matches[matchId]["score"] = score
-        matches[matchId]["finished"] = True
-        matches = top8.Recompute(matches)
-    return players, matches
+    # ── what Hivee does not carry ────────────────────────────────────────
+
+    def GetTournamentPhaseGroup(self, id, progress_callback=None,
+                                cancel_event=None, strict=False):
+        """Nothing to read (start.gg's phase group shape is answered by
+        GetAnalysisPhaseGroup): {}, strict or not."""
+        return {}

@@ -1,4 +1,4 @@
-query TournamentPhaseGroupQuery($id: ID!) {
+query TournamentPhaseGroupQuery($id: ID!, $perPage: Int!) {
 	phaseGroup(id: $id) {
 		seedMap
 		seeds(query: {page: 1, perPage: 500}) {
@@ -33,11 +33,15 @@ query TournamentPhaseGroupQuery($id: ID!) {
 				}
 			}
 		}
-		sets(page: 1, perPage: 9999, filters: {showByes: true, hideEmpty: false}, sortType: CALL_ORDER){
+		sets(page: 1, perPage: $perPage, filters: {showByes: true, hideEmpty: false}, sortType: CALL_ORDER) {
+			pageInfo {
+				totalPages
+			}
 			nodes {
 				id
 				round
 				identifier
+				fullRoundText
 				entrant1Score
 				entrant2Score
 				state

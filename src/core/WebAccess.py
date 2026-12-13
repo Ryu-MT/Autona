@@ -299,6 +299,10 @@ ROUTE_ACCESS = {
     "api_v1.result_preview": WRITE,
     "api_v1.result_generate": WRITE,
     "api_v1.tournament_clear": WRITE,
+    # A Hivee community API key: written, never read back (GET /tournament
+    # says whether one is saved).
+    "api_v1.tournament_hivee_key_set": WRITE,
+    "api_v1.tournament_hivee_key_clear": WRITE,
     "api_v1.tournament_info_update": WRITE,
     "api_v1.tournament_media_import": WRITE,
     "api_v1.tournament_media_reset": WRITE,

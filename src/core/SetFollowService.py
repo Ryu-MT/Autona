@@ -715,9 +715,9 @@ class SetFollowService:
         says this player's did not change (`selection_changed` False: Hivee,
         whose every read carries the characters; writing them again would
         put back the skin the operator picked) -- and the fields a provider
-        filled in since the set was loaded (`filled_in`: Hivee hands out the
-        seed, the X handle and the avatar of the match on stream only, so a
-        queued match loaded first gets them when it goes on stream). {}:
+        filled in since the set was loaded (`filled_in`: Hivee's seed, X
+        handle and avatar that were not there yet when the set was loaded,
+        such as a seat decided later). {}:
         nothing to write. start.gg sends neither key: its mains whenever the
         set has a selection, as before."""
         update = dict(player.get("filled_in") or {})

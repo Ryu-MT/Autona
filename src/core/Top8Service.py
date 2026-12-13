@@ -499,9 +499,10 @@ def ImportBracket(players, matches):
 # fetcher(job, status) runs job(provider) on the provider's worker thread --
 # showing `status` while it runs, where the shell has somewhere to show it
 # -- and returns True, or returns False, running nothing, when no
-# tournament is loaded. `provider` answers GetTournamentPhases() and
-# GetTournamentPhaseGroup(id), blocking, in the Start.gg provider's shapes
-# (an empty list / dict when a request failed). None: nothing can import.
+# tournament is loaded. `provider` answers GetTournamentPhases(strict=True)
+# and GetTournamentPhaseGroup(id, strict=True) -- or, when it has one,
+# GetTop8(strict=True) -- blocking, in the Start.gg provider's shapes
+# (raising FETCH_ERRORS when a request failed). None: nothing can import.
 fetcher = None
 
 IMPORT_STATUS = "top8_import"
@@ -510,6 +511,35 @@ IMPORT_STATUS = "top8_import"
 STARTED = "started"
 BUSY = "busy"
 NO_TOURNAMENT = "no tournament"
+
+# How an import went, the state's top8_import (StateSchema): status, and the
+# error of a failed one. The Top 8 page tells the operator from these.
+RUNNING = "running"
+DONE = "done"
+ERROR = "error"
+# The tournament's data could not be fetched: the provider raised
+# LookupError (no answer, an answer the source refused or that was not
+# there) or a connection error (OSError) for the phases, the group or its
+# own Top 8 (FETCH_ERRORS).
+FETCH_FAILED = "fetch_failed"
+# The tournament has no double elimination phase group.
+NO_BRACKET = "no_bracket"
+# The group was fetched, but no Top 8 can be made of it (too small, no
+# sets), or the provider has none of its own (GetTop8).
+NO_TOP8 = "no_top8"
+# Anything else: an exception of any other kind (a bug reading the answer).
+FAILED = "failed"
+
+# What a provider raises when its data could not be fetched (strict): a
+# LookupError, or a connection's error (requests' are OSErrors). Not the
+# LookupErrors a bug raises (KeyError, IndexError): any exception that is no
+# failed fetch makes the import FAILED (_FetchFailed).
+FETCH_ERRORS = (LookupError, OSError)
+
+
+def _FetchFailed(error) -> bool:
+    return isinstance(error, FETCH_ERRORS) \
+        and not isinstance(error, (KeyError, IndexError))
 
 # One import at a time, whoever asked (the Top 8 page, the hotkey, the
 # other web routes): the in-progress flag, read and set under its lock.
@@ -534,7 +564,12 @@ def RefreshFromProvider(done=None):
     thread after the flag is released, or right away when nothing started
     (not for ``BUSY``: that request never began).
 
-    What the import does: ``ImportFromProvider``.
+    What the import does: ``RunImport``. How it goes is the state's
+    ``top8_import``: "running" at the next revision before this answers
+    ``STARTED``, then "done", or "error" with the code of what failed
+    (``FETCH_FAILED`` / ``NO_BRACKET`` / ``NO_TOP8`` / ``FAILED``), at that
+    revision, before the flag comes down. Nothing is published for an
+    import that did not start.
     """
     global _refreshing
     with _refreshLock:
@@ -542,14 +577,18 @@ def RefreshFromProvider(done=None):
             logger.info("Top8: an import is already in progress, skipping")
             return BUSY
         _refreshing = True
+        # Taken while the flag is ours: the import before this one has
+        # published its end (it does so before releasing the flag).
+        revision = schema.ReadTop8Import()["revision"] + 1
 
     def job(provider):
+        error = FAILED
         try:
-            ImportFromProvider(provider)
+            error = RunImport(provider)
         except Exception:
             logger.exception("Top8: the import failed")
         finally:
-            _Finish(done)
+            _Finish(done, revision, error)
 
     try:
         started = fetcher is not None and bool(fetcher(job, IMPORT_STATUS))
@@ -567,11 +606,31 @@ def RefreshFromProvider(done=None):
             logger.info("Top8: no tournament set, skipping the import")
         _Finish(done)
         return NO_TOURNAMENT
+    # Published after the start: the job may be over already, and its end
+    # (this revision, or a later import's) stands.
+    with StateManager.lock:
+        if schema.ReadTop8Import()["revision"] < revision:
+            _PublishImport(RUNNING, "", revision)
     return STARTED
 
 
-def _Finish(done):
+def _PublishImport(status, error, revision):
+    # One Set of the whole dict: a reader never sees half a result.
+    StateManager.Set(schema.TOP8_IMPORT_ROOT, {
+        "status": status, "error": error, "revision": revision})
+
+
+def _Finish(done, revision=None, error=None):
+    """The attempt is over: its end published (when it ran: `revision`,
+    `error` "" for done), then the flag released, then `done()`."""
     global _refreshing
+    if revision is not None:
+        try:
+            with StateManager.lock:
+                _PublishImport(ERROR if error else DONE, error or "",
+                               revision)
+        except Exception:
+            logger.exception("Top8: the import's end could not be published")
     with _refreshLock:
         _refreshing = False
     if done is not None:
@@ -599,33 +658,76 @@ def TargetPhaseGroup(phases):
 
 def ImportFromProvider(provider) -> bool:
     """Fetch the final double elimination group from `provider` and import
-    its Top 8. Blocking (the fetcher's worker thread). True if imported.
+    its Top 8. Blocking (the fetcher's worker thread). True if imported;
+    what went wrong otherwise: ``RunImport``."""
+    return RunImport(provider) == ""
+
+
+def RunImport(provider) -> str:
+    """``ImportFromProvider``, answering "" when it imported, else the code
+    of what stopped it: ``FETCH_FAILED`` (the phases, the group or the
+    provider's own Top 8 could not be fetched: _FetchFailed),
+    ``NO_BRACKET`` (no double elimination group), ``NO_TOP8`` (none can be
+    made of the group). Any other exception is raised (the job's
+    ``FAILED``).
 
     The phases are fetched every time: they are the tournament's, read
     when it is asked for, so a switch of tournament or a new phase cannot
     leave a stale target behind (the panel used to cache them). Every way
-    it can come back short -- no phases, no such group, an empty or
-    unmappable group (pitfalls #11: a failed request is an empty
-    result) -- writes nothing.
+    it can come back short writes nothing. The provider is asked strictly
+    (pitfalls #11): a request that failed raises, and is not taken for a
+    tournament with no bracket or a group too small.
 
-    A provider with a Top 8 of its own (``GetTop8()``: the Hivee provider,
-    whose overlay hands the eleven matches out already placed) is asked for
-    it instead: ``(players, matches)`` in ``Top8Model.FromBracket``'s
-    shapes, or None (nothing written).
+    A provider with a Top 8 of its own (``GetTop8(strict=False)``: the Hivee
+    provider, which picks the double elimination program and builds its
+    bracket from the matches itself) is asked for it instead, strictly:
+    ``(players, matches)`` in ``Top8Model.FromBracket``'s shapes; None when
+    it read the event but no Top 8 can be made of it (``NO_TOP8``); a
+    LookupError when it could not read it (``FETCH_FAILED``). Nothing is
+    written but a Top 8.
     """
     getTop8 = getattr(provider, "GetTop8", None)
     if getTop8 is not None:
-        extracted = getTop8()
+        try:
+            extracted = getTop8(strict=True)
+        except Exception as error:
+            if not _FetchFailed(error):
+                raise
+            logger.warning(f"Top8: the provider's Top 8 could not be "
+                           f"fetched: {error}")
+            return FETCH_FAILED
         if extracted is None:
             logger.info("Top8: the provider has no Top 8 to import, skipping")
-            return False
+            return NO_TOP8
         players, matches = extracted
-        return ImportExtracted(players, matches)
-    group = TargetPhaseGroup(provider.GetTournamentPhases())
+        ImportExtracted(players, matches)
+        return ""
+    try:
+        phases = provider.GetTournamentPhases(strict=True)
+    except Exception as error:
+        if not _FetchFailed(error):
+            raise
+        logger.warning(f"Top8: the phases could not be fetched: {error}")
+        return FETCH_FAILED
+    if not isinstance(phases, list):
+        logger.warning("Top8: the provider answered no phases")
+        return FETCH_FAILED
+    group = TargetPhaseGroup(phases)
     if group is None:
         logger.info("Top8: no double elimination phase found, skipping")
-        return False
-    return ImportPhaseGroup(provider.GetTournamentPhaseGroup(group.get("id")))
+        return NO_BRACKET
+    try:
+        data = provider.GetTournamentPhaseGroup(group.get("id"), strict=True)
+    except Exception as error:
+        if not _FetchFailed(error):
+            raise
+        logger.warning(f"Top8: the phase group {group.get('id')} could not "
+                       f"be fetched: {error}")
+        return FETCH_FAILED
+    if not isinstance(data, dict):
+        logger.warning("Top8: the provider answered no phase group")
+        return FETCH_FAILED
+    return "" if ImportPhaseGroup(data) else NO_TOP8
 
 
 def ImportPhaseGroup(phaseGroupData, games=None, countries=None) -> bool:

@@ -224,12 +224,13 @@ class FakeProvider:
         self._groups = groups
         self.calls = []
 
-    def GetTournamentPhases(self, progress_callback=None, cancel_event=None):
+    def GetTournamentPhases(self, progress_callback=None, cancel_event=None,
+                            strict=False):
         self.calls.append(["phases"])
         return copy.deepcopy(self._phases)
 
     def GetTournamentPhaseGroup(self, id, progress_callback=None,
-                                cancel_event=None):
+                                cancel_event=None, strict=False):
         self.calls.append(["group", id])
         return copy.deepcopy(self._groups.get(id, {}))
 
@@ -333,12 +334,28 @@ def _reset(app):
     app.settle()
 
 
+PROGRESS = "top8_import"
+
+
+def _withoutProgress(recorded):
+    """`recorded` without the import's progress (top8_import, its own
+    save cycles): written since the import tells how it went, after the
+    recordings were made. Pinned on its own (test_the_import_tells_...)."""
+    recorded["sets"] = [entry for entry in recorded["sets"]
+                        if entry[0] != PROGRESS]
+    recorded["deltas"] = [
+        delta for delta in recorded["deltas"]
+        if not all((row.get("path") or [None])[0] == PROGRESS
+                   for row in json.loads(delta))]
+    return recorded
+
+
 def _record(app, countries, provider, trigger):
     countries.clear()
     with WriteRecorder() as recorder:
         trigger()
         _drain(app)
-    recorded = recorder.Result()
+    recorded = _withoutProgress(recorder.Result())
     recorded.update({
         "fetches": provider.calls,
         "countries": list(countries),
@@ -517,10 +534,11 @@ class BlockingProvider(FakeProvider):
         self.entered = threading.Event()
         self.release = threading.Event()
 
-    def GetTournamentPhases(self, progress_callback=None, cancel_event=None):
+    def GetTournamentPhases(self, progress_callback=None, cancel_event=None,
+                            strict=False):
         self.entered.set()
         assert self.release.wait(10), "the test never released the import"
-        return super().GetTournamentPhases()
+        return super().GetTournamentPhases(strict=strict)
 
 
 def test_a_second_request_while_one_runs_is_dropped(
@@ -565,31 +583,51 @@ def test_a_second_request_while_one_runs_is_dropped(
 
 
 class FailingProvider(FakeProvider):
-    def GetTournamentPhases(self, progress_callback=None, cancel_event=None):
+    def GetTournamentPhases(self, progress_callback=None, cancel_event=None,
+                            strict=False):
         self.calls.append(["phases"])
-        raise RuntimeError("start.gg is down")
+        raise LookupError("start.gg did not answer TournamentPhasesQuery")
+
+
+class OfflineProvider(FakeProvider):
+    def GetTournamentPhases(self, progress_callback=None, cancel_event=None,
+                            strict=False):
+        self.calls.append(["phases"])
+        raise ConnectionError("the network is down")
+
+
+class BuggyProvider(FakeProvider):
+    """An answer the provider could not read: a bug, not a failed fetch."""
+
+    def GetTournamentPhaseGroup(self, id, progress_callback=None,
+                                cancel_event=None, strict=False):
+        self.calls.append(["group", id])
+        raise KeyError("seedNum")
 
 
 class NoneProvider(FakeProvider):
     """What a provider gives back when a request failed and it did not
     turn the failure into an empty result."""
 
-    def GetTournamentPhases(self, progress_callback=None, cancel_event=None):
+    def GetTournamentPhases(self, progress_callback=None, cancel_event=None,
+                            strict=False):
         self.calls.append(["phases"])
         return copy.deepcopy(self._phases) if self._phases else None
 
     def GetTournamentPhaseGroup(self, id, progress_callback=None,
-                                cancel_event=None):
+                                cancel_event=None, strict=False):
         self.calls.append(["group", id])
         return None
 
 
-@pytest.mark.parametrize("make", [
-    lambda: FailingProvider(TOP8_PHASES, {}),
-    lambda: NoneProvider([], {}),
-    lambda: NoneProvider(TOP8_PHASES, {}),
-], ids=["raises", "no phases", "no group"])
-def test_a_failed_fetch_writes_nothing_and_releases(bracket, make):
+@pytest.mark.parametrize("make, error", [
+    (lambda: FailingProvider(TOP8_PHASES, {}), "fetch_failed"),
+    (lambda: OfflineProvider(TOP8_PHASES, {}), "fetch_failed"),
+    (lambda: NoneProvider([], {}), "fetch_failed"),
+    (lambda: NoneProvider(TOP8_PHASES, {}), "fetch_failed"),
+    (lambda: BuggyProvider(TOP8_PHASES, {}), "failed"),
+], ids=["no answer", "offline", "no phases", "no group", "a bug"])
+def test_a_failed_fetch_writes_nothing_and_releases(bracket, make, error):
     from src.AutonaTournamentDataProvider import AutonaTournamentDataProvider
     from src.core import Top8Service
     _reset(bracket)
@@ -599,7 +637,9 @@ def test_a_failed_fetch_writes_nothing_and_releases(bracket, make):
         assert Top8Service.RefreshFromProvider(
             done=lambda: done.append(1)) == Top8Service.STARTED
         _drain(bracket)
-    assert recorder.sets == []
+    assert [key for key, _ in recorder.sets] == [PROGRESS, PROGRESS]
+    progress = _state().Get(PROGRESS)
+    assert (progress["status"], progress["error"]) == ("error", error)
     assert done == [1]
     assert not Top8Service.Refreshing()
     assert encode(_state().Get("top8")) == encode(_baseline())
@@ -663,6 +703,130 @@ def test_without_a_tournament_nothing_starts(
         assert not Top8Service.Refreshing()
     finally:
         AutonaTournamentDataProvider.instance.provider = saved
+
+
+class GroupFailingProvider(FakeProvider):
+    """The group's request failed: asked strictly, the provider raises
+    (start.gg did not answer, or refused a page of its sets)."""
+
+    def GetTournamentPhaseGroup(self, id, progress_callback=None,
+                                cancel_event=None, strict=False):
+        self.calls.append(["group", id])
+        if strict:
+            raise LookupError("start.gg refused PhaseGroupSetsQuery")
+        return {}
+
+
+@pytest.mark.parametrize("label, error", [
+    (ENTRY_LABEL, ""),
+    ("too small", "no_top8"),
+    ("empty phase group", "no_top8"),
+    ("no double elimination phase", "no_bracket"),
+    ("no phases", "no_bracket"),
+    ("group request failed", "fetch_failed"),
+])
+def test_the_import_tells_how_it_went(bracket, countries, label, error):
+    """top8_import: "running" at the next revision before the request is
+    answered, then "done" or "error" with what stopped it -- the Top 8
+    page's notice. An import that writes nothing is no longer silent."""
+    from src.AutonaTournamentDataProvider import AutonaTournamentDataProvider
+    from src.core import StateSchema as schema
+    from src.core import Top8Service
+    _reset(bracket)
+    if label == "group request failed":
+        phases, groups, _ = SCENARIOS[ENTRY_LABEL]
+        AutonaTournamentDataProvider.instance.provider = \
+            GroupFailingProvider(phases, groups)
+    else:
+        _useProvider(label)
+    before = schema.ReadTop8Import()["revision"]
+    assert Top8Service.RefreshFromProvider() == Top8Service.STARTED
+    _drain(bracket)
+    assert schema.ReadTop8Import() == {
+        "status": "error" if error else "done", "error": error,
+        "revision": before + 1}
+
+
+def test_the_import_says_running_before_it_answers(
+        server, headless, bracket, countries):
+    from src.AutonaTournamentDataProvider import AutonaTournamentDataProvider
+    from src.core import StateSchema as schema
+    from src.core import Top8Service
+    headless.loadCharacters()
+    _reset(headless)
+    phases, groups, _ = SCENARIOS[ENTRY_LABEL]
+    provider = BlockingProvider(phases, groups)
+    AutonaTournamentDataProvider.instance.provider = provider
+    before = schema.ReadTop8Import()["revision"]
+    try:
+        assert Top8Service.RefreshFromProvider() == Top8Service.STARTED
+        assert schema.ReadTop8Import() == {
+            "status": "running", "error": "", "revision": before + 1}
+        # A request dropped as BUSY publishes nothing.
+        assert Top8Service.RefreshFromProvider() == Top8Service.BUSY
+        assert schema.ReadTop8Import()["revision"] == before + 1
+    finally:
+        provider.release.set()
+        _drain(headless)
+    assert schema.ReadTop8Import() == {
+        "status": "done", "error": "", "revision": before + 1}
+
+
+def test_an_import_that_did_not_start_publishes_nothing(
+        bracket, monkeypatch):
+    from src.AutonaTournamentDataProvider import AutonaTournamentDataProvider
+    from src.core import StateSchema as schema
+    from src.core import Top8Service
+    saved = AutonaTournamentDataProvider.instance.provider
+    AutonaTournamentDataProvider.instance.provider = None
+    before = schema.ReadTop8Import()
+    try:
+        assert Top8Service.RefreshFromProvider() == Top8Service.NO_TOURNAMENT
+        assert schema.ReadTop8Import() == before
+    finally:
+        AutonaTournamentDataProvider.instance.provider = saved
+
+
+class OwnTop8Provider:
+    """A provider with a Top 8 of its own (the Hivee provider's contract):
+    GetTop8(strict) answers `answer`, or raises it."""
+
+    url = "https://example.invalid/event"
+    videogame = None
+
+    def __init__(self, answer):
+        self.answer = answer
+        self.asked = []
+
+    def GetTop8(self, strict=False):
+        self.asked.append(strict)
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+
+@pytest.mark.parametrize("answer, error", [
+    (None, "no_top8"),
+    (LookupError("the event could not be read"), "fetch_failed"),
+    (ValueError("a bug"), "failed"),
+], ids=["no top 8", "not read", "a bug"])
+def test_a_providers_own_top8_tells_a_failed_read_from_none(
+        bracket, answer, error):
+    """GetTop8 is asked strictly: a read that failed (LookupError) is not
+    taken for an event no Top 8 can be made of (None)."""
+    from src.AutonaTournamentDataProvider import AutonaTournamentDataProvider
+    from src.core import StateSchema as schema
+    from src.core import Top8Service
+    _reset(bracket)
+    provider = OwnTop8Provider(answer)
+    AutonaTournamentDataProvider.instance.provider = provider
+    before = schema.ReadTop8Import()["revision"]
+    assert Top8Service.RefreshFromProvider() == Top8Service.STARTED
+    _drain(bracket)
+    assert provider.asked == [True]
+    assert schema.ReadTop8Import() == {
+        "status": "error", "error": error, "revision": before + 1}
+    assert encode(_state().Get("top8")) == encode(_baseline())
 
 
 def test_the_target_is_the_last_double_elimination_phase():

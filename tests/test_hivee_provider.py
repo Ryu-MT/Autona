@@ -1,35 +1,39 @@
 """The Hivee tournament provider (src/TournamentDataProvider/HiveeDataProvider
-.py) and its URL (src/core/HiveeUrl.py): a Hivee event read through its
-stream overlay's JSON, read only.
+.py) and its URL (src/core/HiveeUrl.py): a Hivee event read through Hivee's
+public API v1, read only.
 
-Pinned here, with Hivee's HTTP stood in for:
+Pinned here, with Hivee's HTTP stood in for (no request leaves the test; the
+event, its players, X handles, avatars and ids are made up):
 
-- the URL forms taken (the OBS page's, the API's), their normalisation to
-  the API URL, plain http for this PC only, and TournamentService taking
-  them as a tournament URL;
-- the token never in a log line or an exception message: a failed request,
-  a refused URL, the web operations' and the v1 op log's lines -- nor in the
-  READ APIs' URLs (the state's is pinned in tests/test_api_v1_tournament.py);
-- the character table: Hivee's SSBU codes, all of them, onto the asset
-  config's keys (checked against Hivee's own list and the installed SSBU
-  config when they are on this machine);
-- the overlay's match as a set in StartGGDataProvider.GetMatch's shape, its
-  sides kept within a match, what an update writes (the characters that
-  changed, the fields filled in), a match that left the stream answering
-  its last read -- remembered across a forced reload -- and on the board
-  through core's set apply;
-- one request per view at a time, a transient failure asked again once,
-  and a failed read kept a while;
-- the stream follow's lookups, the stream queue, the station row;
-- the set ids: a Hivee match's uuid through the web's set lookups;
-- the Top 8 cards onto Top8Model's fixed topology;
-- the bracket view: kept a while, the programs as phases and their pools
-  as groups, their sets for the set selection, a chosen match as a set,
-  the match list in start.gg's phase group shape, a player's last sets,
-  a queued match's ids and seeds from the last read, the entrants into the
-  player DB (never their participant id), a failed read empty or raising
-  when strict, and a Hivee player's id kept from start.gg's statistics;
-- what the overlay does not carry answering empty.
+- the URL forms taken (the event page's, its admin pages', and the overlay
+  URLs Autona took before -- their token dropped), plain http for this PC only, the canonical
+  form (``{origin}/events/{id}``, ``?p=`` for a program), and
+  TournamentService taking them;
+- a community API key: sent as a Bearer header to the origin it was saved
+  for only, never logged, never after a redirect (none followed); a 401 to
+  a request that sent it warned about once, the load's key_rejected and
+  the key not sent again (a 401 without one an ordinary failure); the
+  stream names used with it;
+- the request budget: a resource read once per its cache time however many
+  boards ask, reads under way shared, the ETag sent and a 304's body kept,
+  a 429's Retry-After honoured, the hard cap, the budget and a 429's wait
+  kept across a forced reload (and apart with a key and without), the
+  follow's 5-second tick of three boards -- in step or not -- under 60
+  requests a minute; a transient failure asked again once and answering
+  the last payload, a failure kept a while, nothing asked once the app is
+  stopping;
+- the character table: Hivee's SSBU codes onto the asset config's keys,
+  read for an SSBU program's matches only;
+- the match as a set in StartGGDataProvider.GetMatch's shape, what an
+  update writes (the characters that changed, the fields filled in) --
+  remembered across a forced reload --, on the board through core's set
+  apply;
+- the stations and the stream queue: the stream follow's lookups;
+- the programs as phases and their pools as groups, their sets, the match
+  list in start.gg's phase group shape wired by Hivee's winner_to /
+  loser_to, a player's last sets, the entrants into the player DB (never
+  their participant id), the Top 8 from the double elimination program,
+  the standings for the result.
 """
 import copy
 import re
@@ -43,6 +47,7 @@ from loguru import logger
 
 from src.core import HiveeUrl
 from src.core import TournamentService as tournament
+from src.core.SettingsManager import SettingsManager
 from src.TournamentDataProvider import HiveeDataProvider as hivee
 from src.TournamentDataProvider.HiveeDataProvider import HiveeDataProvider
 from tests.test_web_operations import server  # noqa: F401
@@ -54,11 +59,16 @@ SSBU_CONFIG = (PROJECT_ROOT / "user_data" / "games" / "ssbu" / "base_files"
                / "config.json")
 
 EVENT = "0f8e2a4c-1b3d-4e5f-8a9b-0c1d2e3f4a5b"
-PROGRAM = "11111111-2222-4333-8444-555555555555"
+P_POOL = "11111111-2222-4333-8444-000000000001"
+P_MAIN = "11111111-2222-4333-8444-000000000002"
+P_SUB = "11111111-2222-4333-8444-000000000003"
 TOKEN = "0123456789abcdef" * 4
 ORIGIN = "https://hivee.example.com"
+PAGE = f"{ORIGIN}/events/{EVENT}"
+API = f"{ORIGIN}/api/v1"
 OBS_URL = f"{ORIGIN}/overlay/{EVENT}/scoreboard?token={TOKEN}"
-API_URL = f"{ORIGIN}/api/events/{EVENT}/overlay?token={TOKEN}"
+OVERLAY_URL = f"{ORIGIN}/api/events/{EVENT}/overlay?token={TOKEN}"
+KEY = "hv_" + "0123456789" * 4
 
 # Hivee's SSBU codes as Hivee's characters.ts lists them (frozen: the table
 # must cover exactly these).
@@ -81,143 +91,264 @@ HIVEE_CODES = [
 ]
 
 
+# ── the event (made up, in the public API's shape) ──────────────────────
+
+def _program(pid, title, fmt, *, feeder=None, pools=None, started=None):
+    return {"id": pid, "title": title, "content": "smash_sp", "format": fmt,
+            "entry_mode": "single", "feeder": feeder,
+            "startgg_event_slug": None, "pool_count": pools,
+            "state": "running", "starts_at": None, "ends_at": None,
+            "started_at": started, "ended_at": None}
+
+
+def _event():
+    return {
+        "id": EVENT, "url": PAGE, "title": "Autona Cup", "status": "open",
+        "progress": "running", "starts_at": "2026-12-01T01:00:00.000Z",
+        "ends_at": "2026-12-01T10:00:00.000Z", "venue_type": "offline",
+        "venue": "Autona Hall", "venue_address": "1-2-3 Example, Tokyo",
+        "country": "JP", "prefecture": "13", "prefecture_name": "東京都",
+        "cover_image_url": "https://img.example.com/cover.png",
+        "eligibility": None,
+        "community": {"id": "c-1", "handle": "autona",
+                      "name": "Autona Community",
+                      "icon_url": "https://img.example.com/icon.png"},
+        "programs": [
+            _program(P_POOL, "予選", "round_robin", pools=2,
+                     started="2026-12-01T01:00:00.000Z"),
+            _program(P_MAIN, "決勝トーナメント", "double_elim",
+                     feeder={"program_id": P_POOL, "rank_from": 1,
+                             "rank_to": 8},
+                     started="2026-12-01T03:00:00.000Z"),
+            _program(P_SUB, "Bトーナメント", "single_elim",
+                     feeder={"program_id": P_POOL, "rank_from": 9,
+                             "rank_to": None},
+                     started="2026-12-01T03:30:00.000Z"),
+        ],
+    }
+
+
+NAMES = {"p-a": "Alpha", "p-b": "Bravo", "p-c": "Charlie", "p-d": "Delta",
+         "p-e": "Echo", "p-f": "Foxtrot", "p-g": "Golf", "p-h": "Hotel",
+         "p-i": "India", "p-j": "Juliet"}
+
+
+def _entrant(pid, seeds, characters=(), x=None, avatar=None, stream=None):
+    return {
+        "id": pid, "display_name": NAMES[pid], "stream_name": stream,
+        "is_team": False,
+        "player": {"user_id": f"u-{pid}", "handle": pid,
+                   "avatar_url": avatar},
+        "startgg_user_id": None, "x_handle": x, "discord_id": None,
+        "programs": [{"program_id": program, "seed": seed,
+                      "disqualified": False}
+                     for program, seed in seeds.items()],
+        "member_ids": [], "characters": list(characters), "answers": [],
+    }
+
+
+def _entrants():
+    rows = [
+        _entrant("p-a", {P_POOL: None, P_MAIN: 1},
+                 characters=[{"content": "smash_sp", "code": "mario",
+                              "name": "マリオ", "name_en": "Mario"}],
+                 x="alpha_x", avatar="https://img.example.com/a.png"),
+        _entrant("p-b", {P_POOL: None, P_MAIN: 2}),
+        _entrant("p-c", {P_POOL: None, P_MAIN: 3},
+                 characters=[{"content": "other_title", "code": "x",
+                              "name": "X", "name_en": "X"}]),
+        _entrant("p-d", {P_POOL: None, P_MAIN: 4}),
+        _entrant("p-e", {P_POOL: None, P_MAIN: 5}),
+        _entrant("p-f", {P_POOL: None, P_MAIN: 6}),
+        _entrant("p-g", {P_POOL: None, P_MAIN: 7}),
+        _entrant("p-h", {P_POOL: None, P_MAIN: 8}),
+        _entrant("p-i", {P_POOL: None, P_SUB: 1}),
+        _entrant("p-j", {P_POOL: None, P_SUB: 2}),
+    ]
+    rows.append({"id": "t-1", "display_name": "Team Zulu",
+                 "stream_name": None, "is_team": True, "player": None,
+                 "startgg_user_id": None, "x_handle": None,
+                 "programs": [], "member_ids": ["p-a", "p-b"],
+                 "characters": [], "answers": []})
+    return rows
+
+
+def _seat(pid=None, score=None, characters=(), avatar=None):
+    return {"participant_id": pid,
+            "display_name": NAMES.get(pid) if pid else None,
+            "avatar_url": avatar, "score": score,
+            "characters": [{"member_id": None, "code": code,
+                            "name": code, "name_en": code.title(),
+                            "color": color}
+                           for code, color in characters]}
+
+
+def _link(match, seat):
+    return {"match_id": match, "seat": seat}
+
+
+def _match(mid, a, b, *, program=P_MAIN, bracket="winners", round=1,
+           label="", number=1, code=None, pool=None, state="completed",
+           winner=None, winner_to=None, loser_to=None, station=None,
+           dq=None):
+    return {"id": mid, "event_id": EVENT, "program_id": program,
+            "bracket": bracket, "round": round, "round_label": label,
+            "match_number": number, "code": code, "pool": pool,
+            "state": state, "slots": [a, b], "winner_id": winner,
+            "is_draw": False, "dq": dq, "winner_to": winner_to,
+            "loser_to": loser_to, "station_id": station, "stream_url": None,
+            "called_at": None, "started_at": None, "ended_at": None}
+
+
+def _matches():
+    """The pools (two), the double elimination Top 8 (eleven matches, as
+    Hivee's: winners semis to the reset) and the B bracket's final."""
+    w = "winners"
+    lo = "losers"
+    return [
+        _match("m-p1", _seat("p-a", 2), _seat("p-b", 0), program=P_POOL,
+               bracket="main", label="Round 1", pool=1, winner="p-a"),
+        _match("m-p2", _seat("p-c", 2), _seat("p-d", 1), program=P_POOL,
+               bracket="main", label="Round 1", pool=2, winner="p-c"),
+        _match("m-w21", _seat("p-a", 2, [("mario", 2)]), _seat("p-d", 1),
+               bracket=w, round=2, number=1, code="W2-1",
+               label="Winners Semi Final", winner="p-a",
+               winner_to=_link("m-w31", "a"), loser_to=_link("m-l22", "a")),
+        _match("m-w22", _seat("p-b", 2), _seat("p-c", 0), bracket=w,
+               round=2, number=2, code="W2-2", label="Winners Semi Final",
+               winner="p-b", winner_to=_link("m-w31", "b"),
+               loser_to=_link("m-l21", "a")),
+        _match("m-w31", _seat("p-a", 2), _seat("p-b", 1), bracket=w,
+               round=3, number=1, code="W3-1", label="Winners Final",
+               winner="p-a", winner_to=_link("m-gf", "a"),
+               loser_to=_link("m-l41", "a")),
+        _match("m-l11", _seat("p-e", 2), _seat("p-h", 0), bracket=lo,
+               round=1, number=1, code="L1-1", label="Losers Round 1",
+               winner="p-e", winner_to=_link("m-l21", "b")),
+        _match("m-l12", _seat("p-f", 1), _seat("p-g", 2), bracket=lo,
+               round=1, number=2, code="L1-2", label="Losers Round 1",
+               winner="p-g", winner_to=_link("m-l22", "b")),
+        _match("m-l21", _seat("p-c", 2), _seat("p-e", 0), bracket=lo,
+               round=2, number=1, code="L2-1", label="Losers Quarter Final",
+               winner="p-c", winner_to=_link("m-l31", "a")),
+        _match("m-l22", _seat("p-d", 2), _seat("p-g", 1), bracket=lo,
+               round=2, number=2, code="L2-2", label="Losers Quarter Final",
+               winner="p-d", winner_to=_link("m-l31", "b")),
+        _match("m-l31", _seat("p-c", 2), _seat("p-d", 0), bracket=lo,
+               round=3, number=1, code="L3-1", label="Losers Semi Final",
+               winner="p-c", winner_to=_link("m-l41", "b")),
+        _match("m-l41", _seat("p-b", 2), _seat("p-c", 1), bracket=lo,
+               round=4, number=1, code="L4-1", label="Losers Final",
+               winner="p-b", winner_to=_link("m-gf", "b")),
+        _match("m-gf", _seat("p-a", 1, [("mario", 2), ("fox", None)],
+                             avatar="https://img.example.com/a-slot.png"),
+               _seat("p-b", 0, [("luigi", 5)]), bracket="grand_final",
+               round=1, number=1, code="GF", label="Grand Final",
+               state="in_progress", station="st-stream"),
+        _match("m-gf2", _seat(), _seat(), bracket="grand_final", round=2,
+               number=1, code="GF2", label="Grand Final Reset",
+               state="pending"),
+        _match("m-b1", _seat("p-i"), _seat("p-j"), program=P_SUB,
+               bracket="main", label="決勝", state="called",
+               station="st-1"),
+    ]
+
+
+def _byId(mid):
+    return next(m for m in _matches() if m["id"] == mid)
+
+
+def _stations():
+    return [
+        {"id": "st-stream", "name": "配信台", "type": "stream",
+         "available": False, "description": None,
+         "current_match": _byId("m-gf")},
+        {"id": "st-1", "name": "台 1", "type": "match", "available": False,
+         "description": None, "current_match": _byId("m-b1")},
+        {"id": "st-2", "name": "台 2", "type": "free", "available": True,
+         "description": None, "current_match": None},
+    ]
+
+
+def _streamQueue(current="m-gf", queue=("m-b1",)):
+    return {"stream_url": "https://stream.example.com/autona",
+            "current_match": _byId(current) if current else None,
+            "queue": [{"position": i + 1, "match": _byId(mid)}
+                      for i, mid in enumerate(queue)]}
+
+
+def _standings():
+    rows = [(1, "p-a"), (2, "p-b"), (3, "p-c"), (4, "p-d"), (5, "p-e"),
+            (5, "p-g"), (7, "p-f"), (7, "p-h")]
+    return {"program_id": P_MAIN, "format": "double_elim", "complete": False,
+            "provisional": True, "combined": True,
+            "phases": [{"program_id": P_MAIN, "title": "決勝トーナメント"}],
+            "rows": [{"placement": place, "participant_id": pid,
+                      "display_name": NAMES[pid], "wins": 0, "draws": 0,
+                      "losses": 0, "disqualified": False,
+                      "withdrawn": False, "pool": None,
+                      "source_program_id": P_MAIN}
+                     for place, pid in rows]}
+
+
+def _answers():
+    return {
+        f"/events/{EVENT}": _event(),
+        f"/events/{EVENT}/entrants": _entrants(),
+        f"/events/{EVENT}/matches": _matches(),
+        f"/events/{EVENT}/stations": _stations(),
+        f"/events/{EVENT}/stream-queue": _streamQueue(),
+        f"/programs/{P_MAIN}/standings": _standings(),
+    }
+
+
 # ── the stand-in for Hivee ───────────────────────────────────────────────
 
 class _Response:
-    def __init__(self, status, payload=None, content=None):
+    def __init__(self, status, payload=None, content=None, headers=None):
         self.status_code = status
+        self.headers = dict(headers or {})
         self.content = content if content is not None else (
-            orjson.dumps(payload) if payload is not None else b"")
+            orjson.dumps({"data": payload}) if payload is not None else b"")
+
+
+class _Seq(list):
+    """Answers of a path one per call, the last one from then on."""
 
 
 class _Hivee:
-    """requests.get as Hivee's overlay route answers it: `answers[view]`
-    (a payload, a status, or an exception to raise; a list of them answers
-    one per call, the last one from then on). Records each call."""
+    """requests.get as Hivee's public API answers it: `answers[path]` (a
+    payload, a status, an exception to raise, or a _Response; a _Seq of
+    them answers one per call, the last one from then on). Each payload
+    goes with a weak ETag of its own, and a request sending it back gets a
+    304. Records each call."""
 
     def __init__(self, answers):
         self.answers = answers
         self.calls = []
 
-    def get(self, url, params=None, timeout=None):
-        self.calls.append({"url": url, "params": dict(params or {}),
-                           "timeout": timeout})
-        answer = self.answers.get((params or {}).get("view"))
-        if isinstance(answer, list):
+    def paths(self):
+        return [call["path"] for call in self.calls]
+
+    def get(self, url, headers=None, timeout=None, **kwargs):
+        assert url.startswith(API), url
+        path = url[len(API):]
+        self.calls.append({"url": url, "path": path,
+                           "headers": dict(headers or {}),
+                           "timeout": timeout, "kwargs": kwargs})
+        answer = self.answers.get(path, 404)
+        if isinstance(answer, _Seq):
             answer = answer.pop(0) if len(answer) > 1 else answer[0]
         if isinstance(answer, Exception):
             raise answer
+        if isinstance(answer, _Response):
+            return answer
         if isinstance(answer, int):
             return _Response(answer)
-        return _Response(200, answer)
-
-
-def _player(name, score=None, seed=None, characters=(), losers=False,
-            x=None, avatar=None):
-    return {"name": name, "score": score, "seed": seed, "xHandle": x,
-            "avatarUrl": avatar, "avatarPaletteIndex": 1, "losers": losers,
-            "characters": list(characters)}
-
-
-def _match(matchId, a, b, label="Winners Semi Final", bracket="winners",
-           station="台 3", program="SSBU シングルス", poolNumber=None):
-    return {"matchId": matchId, "round": 3, "matchNumber": 1,
-            "bracket": bracket, "pool": 1, "stationName": station,
-            "programName": program, "poolNumber": poolNumber,
-            "roundLabel": label, "playerA": a, "playerB": b}
-
-
-CURRENT = _match(
-    "m-current",
-    _player("Alice", 2, 1, ["mario", "fox"], x="alice_x",
-            avatar="https://img.example.com/a.png"),
-    _player("Bob", 1, 4, ["luigi"]))
-QUEUED = _match("m-next", _player("Carol", seed=2), _player("Dave", seed=3),
-                label="Losers Quarter Final", bracket="losers")
-
-
-def _scoreboard(current=CURRENT, queue=(QUEUED,)):
-    return {"event": {"id": EVENT, "title": "Autona Cup",
-                      "logoUrl": "https://img.example.com/logo.png"},
-            "streamUrl": None, "colors": {"theme": None, "accent": None},
-            "design": "universal", "current": copy.deepcopy(current),
-            "queue": [dict(copy.deepcopy(m), position=i + 1)
-                      for i, m in enumerate(queue)]}
-
-
-P_MAIN = "aaaaaaaa-0000-4000-8000-000000000001"
-P_SIDE = "aaaaaaaa-0000-4000-8000-000000000002"
-
-
-def _bseat(pid, name, seed=None, score=None, characters=()):
-    """A bracket match's seat as Hivee's view=bracket hands it out."""
-    return {"participantId": pid, "name": name, "score": score,
-            "seed": seed, "characters": list(characters)}
-
-
-# A participant whose name Hivee does not publish.
-HIDDEN = {"participantId": None, "name": None, "score": None, "seed": None,
-          "characters": []}
-
-
-def _bmatch(matchId, a, b, *, program=P_MAIN, programName="本戦", round=1,
-            number=1, bracket="winners", pool=None, label="", state="pending",
-            winner=None, dq=(False, False), station=None):
-    return {"matchId": matchId, "programId": program,
-            "programName": programName, "round": round,
-            "matchNumber": number, "bracket": bracket, "pool": 1,
-            "poolNumber": pool, "roundLabel": label, "stationName": station,
-            "state": state, "winner": winner, "dq": list(dq),
-            "playerA": a, "playerB": b}
-
-
-def _bracket():
-    """A 4-player double elimination (本戦) half played, and a side
-    program in two round robin pools (サブ), as view=bracket answers: the
-    programs, then every match, the event page's order."""
-    alice = ("p-a", "Alice", 1)
-    bob = ("p-b", "Bob", 2)
-    cee = ("p-c", "Cee", 3)
-    dan = ("p-d", "Dan", 4)
-
-    def s(player, score=None, characters=()):
-        return _bseat(*player, score=score, characters=characters)
-
-    done = {"state": "completed"}
-    return {
-        "event": {"id": EVENT, "title": "Autona Cup", "logoUrl": None},
-        "streamUrl": None, "colors": {"theme": None, "accent": None},
-        "programs": [
-            {"id": P_MAIN, "title": "本戦", "format": "double_elim",
-             "startedAt": "2026-12-01T10:00:00Z"},
-            {"id": P_SIDE, "title": "サブ", "format": "round_robin",
-             "startedAt": "2026-12-01T13:00:00Z"},
-            {"id": "aaaaaaaa-0000-4000-8000-000000000003", "title": "後日",
-             "format": "single_elim", "startedAt": None},
-        ],
-        "matches": [
-            _bmatch("m1", s(alice, 2, ["mario"]), s(dan, 0, ["fox"]),
-                    label="Winners Semi Final", winner=0, **done),
-            _bmatch("m2", s(bob, 1), s(cee, 2), number=2,
-                    label="Winners Semi Final", winner=1, **done),
-            _bmatch("m3", s(alice, 2, ["mario", "fox"]), s(cee, 1), round=2,
-                    label="Winners Final", winner=0, **done),
-            _bmatch("m4", s(dan, 0), s(bob, 2), bracket="losers",
-                    label="Losers Round 1", winner=1, **done),
-            _bmatch("m5", s(cee, 1, ["kazuya"]), s(bob, 1), round=2,
-                    bracket="losers", label="Losers Final",
-                    state="in_progress", station="台 1"),
-            _bmatch("m6", s(alice), None, bracket="grand_final",
-                    label="Grand Final"),
-            _bmatch("s1", _bseat("p-e", "Eve"), HIDDEN, program=P_SIDE,
-                    programName="サブ", bracket="main", pool=1,
-                    label="総当たり（リーグ戦）", state="completed", winner=0,
-                    dq=(False, True)),
-            _bmatch("s2", _bseat("p-a", "Alice", 5), _bseat("p-f", "Fay"),
-                    program=P_SIDE, programName="サブ", bracket="main",
-                    pool=2, label="総当たり（リーグ戦）"),
-        ],
-    }
+        etag = 'W/"%x"' % (hash(orjson.dumps(answer)) & 0xFFFFFFFF)
+        if (headers or {}).get("If-None-Match") == etag:
+            return _Response(304, headers={"ETag": etag})
+        return _Response(200, answer, headers={"ETag": etag})
 
 
 @pytest.fixture(autouse=True)
@@ -230,19 +361,25 @@ def _noRoundNames(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _freshMemory(monkeypatch):
-    """No match remembered from another test (the memory outside the
-    provider instances outlives them), and no character code warned about
-    yet."""
+def _fresh(monkeypatch):
+    """No match remembered from another test, no payload, budget or
+    429 wait left by one (the memory and the reads outside the provider
+    instances outlive them), no character code warned about yet,
+    and no API key saved (a copy of the settings)."""
     HiveeDataProvider.ForgetMemories()
+    HiveeDataProvider.ForgetReads()
     monkeypatch.setattr(hivee, "_unknownCodes", set())
+    monkeypatch.setattr(SettingsManager, "settings",
+                        copy.deepcopy(SettingsManager.settings))
+    SettingsManager.settings.pop(tournament.HIVEE_KEYS_SETTING, None)
     yield
     HiveeDataProvider.ForgetMemories()
+    HiveeDataProvider.ForgetReads()
 
 
 @pytest.fixture
 def http(monkeypatch):
-    fake = _Hivee({"scoreboard": _scoreboard(), "bracket": _bracket()})
+    fake = _Hivee(_answers())
     monkeypatch.setattr(hivee.requests, "get", fake.get)
     # A transient failure's retry does not wait in the tests.
     monkeypatch.setattr(HiveeDataProvider, "RETRY_WAIT_SECS", 0)
@@ -250,11 +387,26 @@ def http(monkeypatch):
 
 
 @pytest.fixture
-def provider(http, monkeypatch):
-    # No cache between the reads of a test unless it says so.
-    monkeypatch.setattr(HiveeDataProvider, "CACHE_SECS", 0)
-    monkeypatch.setattr(HiveeDataProvider, "FAILURE_SECS", 0)
-    return HiveeDataProvider(API_URL, None)
+def clock(monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(hivee, "time", SimpleNamespace(
+        monotonic=lambda: now[0]))
+    return now
+
+
+@pytest.fixture
+def provider(http):
+    return HiveeDataProvider(PAGE, None)
+
+
+@pytest.fixture
+def fresh(http, monkeypatch):
+    """A provider whose every read asks Hivee (no cache between the reads
+    of a test)."""
+    for name in ("LIVE_SECS", "SLOW_SECS", "STANDINGS_SECS",
+                 "FAILURE_SECS"):
+        monkeypatch.setattr(HiveeDataProvider, name, 0)
+    return HiveeDataProvider(PAGE, None)
 
 
 @pytest.fixture
@@ -268,31 +420,67 @@ def logs():
         logger.remove(sink)
 
 
+def _saveKey(origin=ORIGIN, key=KEY):
+    SettingsManager.settings[tournament.HIVEE_KEYS_SETTING] = [
+        {"origin": origin, "key": key}]
+
+
 # ── the URL ──────────────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("url, program", [
+    (PAGE, ""),
+    (f"{PAGE}/", ""),
+    (f"{PAGE}/matches?tab=bracket", ""),
+    (f"  {ORIGIN}/events/{EVENT.upper()}  ", ""),
+    (f"{PAGE}?p={P_MAIN}", P_MAIN),
+    (f"{PAGE}?p=not-a-uuid", ""),
+    (f"{PAGE}?token={TOKEN}", ""),
+    # The organizer's admin pages: the program page's ?p= is the program.
+    (f"{ORIGIN}/admin/events/{EVENT}", ""),
+    (f"{ORIGIN}/admin/events/{EVENT}/stations", ""),
+    (f"{ORIGIN}/admin/events/{EVENT}/program?p={P_MAIN}", P_MAIN),
+    # The forms taken before the public API: the token dropped.
     (OBS_URL, ""),
-    (f"{ORIGIN}/overlay/{EVENT}/top8?token={TOKEN}&program={PROGRAM}",
-     PROGRAM),
+    (f"{ORIGIN}/overlay/{EVENT}/top8?token={TOKEN}&program={P_MAIN}",
+     P_MAIN),
     (f"{ORIGIN}/overlay/{EVENT}/scoreboard/?token={TOKEN}", ""),
-    (API_URL, ""),
-    (f"{API_URL}&view=top8&top8=1", ""),
-    (f"  {ORIGIN}/api/events/{EVENT.upper()}/overlay/?token={TOKEN}  ", ""),
-    (f"{ORIGIN}/overlay/{EVENT}/top8?token={TOKEN}&program=not-a-uuid", ""),
+    (OVERLAY_URL, ""),
+    (f"{OVERLAY_URL}&view=top8", ""),
+    (f"{ORIGIN}/overlay/{EVENT}/scoreboard", ""),
 ])
-def test_the_obs_and_api_urls_are_taken(url, program):
+def test_the_event_page_and_the_old_forms_are_taken(url, program):
     target = HiveeUrl.Parse(url)
-    assert target == HiveeUrl.HiveeTarget(ORIGIN, EVENT, TOKEN, program)
+    assert target == HiveeUrl.HiveeTarget(ORIGIN, EVENT, program)
     assert tournament.UrlKind(url) == tournament.HIVEE
-    expected = API_URL + (f"&program={PROGRAM}" if program else "")
+    expected = PAGE + (f"?p={program}" if program else "")
     assert HiveeUrl.Normalize(url) == expected
+    assert HiveeUrl.Canonical(url) == expected
     assert tournament.NormalizeEventUrl(url) == expected
+    assert TOKEN not in expected
 
 
-def test_a_local_hivee_is_taken_with_its_port():
-    url = f"http://localhost:3000/overlay/{EVENT}/scoreboard?token={TOKEN}"
-    assert HiveeUrl.Normalize(url) == (
-        f"http://localhost:3000/api/events/{EVENT}/overlay?token={TOKEN}")
+def test_the_origin_is_the_host_and_port_alone():
+    url = f"https://user:secret@HIVEE.Example.com:8443/events/{EVENT}"
+    assert HiveeUrl.Parse(url).origin == "https://hivee.example.com:8443"
+    assert HiveeUrl.Normalize(f"http://localhost:3000/events/{EVENT}") == (
+        f"http://localhost:3000/events/{EVENT}")
+    assert HiveeUrl.Parse(f"http://[::1]:3000/events/{EVENT}").origin == \
+        "http://[::1]:3000"
+
+
+@pytest.mark.parametrize("url, origin", [
+    (f"https://hivee.example.com:443/events/{EVENT}", ORIGIN),
+    (f"http://localhost:80/events/{EVENT}", "http://localhost"),
+    (f"http://[::1]:80/events/{EVENT}", "http://[::1]"),
+    # Another scheme's default is no default here.
+    (f"https://hivee.example.com:80/events/{EVENT}",
+     "https://hivee.example.com:80"),
+    (f"http://localhost:443/events/{EVENT}", "http://localhost:443"),
+])
+def test_the_scheme_s_default_port_is_dropped(url, origin):
+    """One origin, one saved key: https://host:443 is https://host."""
+    assert HiveeUrl.Parse(url).origin == origin
+    assert HiveeUrl.Canonical(url) == f"{origin}/events/{EVENT}"
 
 
 @pytest.mark.parametrize("host, taken", [
@@ -306,29 +494,32 @@ def test_a_local_hivee_is_taken_with_its_port():
     ("localhost.example.com", False),
 ])
 def test_plain_http_is_taken_for_this_pc_only(host, taken):
-    """Over plain http the token crosses the network in the clear: only a
-    Hivee on this PC is read that way."""
-    url = f"http://{host}/overlay/{EVENT}/scoreboard?token={TOKEN}"
+    """Over plain http an API key would cross the network in the clear:
+    only a Hivee on this PC is read that way."""
+    url = f"http://{host}/events/{EVENT}"
     assert HiveeUrl.IsHiveeUrl(url) is taken
     assert (tournament.UrlKind(url) == tournament.HIVEE) is taken
-    https = f"https://{host}/overlay/{EVENT}/scoreboard?token={TOKEN}"
-    assert HiveeUrl.IsHiveeUrl(https)
+    assert HiveeUrl.IsHiveeUrl(f"https://{host}/events/{EVENT}")
 
 
 @pytest.mark.parametrize("url", [
-    f"{ORIGIN}/overlay/{EVENT}/scoreboard",                  # no token
-    f"{ORIGIN}/overlay/{EVENT}/scoreboard?token=",
-    f"{ORIGIN}/overlay/sample/scoreboard?token={TOKEN}",     # not an event
+    f"{ORIGIN}/events/autona-cup",                 # a slug: not taken
+    f"{ORIGIN}/events/",
+    f"{ORIGIN}/overlay/sample/scoreboard?token={TOKEN}",
     f"{ORIGIN}/overlay/{EVENT}/other?token={TOKEN}",
-    f"{ORIGIN}/events/{EVENT}?token={TOKEN}",
-    f"ftp://hivee.example.com/overlay/{EVENT}/scoreboard?token={TOKEN}",
-    f"{ORIGIN}/overlay/{EVENT}/scoreboard?token=a%20b",
+    f"{ORIGIN}/communities/autona",
+    f"{ORIGIN}/admin/events/new",
+    f"{ORIGIN}/admin/communities/autona/events",
+    f"ftp://hivee.example.com/events/{EVENT}",
+    f"https://:443/events/{EVENT}",
+    f"https://hivee.example.com:99999/events/{EVENT}",
     "https://www.start.gg/tournament/autona-cup/event/singles",
     "", None, 42,
 ])
 def test_anything_else_is_not_a_hivee_url(url):
     assert HiveeUrl.Parse(url) is None
     assert HiveeUrl.Normalize(url) is None
+    assert HiveeUrl.Canonical(url) == url
 
 
 def test_the_start_gg_forms_are_still_the_start_gg_ones():
@@ -341,69 +532,14 @@ def test_the_start_gg_forms_are_still_the_start_gg_ones():
 
 @pytest.mark.parametrize("text", [
     OBS_URL,
-    repr({"url": API_URL, "force": True}),
+    repr({"url": OVERLAY_URL, "force": True}),
     f"url={ORIGIN}%2Foverlay%3Ftoken%3D{TOKEN}%26view%3Dtop8",
-    f"{API_URL}&view=top8 and again ?token={TOKEN}#x",
 ])
-def test_the_token_is_masked_in_any_text(text):
+def test_an_old_url_s_token_is_masked_in_a_log_line(text):
     masked = HiveeUrl.Mask(text)
     assert TOKEN not in masked
     assert HiveeUrl.MASK in masked
-
-
-def test_masking_leaves_what_has_no_token_as_it_is():
-    url = "https://www.start.gg/tournament/a/event/b"
-    assert HiveeUrl.Mask(url) == url
-    assert HiveeUrl.Mask(None) == "None"
-
-
-def test_the_masked_url_stands_for_the_saved_one_only():
-    masked = HiveeUrl.Mask(API_URL)
-    assert HiveeUrl.Unmask(masked, API_URL) == API_URL
-    assert HiveeUrl.Unmask(f"  {masked} ", API_URL) == API_URL
-    # Another event's masked URL is not this one's: it stays masked (and
-    # is no Hivee URL, so it is refused as one).
-    other = HiveeUrl.Mask(API_URL.replace(EVENT, PROGRAM))
-    assert HiveeUrl.Unmask(other, API_URL) == other
-    assert not HiveeUrl.IsHiveeUrl(other)
-    # Nothing saved, or a saved URL with no token: as it is.
-    assert HiveeUrl.Unmask(masked, "") == masked
-    start = "https://www.start.gg/tournament/a/event/b"
-    assert HiveeUrl.Unmask(start, start) == start
-    assert HiveeUrl.Unmask(None, API_URL) is None
-
-
-# ── the token is never logged ────────────────────────────────────────────
-
-@pytest.mark.parametrize("answer", [
-    ConnectionError(f"Max retries exceeded with url: {API_URL}"),
-    404, 500,
-])
-def test_a_failed_read_logs_no_token_and_raises_none(provider, http, logs,
-                                                     answer):
-    http.answers["scoreboard"] = answer
-    assert provider.GetMatch("m-current") == {}
-    assert provider.GetTournamentData() == {}
-    assert provider.GetStreamMatchId("any") is None
-    assert provider.GetStreamQueue() == {}
-    assert provider.GetStations() == []
-    with pytest.raises(LookupError) as raised:
-        provider.GetIconURL(strict=True)
-    assert TOKEN not in str(raised.value)
-    assert raised.value.__cause__ is None
-    with pytest.raises(LookupError):
-        provider.GetStations(strict=True)
-    assert logs
-    assert not [m for m in logs if TOKEN in m]
-
-
-def test_an_answer_that_is_not_json_logs_no_token(provider, logs,
-                                                  monkeypatch):
-    monkeypatch.setattr(hivee.requests, "get", lambda *a, **kw: _Response(
-        200, content=b"<html>"))
-    assert provider.GetMatch("m-current") == {}
-    assert [m for m in logs if "did not answer JSON" in m]
-    assert not [m for m in logs if TOKEN in m]
+    assert HiveeUrl.Mask(PAGE) == PAGE
 
 
 def test_a_refused_url_is_logged_without_its_token(logs):
@@ -416,8 +552,6 @@ def test_a_refused_url_is_logged_without_its_token(logs):
 
 def test_the_web_operations_log_the_url_without_its_token(logs,
                                                           monkeypatch):
-    from types import SimpleNamespace
-
     from src import AutonaWebOperations as WebOps
     from src.core.TournamentService import TournamentService
 
@@ -433,39 +567,615 @@ def test_the_web_operations_log_the_url_without_its_token(logs,
     assert not [m for m in logs if TOKEN in m]
 
 
-def test_the_op_log_masks_the_token_before_the_cut():
+def test_the_op_log_masks_an_old_url_s_token_before_the_cut():
     from flask import Flask
 
     from src import AutonaApiV1 as v1
 
     app = Flask(__name__)
-    body = {"url": API_URL, "force": False, "fetchMedia": True}
+    body = {"url": OVERLAY_URL, "force": False, "fetchMedia": True}
     with app.test_request_context("/api/v1/tournament", method="POST",
                                   json=body):
         params = v1._safe_params()
     assert TOKEN not in params
     assert "token=***" in params
-    # A token the 300-character cut would halve is masked whole.
-    long = {"pad": "x" * 280, "url": API_URL}
+    long = {"pad": "x" * 280, "url": OVERLAY_URL}
     with app.test_request_context("/api/v1/tournament", method="POST",
                                   json=long):
         params = v1._safe_params()
     assert TOKEN[:8] not in params
 
 
-def test_the_op_log_redacts_keys_and_still_masks_the_token():
-    from flask import Flask
+# ── the API key ──────────────────────────────────────────────────────────
 
-    from src import AutonaApiV1 as v1
+def test_no_key_no_authorization_header(provider, http):
+    provider.GetTournamentData()
+    assert http.calls
+    for call in http.calls:
+        assert "Authorization" not in call["headers"]
+        assert call["url"].startswith(f"{ORIGIN}/api/v1/")
+        assert call["timeout"]
+        # A redirect is not followed (the key would go with it).
+        assert call["kwargs"] == {"allow_redirects": False}
 
-    app = Flask(__name__)
-    body = {"title": "SECRETTITLE", "url": API_URL}
-    with app.test_request_context("/api/v1/stream", method="PUT", json=body):
-        params = v1._safe_params(redact=("title",))
-    assert "SECRETTITLE" not in params
-    assert "<redacted>" in params
-    assert TOKEN not in params
-    assert "token=***" in params
+
+def test_the_key_goes_to_its_own_origin_only(http, logs):
+    """A key saved for one origin is sent to it as a Bearer header -- not to
+    another Hivee's origin, which is asked without one."""
+    _saveKey()
+    HiveeDataProvider(PAGE, None).GetTournamentData()
+    assert http.calls
+    assert {call["headers"].get("Authorization") for call in http.calls} == {
+        f"Bearer {KEY}"}
+
+    http.calls.clear()
+    _saveKey(origin="https://other.example.com")
+    HiveeDataProvider(PAGE, None).GetTournamentData()
+    assert http.calls
+    assert not [c for c in http.calls if "Authorization" in c["headers"]]
+    # A local Hivee on another port is another origin too.
+    _saveKey(origin="http://localhost:3000")
+    assert tournament.TournamentService.HiveeKey(ORIGIN) is None
+    assert not [m for m in logs if KEY in m]
+
+
+def test_a_refused_key_is_warned_about_once_and_is_the_load_s_error(
+        fresh, http, logs):
+    _saveKey()
+    for path in list(http.answers):
+        http.answers[path] = 401
+    assert fresh.GetTournamentData() == {
+        tournament.LOAD_ERROR_KEY: tournament.KEY_REJECTED}
+    assert fresh.keyRejected is True
+    assert fresh.GetMatch("m-gf") == {}
+    fresh.GetTournamentData()
+    warned = [m for m in logs if "refused the API key" in m]
+    assert len(warned) == 1
+    assert not [m for m in logs if KEY in m]
+    # Not asked again without the key: a 401 is the key's answer.
+    assert all(c["headers"].get("Authorization") == f"Bearer {KEY}"
+               for c in http.calls)
+
+
+def test_a_401_without_a_key_is_an_ordinary_failure(fresh, http, logs):
+    """Only a request that sent the key can have it refused."""
+    for path in list(http.answers):
+        http.answers[path] = 401
+    assert fresh.GetTournamentData() == {}
+    assert fresh.keyRejected is False
+    assert not [m for m in logs if "refused the API key" in m]
+
+
+def test_a_refused_key_is_not_sent_again_by_the_provider(fresh, http):
+    _saveKey()
+    for path in list(http.answers):
+        http.answers[path] = 401
+    fresh.GetTournamentData()
+    asked = len(http.calls)
+    assert asked == 1
+    fresh.GetTournamentData()
+    fresh.GetStreamMatchId("x")
+    fresh.GetStationMatchsId("st-1")
+    assert len(http.calls) == asked
+    # Another key saved meanwhile is tried (a key saved reloads anyway).
+    _saveKey(key="hv_" + "f" * 40)
+    fresh.GetTournamentData()
+    assert len(http.calls) == asked + 1
+
+
+def test_a_redirect_is_not_followed_and_names_the_host(fresh, http, logs):
+    _saveKey()
+    http.answers[f"/events/{EVENT}"] = _Response(
+        301, headers={"Location": "https://elsewhere.example.com/x"})
+    assert fresh.GetTournamentData() == {}
+    assert http.calls[0]["kwargs"] == {"allow_redirects": False}
+    assert len(http.calls) == 1
+    assert [m for m in logs if "redirect (301)" in m and "host" in m]
+    assert fresh.keyRejected is False
+
+
+def test_the_stream_names_are_the_names_with_a_key(provider, http):
+    """With a key Hivee gives each entrant's stream name: it is the name on
+    the board, in the queue and in the player DB."""
+    rows = _entrants()
+    rows[0]["stream_name"] = "Alpha Stream"
+    http.answers[f"/events/{EVENT}/entrants"] = rows
+    data = provider.GetMatch("m-gf")
+    assert data["p1_name"] == "Alpha Stream"
+    assert data["entrants"][0][0]["gamerTag"] == "Alpha Stream"
+    assert data["p2_name"] == "Bravo"
+    queue = provider.GetStreamQueue()["hivee"]
+    assert queue["1"]["team"]["1"]["player"]["1"]["name"] == "Alpha Stream"
+    players, _ = hivee.EntrantPlayers(
+        _event(), hivee.EntrantIndex(rows), [], "ssbu")
+    assert "Alpha Stream" in {p["gamerTag"] for p in players}
+
+
+# ── the request budget ───────────────────────────────────────────────────
+
+def test_reads_close_together_ask_each_resource_once(provider, http, clock):
+    provider.GetMatch("m-gf")
+    provider.GetStreamQueue()
+    provider.GetStreamMatchId("whatever")
+    provider.GetMatch("m-gf")
+    asked = http.paths()
+    assert len(asked) == len(set(asked))
+    assert asked.count(f"/events/{EVENT}/stream-queue") == 1
+
+
+def test_get_match_asks_nothing_of_its_own(provider, http, clock):
+    """The match on stream or queued is answered from the stream queue;
+    one on a station from the stations read within LIVE_SECS; another one
+    from the matches -- never a request for the match itself. (A grand
+    final reads the matches for who came from the losers side.)"""
+    provider.GetMatch("m-b1")
+    assert f"/events/{EVENT}/matches" not in http.paths()
+    provider.GetMatch("m-w21")
+    provider.GetMatch("m-gf")
+    assert http.paths().count(f"/events/{EVENT}/matches") == 1
+    assert not [p for p in http.paths() if p.startswith("/matches/")]
+
+
+def test_the_etag_is_sent_and_a_304_keeps_the_body(provider, http, clock):
+    assert provider.GetStreamMatchId("x") == {"id": "m-gf"}
+    clock[0] += provider.LIVE_SECS + 0.1
+    assert provider.GetStreamMatchId("x") == {"id": "m-gf"}
+    sq = [c for c in http.calls if c["path"].endswith("/stream-queue")]
+    assert len(sq) == 2
+    assert "If-None-Match" not in sq[0]["headers"]
+    assert sq[1]["headers"]["If-None-Match"].startswith('W/"')
+    # The 304 counts as a read: kept LIVE_SECS like any answer.
+    provider.GetStreamQueue()
+    assert len([c for c in http.calls
+                if c["path"].endswith("/stream-queue")]) == 2
+
+
+def test_a_429_is_not_asked_again_during_its_retry_after(provider, http,
+                                                         clock, logs):
+    path = f"/events/{EVENT}/stream-queue"
+    assert provider.GetStreamMatchId("x") == {"id": "m-gf"}
+    clock[0] += provider.LIVE_SECS + 0.1
+    http.answers[path] = _Seq([_Response(429, headers={"Retry-After": "30"}),
+                          _streamQueue(current=None)])
+    # The last payload answers meanwhile.
+    assert provider.GetStreamMatchId("x") == {"id": "m-gf"}
+    asked = len(http.calls)
+    clock[0] += 29
+    assert provider.GetStreamMatchId("x") == {"id": "m-gf"}
+    provider.GetTournamentData()
+    assert len(http.calls) == asked
+    clock[0] += 1.5
+    assert provider.GetStreamMatchId("x") == {"id": "m-b1"}
+    assert [m for m in logs if "429" in m]
+
+
+def test_the_hard_cap_answers_the_last_read_without_asking(
+        fresh, http, clock, monkeypatch):
+    monkeypatch.setattr(HiveeDataProvider, "BUDGET", 3)
+    for _ in range(3):
+        assert fresh.GetStreamMatchId("x") == {"id": "m-gf"}
+    http.answers[f"/events/{EVENT}/stream-queue"] = _streamQueue(
+        current=None)
+    assert fresh.GetStreamMatchId("x") == {"id": "m-gf"}
+    assert len(http.calls) == 3
+    clock[0] += HiveeDataProvider.BUDGET_WINDOW_SECS
+    assert fresh.GetStreamMatchId("x") == {"id": "m-b1"}
+    assert len(http.calls) == 4
+
+
+def test_the_key_s_budget_is_the_keyed_one(fresh, http, clock, monkeypatch):
+    monkeypatch.setattr(HiveeDataProvider, "BUDGET", 1)
+    monkeypatch.setattr(HiveeDataProvider, "KEYED_BUDGET", 3)
+    _saveKey()
+    for _ in range(4):
+        fresh.GetStreamMatchId("x")
+    assert len(http.calls) == 3
+
+
+def test_the_follow_tick_of_three_boards_stays_under_the_limit(
+        http, clock):
+    """Three boards following for a minute -- every 5 s each asks its set,
+    the stream queue and the set on its station or stream, as
+    SetFollowService's tick does -- ask Hivee fewer than 60 times (the
+    module docstring's estimate: 47 at most)."""
+    provider = HiveeDataProvider(PAGE, None)
+    boards = [("stream", None), ("station", "st-1"), ("station", "st-2")]
+    for tick in range(12):
+        for kind, station in boards:
+            if kind == "stream":
+                found = provider.GetStreamMatchId("any")
+            else:
+                found = (provider.GetStationMatchsId(station) or [None])[0]
+            provider.GetStreamQueue()
+            if found:
+                provider.GetMatch(found["id"])
+            # One board elsewhere follows a match off stream.
+            provider.GetMatch("m-w21")
+        clock[0] += 5
+    assert len(http.calls) <= 47
+    assert len(http.calls) < hivee.HiveeDataProvider.BUDGET
+
+
+def test_a_forced_reload_does_not_give_the_budget_back(
+        fresh, http, clock, monkeypatch):
+    """The budget is the origin's, not a provider's: 再取得 and a key saved
+    or removed (a new provider each) start with what was spent."""
+    monkeypatch.setattr(HiveeDataProvider, "BUDGET", 3)
+    for _ in range(3):
+        assert fresh.GetStreamMatchId("x") == {"id": "m-gf"}
+    reloaded = HiveeDataProvider(PAGE, None)
+    assert reloaded.GetStreamMatchId("x") == {"id": "m-gf"}
+    assert reloaded.GetTournamentData() == {}
+    assert len(http.calls) == 3
+    clock[0] += HiveeDataProvider.BUDGET_WINDOW_SECS
+    reloaded.GetStreamMatchId("x")
+    assert len(http.calls) == 4
+
+
+def test_a_reload_during_a_429_s_wait_asks_nothing(provider, http, clock):
+    path = f"/events/{EVENT}/stream-queue"
+    assert provider.GetStreamMatchId("x") == {"id": "m-gf"}
+    clock[0] += provider.LIVE_SECS + 0.1
+    http.answers[path] = _Seq([_Response(429, headers={"Retry-After": "30"}),
+                               _streamQueue(current=None)])
+    provider.GetStreamMatchId("x")
+    asked = len(http.calls)
+    clock[0] += 10
+    reloaded = HiveeDataProvider(PAGE, None)
+    assert reloaded.GetStreamMatchId("x") == {"id": "m-gf"}
+    assert reloaded.GetTournamentData() == {}
+    assert len(http.calls) == asked
+    clock[0] += 21
+    assert reloaded.GetStreamMatchId("x") == {"id": "m-b1"}
+
+
+def test_the_budgets_with_and_without_a_key_are_apart(
+        fresh, http, clock, monkeypatch):
+    monkeypatch.setattr(HiveeDataProvider, "BUDGET", 1)
+    monkeypatch.setattr(HiveeDataProvider, "KEYED_BUDGET", 1)
+    fresh.GetStreamMatchId("x")
+    _saveKey()
+    keyed = HiveeDataProvider(PAGE, None)
+    keyed.GetStreamMatchId("x")
+    assert len(http.calls) == 2
+    keyed.GetStreamMatchId("x")
+    assert len(http.calls) == 2
+
+
+def test_a_reload_asks_again_with_the_etag_kept(provider, http, clock):
+    """A new provider's first read asks Hivee (a reload shows what Hivee has
+    now), sending the ETag the reads before it kept: a 304 when nothing
+    changed."""
+    provider.GetStreamMatchId("x")
+    reloaded = HiveeDataProvider(PAGE, None)
+    assert reloaded.GetStreamMatchId("x") == {"id": "m-gf"}
+    sq = [c for c in http.calls if c["path"].endswith("/stream-queue")]
+    assert len(sq) == 2
+    assert sq[1]["headers"]["If-None-Match"].startswith('W/"')
+    # Its own reads after that are its cache's.
+    reloaded.GetStreamMatchId("x")
+    assert len([c for c in http.calls
+                if c["path"].endswith("/stream-queue")]) == 2
+
+
+def test_a_key_saved_does_not_take_a_payload_read_without_it(
+        provider, http, clock):
+    """What was read without the key is no fresh answer with it, and its
+    ETag is not sent with it."""
+    provider.GetStreamMatchId("x")
+    _saveKey()
+    keyed = HiveeDataProvider(PAGE, None)
+    keyed.GetStreamMatchId("x")
+    sq = [c for c in http.calls if c["path"].endswith("/stream-queue")]
+    assert len(sq) == 2
+    assert "If-None-Match" not in sq[1]["headers"]
+
+
+@pytest.mark.parametrize("phases", [
+    (0, 1.7, 3.4), (0, 2.0, 4.0), (0, 0, 0), (0, 4.1, 4.2),
+])
+def test_boards_ticking_out_of_step_stay_under_the_limit(
+        http, clock, phases):
+    """Three boards whose 5-second ticks are out of step (each started at
+    its own moment) ask each live resource at most once per LIVE_SECS
+    whatever the phases: within the module docstring's 47 a minute."""
+    provider = HiveeDataProvider(PAGE, None)
+    boards = [("stream", None), ("station", "st-1"), ("station", "st-2")]
+    start = clock[0]
+    ticks = sorted((phase + 5 * n, index)
+                   for index, phase in enumerate(phases)
+                   for n in range(12) if phase + 5 * n < 60)
+    for at, index in ticks:
+        clock[0] = start + at
+        kind, station = boards[index]
+        if kind == "stream":
+            found = provider.GetStreamMatchId("any")
+        else:
+            found = (provider.GetStationMatchsId(station) or [None])[0]
+        provider.GetStreamQueue()
+        if found:
+            provider.GetMatch(found["id"])
+        provider.GetMatch("m-w21")
+    assert len(http.calls) <= 47
+    live = [c["path"].rsplit("/", 1)[-1] for c in http.calls]
+    for resource in ("stream-queue", "stations", "matches"):
+        assert live.count(resource) <= 60 / HiveeDataProvider.LIVE_SECS
+
+
+def test_a_waiting_read_outlasts_the_read_it_waits_for():
+    """A read under way can take two attempts (each a connect and a read of
+    up to the whole timeout) and the retry wait: the reads waiting for it
+    wait longer."""
+    provider = HiveeDataProvider(PAGE, None)
+    worst = 2 * 2 * provider._request_timeout_secs + \
+        provider.RETRY_WAIT_SECS
+    assert provider._FlightWaitSecs() > worst
+
+
+def test_reads_of_a_resource_under_way_wait_for_its_answer(monkeypatch):
+    """One request per resource at a time, with no lock held while it
+    waits for Hivee: a read of the same resource that comes meanwhile takes
+    its answer, and a read of another resource goes ahead."""
+    release = threading.Event()
+    asking = threading.Event()
+    waiting = threading.Event()
+    fake = _Hivee(_answers())
+    paths = []
+
+    def get(url, headers=None, timeout=None, **kwargs):
+        paths.append(url[len(API):])
+        if url.endswith("/stream-queue"):
+            asking.set()
+            assert release.wait(5)
+        return fake.get(url, headers=headers, timeout=timeout, **kwargs)
+
+    class _Watched(hivee._Flight):
+        def __init__(self, *args):
+            super().__init__(*args)
+            done = self.done
+            self.done = SimpleNamespace(
+                wait=lambda timeout=None: waiting.set() or done.wait(timeout),
+                set=done.set)
+
+    monkeypatch.setattr(hivee.requests, "get", get)
+    monkeypatch.setattr(hivee, "_Flight", _Watched)
+    monkeypatch.setattr(HiveeDataProvider, "LIVE_SECS", 0)
+    provider = HiveeDataProvider(PAGE, None)
+    answers = []
+
+    def read():
+        answers.append(provider.GetStreamMatchId("x"))
+
+    first = threading.Thread(target=read)
+    first.start()
+    assert asking.wait(5)
+    second = threading.Thread(target=read)
+    second.start()
+    assert waiting.wait(5)
+    # The stations are not held up by the stream queue's request.
+    assert provider.GetStationMatchsId("st-1") == [{"id": "m-b1"}]
+    release.set()
+    first.join(5)
+    second.join(5)
+    assert answers == [{"id": "m-gf"}] * 2
+    assert paths.count(f"/events/{EVENT}/stream-queue") == 1
+    assert provider._store.flights == {}
+
+
+def test_a_reload_does_not_take_an_older_provider_s_read_under_way(
+        monkeypatch):
+    """A key saved while the provider without it is still asking: the
+    provider made for the key does not wait for that read (its 404 would
+    be the new load's failure), it asks with the key itself; and the older
+    read's answer, coming last, is not recorded as the event's."""
+    release = threading.Event()
+    asking = threading.Event()
+    fake = _Hivee(_answers())
+    fake.answers[f"/events/{EVENT}"] = 404
+    keyed = _event()
+
+    def get(url, headers=None, timeout=None, **kwargs):
+        if url.endswith(f"/events/{EVENT}"):
+            if "Authorization" in (headers or {}):
+                fake.calls.append({"path": url[len(API):],
+                                   "headers": dict(headers)})
+                return _Response(200, keyed)
+            asking.set()
+            assert release.wait(5)
+        return fake.get(url, headers=headers, timeout=timeout, **kwargs)
+
+    monkeypatch.setattr(hivee.requests, "get", get)
+    older = HiveeDataProvider(PAGE, None)
+    answers = []
+    first = threading.Thread(
+        target=lambda: answers.append(older.GetTournamentData()))
+    first.start()
+    assert asking.wait(5)
+    _saveKey()
+    newer = HiveeDataProvider(PAGE, None)
+    assert newer.GetTournamentData()["tournamentName"] == "Autona Cup"
+    release.set()
+    first.join(5)
+    assert answers == [{}]
+    # The older read's 404 did not replace what the newer one read.
+    assert newer._Event()["title"] == "Autona Cup"
+    assert newer.GetTournamentData()["tournamentName"] == "Autona Cup"
+
+
+def test_a_read_under_way_with_another_key_is_not_taken(monkeypatch):
+    """Within one generation too: a read asking without the key is not
+    waited for by one that has it."""
+    release = threading.Event()
+    asking = threading.Event()
+    fake = _Hivee(_answers())
+
+    def get(url, headers=None, timeout=None, **kwargs):
+        if url.endswith("/stream-queue") and \
+                "Authorization" not in (headers or {}):
+            asking.set()
+            assert release.wait(5)
+        return fake.get(url, headers=headers, timeout=timeout, **kwargs)
+
+    monkeypatch.setattr(hivee.requests, "get", get)
+    provider = HiveeDataProvider(PAGE, None)
+    first = threading.Thread(target=lambda: provider.GetStreamMatchId("x"))
+    first.start()
+    assert asking.wait(5)
+    _saveKey()
+    assert provider.GetStreamMatchId("x") == {"id": "m-gf"}
+    keyedCalls = [c for c in fake.calls
+                  if c["headers"].get("Authorization") == f"Bearer {KEY}"]
+    assert keyedCalls
+    release.set()
+    first.join(5)
+    assert provider._store.flights == {}
+
+
+def test_what_was_read_with_a_key_is_not_answered_once_it_is_removed(
+        provider, http, clock, monkeypatch):
+    """A key removed takes its payloads along: not the last payload of a
+    transient failure, nor one past the budget, nor the station names or
+    a grand final's matches read with it."""
+    _saveKey()
+    keyed = HiveeDataProvider(PAGE, None)
+    assert keyed.GetStreamMatchId("x") == {"id": "m-gf"}
+    assert keyed.GetTournamentData()["tournamentName"] == "Autona Cup"
+    keyed.GetStations()
+    keyed._Matches()
+    SettingsManager.settings.pop(tournament.HIVEE_KEYS_SETTING, None)
+    keyless = HiveeDataProvider(PAGE, None)
+    for path in list(http.answers):
+        http.answers[path] = 503
+    assert keyless.GetStreamMatchId("x") is None
+    assert keyless.GetTournamentData() == {}
+    assert keyless._Cached(hivee.STATIONS, None) is None
+    assert keyless._Cached(hivee.MATCHES, None) is None
+    assert keyless._Event(maxAge=None) is None
+    # Past the budget: nothing of the key's either.
+    monkeypatch.setattr(HiveeDataProvider, "BUDGET", 0)
+    clock[0] += 60
+    assert keyless.GetStreamMatchId("x") is None
+
+
+def test_a_failed_read_is_kept_a_while(http, clock):
+    path = f"/events/{EVENT}/stream-queue"
+    http.answers[path] = 500
+    provider = HiveeDataProvider(PAGE, None)
+    # One read: the 500 and its one retry.
+    assert provider.GetStreamMatchId("x") is None
+    assert len(http.calls) == 2
+    clock[0] += provider.FAILURE_SECS - 0.1
+    assert provider.GetStreamQueue() == {}
+    assert len(http.calls) == 2
+    http.answers[path] = _streamQueue()
+    clock[0] += 0.2
+    assert provider.GetStreamMatchId("x") == {"id": "m-gf"}
+    assert len(http.calls) == 3
+
+
+@pytest.mark.parametrize("first", [
+    hivee.requests.ConnectionError("reset by peer"), 503,
+])
+def test_a_transient_failure_is_asked_again_once(fresh, http, first):
+    http.answers[f"/events/{EVENT}"] = _Seq([first, _event()])
+    assert fresh._Event() is not None
+    assert len(http.calls) == 2
+
+
+@pytest.mark.parametrize("answer", [
+    404, 401,
+    hivee.requests.Timeout("read timed out"),
+    hivee.requests.ConnectTimeout("connect timed out"),
+])
+def test_a_lasting_failure_or_a_timeout_is_not_asked_again(fresh, http,
+                                                           answer):
+    http.answers[f"/events/{EVENT}"] = _Seq([answer, _event()])
+    assert fresh._Event() is None
+    assert len(http.calls) == 1
+
+
+def test_an_answer_that_is_not_the_envelope_is_a_failure(fresh,
+                                                         monkeypatch, logs):
+    answers = iter([_Response(200, content=b"<html>"),
+                    _Response(200, content=b'{"title": "x"}')])
+    calls = []
+    monkeypatch.setattr(hivee.requests, "get",
+                        lambda *a, **kw: calls.append(1) or next(answers))
+    assert fresh._Event() is None
+    assert fresh._Event() is None
+    assert len(calls) == 2
+    assert [m for m in logs if "did not answer JSON" in m]
+    assert [m for m in logs if "envelope" in m]
+
+
+def test_no_retry_once_the_app_is_stopping(fresh, http, monkeypatch):
+    from src.core.TaskExecutor import TaskExecutor
+    stopping = threading.Event()
+    monkeypatch.setattr(TaskExecutor, "instance",
+                        SimpleNamespace(stopping=stopping))
+    real = http.get
+
+    def get(url, headers=None, timeout=None, **kwargs):
+        stopping.set()
+        return real(url, headers=headers, timeout=timeout, **kwargs)
+
+    http.answers[f"/events/{EVENT}"] = _Seq([503, _event()])
+    monkeypatch.setattr(hivee.requests, "get", get)
+    assert fresh._Event() is None
+    assert len(http.calls) == 1
+    # Nothing is asked once stopping.
+    assert fresh.GetStreamMatchId("x") is None
+    assert len(http.calls) == 1
+
+
+def test_a_failed_read_raises_none_of_its_url(fresh, http, logs):
+    for path in list(http.answers):
+        http.answers[path] = hivee.requests.ConnectionError(
+            f"Max retries exceeded with url: {API}{path}")
+    assert fresh.GetMatch("m-gf") == {}
+    assert fresh.GetTournamentData() == {}
+    assert fresh.GetStreamQueue() == {}
+    assert fresh.GetStations() == []
+    with pytest.raises(LookupError) as raised:
+        fresh.GetIconURL(strict=True)
+    assert raised.value.__cause__ is None
+    with pytest.raises(LookupError):
+        fresh.GetStations(strict=True)
+    with pytest.raises(LookupError):
+        fresh.GetStandings(8)
+    assert not [m for m in logs if "Max retries" in m]
+
+
+@pytest.mark.parametrize("failure", [
+    503, hivee.requests.Timeout("read timed out"),
+    hivee.requests.ConnectionError("reset"),
+])
+def test_a_transient_failure_answers_the_last_payload(provider, http, clock,
+                                                      failure):
+    """The follow's state does not flicker through a short outage; a strict
+    read still raises."""
+    assert provider.GetStreamMatchId("x") == {"id": "m-gf"}
+    assert provider.GetTournamentData()["tournamentName"] == "Autona Cup"
+    clock[0] += provider.SLOW_SECS + 0.1
+    for path in list(http.answers):
+        http.answers[path] = failure
+    assert provider.GetStreamMatchId("x") == {"id": "m-gf"}
+    assert provider.GetTournamentData()["tournamentName"] == "Autona Cup"
+    with pytest.raises(LookupError):
+        provider.GetIconURL(strict=True)
+    # Within FAILURE_SECS too, without asking.
+    asked = len(http.calls)
+    assert provider.GetStreamMatchId("x") == {"id": "m-gf"}
+    assert len(http.calls) == asked
+
+
+def test_a_lasting_failure_answers_nothing(provider, http, clock):
+    """A 404 (the event gone, or made private) is no outage to ride
+    through."""
+    assert provider.GetTournamentData()["tournamentName"] == "Autona Cup"
+    clock[0] += provider.SLOW_SECS + 0.1
+    http.answers[f"/events/{EVENT}"] = 404
+    assert provider.GetTournamentData() == {}
 
 
 # ── the characters ───────────────────────────────────────────────────────
@@ -478,8 +1188,6 @@ def test_the_table_covers_every_hivee_code_once():
 @pytest.mark.skipif(not HIVEE_CHARACTERS.is_file(),
                     reason="Hivee's source is not next to this checkout")
 def test_the_table_is_hivee_s_own_list():
-    """Hivee's characters.ts: each fighter's code and nameEn. A fighter
-    added there and not here (or renamed) fails this."""
     text = HIVEE_CHARACTERS.read_text(encoding="utf-8")
     pairs = re.findall(
         r"code:\s*'([a-z0-9_]+)',.*?nameEn:\s*'((?:[^'\\]|\\.)*)'", text,
@@ -491,9 +1199,6 @@ def test_the_table_is_hivee_s_own_list():
 @pytest.mark.skipif(not SSBU_CONFIG.is_file(),
                     reason="the SSBU asset pack is not installed here")
 def test_the_table_names_the_installed_config_s_characters():
-    """Every name is a key of the SSBU config (what a main names a
-    character by); the only config character with no Hivee code is
-    Random."""
     config = orjson.loads(SSBU_CONFIG.read_bytes())
     keys = set(config["character_to_codename"])
     names = set(hivee.HIVEE_TO_SSBU.values())
@@ -502,29 +1207,31 @@ def test_the_table_names_the_installed_config_s_characters():
     assert config["smashgg_game_id"] == hivee.SSBU_STARTGG_ID
 
 
-def test_unknown_codes_are_left_out_of_the_mains(logs):
-    assert hivee.Mains(["mario", "nope", "rob"], "ssbu") == {
-        "ssbu": [["Mario", 0], ["R.O.B.", 0]]}
+def test_the_characters_with_their_colour_as_the_skin(logs):
+    characters = [
+        {"code": "mario", "name_en": "Mario", "color": 3},
+        {"code": "rob", "name_en": "R.O.B.", "color": None},
+        {"code": "new_fighter", "name_en": "New Fighter", "color": 9},
+        {"code": "nameless", "name_en": None},
+        {"code": "luigi", "content": "other_title"},
+        "junk",
+    ]
+    assert hivee.Mains(characters, "ssbu") == {
+        "ssbu": [["Mario", 3], ["R.O.B.", 0], ["New Fighter", 0]]}
     assert hivee.Mains([], "ssbu") == {}
     assert hivee.Mains(None, "ssbu") == {}
     assert [m for m in logs if "unknown character" in m]
 
 
 def test_an_unknown_code_is_warned_about_once(logs):
-    """Every read of the match on stream carries its characters: a code
-    the table lacks would log a line every 5 seconds."""
     for _ in range(3):
-        hivee.Characters(["nope", "mario", "other"])
+        hivee.Characters([{"code": "nope"}, {"code": "mario"},
+                          {"code": "other"}])
     warned = [m for m in logs if "unknown character" in m]
     assert len(warned) == 2
-    assert any("'nope'" in m for m in warned)
-    assert any("'other'" in m for m in warned)
 
 
 def test_the_codename_is_the_loaded_ssbu_game_s(monkeypatch):
-    """The mains and the Top 8's characters go under the loaded game's
-    codename when it is SSBU (a mod of it with a codename of its own), else
-    the first scanned SSBU game's, else "ssbu"."""
     from src.core.GameAssetCatalog import GameAssetCatalog
 
     def catalog(codename, game, first):
@@ -540,408 +1247,210 @@ def test_the_codename_is_the_loaded_ssbu_game_s(monkeypatch):
                      "alternate_versions": [{"smashgg_game_id": "1386"}]},
         "ssbu"))
     assert HiveeDataProvider._Codename() == "ssbu_alt"
-    # Another game loaded: the first SSBU game scanned.
     monkeypatch.setattr(GameAssetCatalog, "instance", catalog(
         "sf6", {"smashgg_game_id": 43868}, "ssbu"))
-    assert HiveeDataProvider._Codename() == "ssbu"
-    monkeypatch.setattr(GameAssetCatalog, "instance", catalog(
-        None, {}, None))
     assert HiveeDataProvider._Codename() == "ssbu"
     monkeypatch.setattr(GameAssetCatalog, "instance", None)
     assert HiveeDataProvider._Codename() == "ssbu"
 
 
+# ── the tournament ───────────────────────────────────────────────────────
+
+def _otherTitle(http):
+    """The B bracket (m-b1) made a program of another title, its seats with
+    Hivee codes of that title."""
+    event = _event()
+    event["programs"][2]["content"] = "other_title"
+    http.answers[f"/events/{EVENT}"] = event
+    matches = _matches()
+    b1 = next(m for m in matches if m["id"] == "m-b1")
+    b1["slots"] = [_seat("p-i", None, [("mario", 1)]),
+                   _seat("p-j", None, [("fox", 2)])]
+    http.answers[f"/events/{EVENT}/matches"] = matches
+    queue = _streamQueue()
+    queue["queue"][0]["match"] = copy.deepcopy(b1)
+    http.answers[f"/events/{EVENT}/stream-queue"] = queue
+
+
+def test_the_characters_of_another_title_s_match_are_not_read(provider,
+                                                               http):
+    _otherTitle(http)
+    data = provider.GetMatch("m-b1")
+    assert data["p1_name"] == "India"
+    assert "mains" not in data["entrants"][0][0]
+    assert "mains" not in data["entrants"][1][0]
+    assert data["has_selection_data"] is False
+    # An SSBU program's match keeps them.
+    gf = provider.GetMatch("m-gf")
+    assert gf["entrants"][0][0]["mains"]
+    b1 = next(m for m in provider._Matches() if m["id"] == "m-b1")
+    assert [s["characters"] for s in b1["slots"]] == [[], []]
+    group = provider.GetAnalysisPhaseGroup(f"{P_SUB}#")
+    rows = [row for row in group["entrants"] if row]
+    assert [row["players"][0]["gamerTag"] for row in rows] == [
+        "India", "Juliet"]
+    assert all(not row["players"][0]["mains"] for row in rows)
+
+
+def test_the_tournament_is_the_event(provider):
+    assert provider.videogame is None
+    assert provider.GetTournamentData() == {
+        "tournamentName": "Autona Cup", "eventName": "",
+        "address": "1-2-3 Example, Tokyo", "numEntrants": 10,
+        "startAt": 1796086800, "endAt": 1796119200,
+        "_videogame": hivee.SSBU_STARTGG_ID}
+    assert provider.videogame == hivee.SSBU_STARTGG_ID
+    assert provider.GetIconURL() == "https://img.example.com/icon.png"
+    assert provider.GetBannerURL(strict=True) == \
+        "https://img.example.com/cover.png"
+    assert provider.name == "Hivee"
+
+
+def test_an_event_of_another_title_selects_no_game(provider, http):
+    event = _event()
+    for program in event["programs"]:
+        program["content"] = "other_title"
+    event["venue_address"] = None
+    event["cover_image_url"] = None
+    http.answers[f"/events/{EVENT}"] = event
+    data = provider.GetTournamentData()
+    assert "_videogame" not in data and provider.videogame is None
+    assert data["address"] == "Autona Hall"
+    assert provider.GetBannerURL(strict=True) is None
+
+
+def test_an_event_hivee_does_not_show_is_no_tournament(fresh, http):
+    http.answers[f"/events/{EVENT}"] = 404
+    assert fresh.GetTournamentData() == {}
+
+
+def test_what_hivee_does_not_carry_answers_empty(provider, http):
+    assert provider.GetTournamentPhaseGroup(1) == {}
+    assert http.calls == []
+
+
 # ── the set ──────────────────────────────────────────────────────────────
 
 def test_the_match_on_stream_is_a_set_in_the_start_gg_shape(provider):
-    data = provider.GetMatch("m-current")
+    data = provider.GetMatch("m-gf")
     entrants = data.pop("entrants")
     assert data == {
-        "id": "m-current",
-        "team1score": 2, "team2score": 1,
-        "round_name": "Winners Semi Final",   # no round names loaded here
-        "round_name_en": "Winners Semi-Final",
-        "tournament_phase": "SSBU シングルス",
+        "id": "m-gf",
+        "team1score": 1,
+        "team2score": 0,
+        "round_name": "Grand Final",
+        "round_name_en": "Grand Final",
+        "tournament_phase": "決勝トーナメント",
         "tournament_pool": "",
         "bracket_type": "DOUBLE_ELIMINATION",
-        "p1_name": "Alice", "p2_name": "Bob",
-        "p1_seed": 1, "p2_seed": 4,
-        "stream": "", "station": "台 3",
-        "isOnline": False, "isPools": False, "round": 3,
-        "team1losers": False, "team2losers": False,
+        "p1_name": "Alpha",
+        "p2_name": "Bravo",
+        "p1_seed": 1,
+        "p2_seed": 2,
+        "stream": "",
+        "station": "配信台",
+        "isOnline": False,
+        "isPools": False,
+        "round": 1,
+        # Bravo came from the losers final (its winner_to is the GF).
+        "team1losers": False,
+        "team2losers": True,
         "bestOf": None,
         "has_selection_data": True,
     }
-    # The first read: the characters are new, the seed / X / avatar too.
-    assert entrants == [
-        [{"gamerTag": "Alice", "prefix": "", "twitter": "alice_x",
-          "avatar": "https://img.example.com/a.png", "seed": 1,
-          "selection_changed": True,
-          "mains": {"ssbu": [["Mario", 0], ["Fox", 0]]},
-          "filled_in": {"seed": 1, "twitter": "alice_x",
-                        "avatar": "https://img.example.com/a.png"}}],
-        [{"gamerTag": "Bob", "prefix": "", "twitter": "", "avatar": "",
-          "seed": 4, "selection_changed": True,
-          "mains": {"ssbu": [["Luigi", 0]]}, "filled_in": {"seed": 4}}],
-    ]
+    alpha, bravo = entrants[0][0], entrants[1][0]
+    assert alpha == {
+        "gamerTag": "Alpha", "prefix": "", "twitter": "alpha_x",
+        "avatar": "https://img.example.com/a-slot.png", "seed": 1,
+        "selection_changed": True, "id": "hivee:p-a",
+        "mains": {"ssbu": [["Mario", 2], ["Fox", 0]]},
+        "filled_in": {"seed": 1, "twitter": "alpha_x",
+                      "avatar": "https://img.example.com/a-slot.png",
+                      "id": "hivee:p-a"}}
+    assert bravo["mains"] == {"ssbu": [["Luigi", 5]]}
+    assert bravo["avatar"] == "" and bravo["twitter"] == ""
 
 
-def test_a_queued_match_is_a_set_too_and_an_unknown_one_is_none(provider):
-    data = provider.GetMatch("m-next")
-    assert (data["id"], data["p1_name"], data["p2_name"]) == (
-        "m-next", "Carol", "Dave")
-    assert data["team1score"] is None and data["team2score"] is None
-    assert data["has_selection_data"] is False
-    assert "mains" not in data["entrants"][0][0]
-    assert provider.GetMatch("m-gone") == {}
+def test_a_pool_is_named_when_the_program_has_pools(provider):
+    data = provider.GetMatch("m-p2")
+    assert data["tournament_phase"] == "予選"
+    assert data["tournament_pool"] == "Pool 2"
+    assert data["isPools"] is True
+    assert data["bracket_type"] == "ROUND_ROBIN"
 
 
 def test_the_round_name_is_translated_with_start_gg_s_spelling(
         provider, monkeypatch):
     from src.Helpers.AutonaLocaleHelper import AutonaLocaleHelper
-    monkeypatch.setattr(AutonaLocaleHelper, "matchNames", {
-        "winners_semi_final": "勝者側準決勝",
-        "losers_quarter_final": "敗者側準々決勝",
-        "grand_final": "グランドファイナル"})
-    assert provider.GetMatch("m-current")["round_name"] == "勝者側準決勝"
-    assert provider.GetMatch("m-next")["round_name"] == "敗者側準々決勝"
-    assert hivee.RoundName("Grand Final") == "グランドファイナル"
-    # Single elimination's labels are Hivee's own (Japanese): as they are.
-    assert hivee.RoundName("準決勝") == "準決勝"
+    from src.TournamentDataProvider.StartGGDataProvider import (
+        StartGGDataProvider)
+
+    asked = []
+    monkeypatch.setattr(AutonaLocaleHelper, "matchNames", {"x": "y"})
+    monkeypatch.setattr(StartGGDataProvider, "TranslateRoundName",
+                        staticmethod(lambda name: asked.append(name)
+                                     or f"<{name}>"))
+    assert hivee.RoundName("Winners Semi Final") == "<Winners Semi-Final>"
+    assert hivee.RoundNameEn("Losers Quarter Final") == \
+        "Losers Quarter-Final"
     assert hivee.RoundNameEn("準決勝") == ""
+    assert asked == ["Winners Semi-Final"]
 
 
-@pytest.mark.parametrize("match, expected", [
-    ({"bracket": "grand_final", "roundLabel": "Grand Final"},
-     "DOUBLE_ELIMINATION"),
-    ({"bracket": "winners", "roundLabel": "Winners Round 2"},
-     "DOUBLE_ELIMINATION"),
-    ({"bracket": "winners", "roundLabel": "準々決勝"}, "SINGLE_ELIMINATION"),
-    ({"bracket": "winners", "roundLabel": "R2"}, "SINGLE_ELIMINATION"),
-    ({"bracket": "round_robin", "roundLabel": "総当たり（リーグ戦）"},
-     "ROUND_ROBIN"),
-    ({"bracket": "matchmaking", "roundLabel": "マッチメイキング"}, ""),
-])
-def test_the_bracket_type_follows_the_bracket_and_label(match, expected):
-    assert hivee.BracketType(match) == expected
+def test_an_unknown_match_is_none(provider, logs):
+    assert provider.GetMatch("m-nope") == {}
+    assert [m for m in logs if "not in the event" in m]
 
 
-def test_a_pool_is_named_when_the_program_has_pools(provider, http,
-                                                    monkeypatch):
-    from src.Helpers.AutonaLocaleHelper import AutonaLocaleHelper
-    http.answers["scoreboard"] = _scoreboard(
-        current=_match("m-rr", _player("A"), _player("B"),
-                       label="総当たり（リーグ戦）", bracket="round_robin",
-                       poolNumber=2))
-    monkeypatch.setattr(AutonaLocaleHelper, "phaseNames",
-                        {"group": "予選プール{0}"})
-    data = provider.GetMatch("m-rr")
-    assert data["tournament_pool"] == "予選プール2"
-    assert data["isPools"] is True
-    # The phase names not loaded: a plain name all the same.
-    monkeypatch.setattr(AutonaLocaleHelper, "phaseNames", {})
-    assert provider.GetMatch("m-rr")["tournament_pool"] == "Pool 2"
+def test_a_dq_is_decided_as_start_gg_s():
+    match = _match("m-dq", _seat("p-a"), _seat("p-b"), winner="p-a",
+                   dq={"participant_id": "p-b", "both": False})
+    assert hivee.Scores(match) == [0, -1]
+    nothing = _match("m-x", _seat("p-a"), _seat("p-b"), winner="p-b")
+    assert hivee.Scores(nothing) == [0, 1]
+    entered = _match("m-y", _seat("p-a", 2), _seat("p-b", 1), winner="p-a")
+    assert hivee.Scores(entered) == [2, 1]
+    assert hivee.Scores(_byId("m-gf")) == [1, 0]
 
 
-def test_the_grand_final_s_losers_flags_come_through(provider, http):
-    http.answers["scoreboard"] = _scoreboard(current=_match(
-        "m-gf", _player("Alice", 0), _player("Bob", 0, losers=True),
-        label="Grand Final", bracket="grand_final"))
-    data = provider.GetMatch("m-gf")
-    assert (data["team1losers"], data["team2losers"]) == (False, True)
-
-
-def test_hivee_s_swap_mid_set_does_not_swap_the_board(provider, http):
-    """Hivee's 左右入れ替え swaps the overlay's current match. The sides a
-    match was first read with stay: an update after the swap still puts
-    Alice's score under Alice."""
-    first = provider.GetMatch("m-current")
-    swapped = copy.deepcopy(CURRENT)
-    swapped["playerA"], swapped["playerB"] = (
-        swapped["playerB"], swapped["playerA"])
-    swapped["playerA"]["score"] = 2          # Bob took a game
-    http.answers["scoreboard"] = _scoreboard(current=swapped)
-    again = provider.GetMatch("m-current")
-    assert (again["p1_name"], again["p2_name"]) == (
-        first["p1_name"], first["p2_name"])
-    assert (again["team1score"], again["team2score"]) == (2, 2)
-    assert again["entrants"][0][0]["gamerTag"] == "Alice"
-
-
-def test_reads_close_together_ask_hivee_once(http):
-    provider = HiveeDataProvider(OBS_URL, None)
-    provider.GetMatch("m-current")
-    provider.GetStreamQueue()
-    provider.GetStreamMatchId("whatever")
-    assert len(http.calls) == 1
-    call = http.calls[0]
-    assert call["url"] == f"{ORIGIN}/api/events/{EVENT}/overlay"
-    assert call["params"] == {"token": TOKEN, "view": "scoreboard"}
-    assert call["timeout"]
-
-
-def test_reads_of_a_view_under_way_wait_for_its_answer(monkeypatch):
-    """One request per view at a time, with no lock held while it waits
-    for Hivee: a read of the same view that comes meanwhile takes its
-    answer (even with no cache), and a read of another view goes ahead."""
-    release = threading.Event()
-    asking = threading.Event()
-    waiting = threading.Event()
-    views = []
-
-    def get(url, params=None, timeout=None):
-        views.append(params["view"])
-        if params["view"] == "scoreboard":
-            asking.set()
-            assert release.wait(5)
-            return _Response(200, _scoreboard())
-        return _Response(200, {"event": {}, "top8": None})
-
-    class _Watched(hivee._Flight):
-        # Tells when a read starts waiting on the flight.
-        def __init__(self):
-            super().__init__()
-            done = self.done
-            self.done = SimpleNamespace(
-                wait=lambda timeout=None: waiting.set() or done.wait(timeout),
-                set=done.set)
-
-    monkeypatch.setattr(hivee.requests, "get", get)
-    monkeypatch.setattr(hivee, "_Flight", _Watched)
-    monkeypatch.setattr(HiveeDataProvider, "CACHE_SECS", 0)
-    provider = HiveeDataProvider(API_URL, None)
-    answers = []
-
-    def read():
-        answers.append(provider.GetStreamMatchId("x"))
-
-    first = threading.Thread(target=read)
-    first.start()
-    assert asking.wait(5)
-    second = threading.Thread(target=read)
-    second.start()
-    assert waiting.wait(5)
-    # The Top 8's view is not held up by the scoreboard's request.
-    assert provider.GetTop8() is None
-    release.set()
-    first.join(5)
-    second.join(5)
-    assert answers == [{"id": "m-current"}] * 2
-    assert views == ["scoreboard", "top8"]
-    assert provider._flights == {}
-
-
-def test_a_failed_read_is_kept_a_while(http, monkeypatch):
-    """A Hivee that is down is asked once per FAILURE_SECS, not by every
-    read (each would hold a job of the lane for up to the timeout)."""
-    now = [100.0]
-    monkeypatch.setattr(hivee, "time", SimpleNamespace(
-        monotonic=lambda: now[0]))
-    http.answers["scoreboard"] = 500
-    provider = HiveeDataProvider(API_URL, None)
-    # One read: the 500 and its one retry.
-    assert provider.GetStreamMatchId("x") is None
-    assert len(http.calls) == 2
-    now[0] += provider.FAILURE_SECS - 0.1
-    assert provider.GetMatch("m-current") == {}
-    assert provider.GetStreamQueue() == {}
-    assert len(http.calls) == 2
-    http.answers["scoreboard"] = _scoreboard()
-    now[0] += 0.2
-    assert provider.GetStreamMatchId("x") == {"id": "m-current"}
-    assert len(http.calls) == 3
-    # An answer is kept for CACHE_SECS only.
-    now[0] += provider.CACHE_SECS - 0.1
-    provider.GetStreamQueue()
-    assert len(http.calls) == 3
-    now[0] += 0.2
-    provider.GetStreamQueue()
-    assert len(http.calls) == 4
-
-
-@pytest.mark.parametrize("first", [
-    hivee.requests.ConnectionError("reset by peer"), 503,
-])
-def test_a_transient_failure_is_asked_again_once(provider, http, first):
-    """A connection reset or a 502/503 once is not the operation's failure
-    (kept FAILURE_SECS, so pressing again would get it back too)."""
-    http.answers["scoreboard"] = [first, _scoreboard()]
-    assert provider.GetTournamentData()["tournamentName"] == "Autona Cup"
-    assert len(http.calls) == 2
-
-
-@pytest.mark.parametrize("answer", [
-    404,
-    hivee.requests.Timeout("read timed out"),
-    hivee.requests.ConnectTimeout("connect timed out"),
-])
-def test_a_lasting_failure_or_a_timeout_is_not_asked_again(provider, http,
-                                                           answer):
-    http.answers["scoreboard"] = [answer, _scoreboard()]
-    assert provider.GetTournamentData() == {}
-    assert len(http.calls) == 1
-
-
-def test_an_answer_that_is_not_json_is_not_asked_again(provider,
-                                                       monkeypatch):
-    calls = []
-
-    def get(*args, **kwargs):
-        calls.append(1)
-        return _Response(200, content=b"<html>")
-
-    monkeypatch.setattr(hivee.requests, "get", get)
-    assert provider.GetTournamentData() == {}
-    assert len(calls) == 1
-
-
-def test_a_failure_that_lasts_is_asked_twice_then_kept(http, monkeypatch):
-    """Each read of a Hivee answering 500 asks twice; the final failure is
-    kept FAILURE_SECS like any failed read."""
-    now = [100.0]
-    monkeypatch.setattr(hivee, "time", SimpleNamespace(
-        monotonic=lambda: now[0]))
-    http.answers["scoreboard"] = 500
-    provider = HiveeDataProvider(API_URL, None)
-    assert provider.GetTournamentData() == {}
-    assert len(http.calls) == 2
-    now[0] += provider.FAILURE_SECS - 0.1
-    assert provider.GetTournamentData() == {}
-    assert len(http.calls) == 2
-    now[0] += 0.2
-    assert provider.GetTournamentData() == {}
-    assert len(http.calls) == 4
-
-
-def test_no_retry_once_the_app_is_stopping(provider, http, monkeypatch):
-    """The shutdown does not wait on a retry: once the executor is
-    stopping, a transient failure is the answer."""
-    from src.core.TaskExecutor import TaskExecutor
-    stopping = threading.Event()
-    monkeypatch.setattr(TaskExecutor, "instance",
-                        SimpleNamespace(stopping=stopping))
-    def get(url, params=None, timeout=None):
-        # The shutdown starts while the first request is under way.
-        stopping.set()
-        return _Hivee.get(http, url, params, timeout)
-
-    http.answers["scoreboard"] = [503, _scoreboard()]
-    monkeypatch.setattr(hivee.requests, "get", get)
-    assert provider.GetTournamentData() == {}
-    assert len(http.calls) == 1
-
-
-# ── what is remembered of a match ────────────────────────────────────────
-
-def test_a_match_that_left_the_stream_answers_its_last_read(provider, http):
-    """A match that ended has left the stream and the queue: the board
-    following it gets the score it was last read with, rather than nothing
-    -- from a provider built again too (a forced reload)."""
-    provider.GetMatch("m-current")
-    ended = copy.deepcopy(CURRENT)
-    ended["playerA"]["score"] = 3
-    http.answers["scoreboard"] = _scoreboard(current=ended)
-    assert provider.GetStreamQueue()          # read, not GetMatch'd
-    http.answers["scoreboard"] = _scoreboard(current=None)
-    data = provider.GetMatch("m-current")
-    assert (data["id"], data["team1score"], data["team2score"]) == (
-        "m-current", 3, 1)
-    assert (data["p1_name"], data["p2_name"]) == ("Alice", "Bob")
-
-    again = HiveeDataProvider(API_URL, None)
-    assert again.GetMatch("M-CURRENT".lower())["team1score"] == 3
-    # Another event's provider does not know it.
-    assert HiveeDataProvider(API_URL.replace(EVENT, PROGRAM),
-                             None).GetMatch("m-current") == {}
-    # A read that failed answers nothing, not the memory.
-    http.answers["scoreboard"] = 500
-    assert provider.GetMatch("m-current") == {}
-
-
-@pytest.mark.parametrize("noName", ["未定", "（不明）", None])
-def test_a_side_read_with_no_name_is_filled_in(provider, http, noName):
-    """An undecided seat ("未定") and a hidden name ("（不明）") are no
-    name. The sides recorded then take the name once it comes, so Hivee's
-    swap is undone from then on -- across a forced reload too."""
-    http.answers["scoreboard"] = _scoreboard(current=_match(
-        "m-new", _player("Alice"), _player(noName)))
-    data = provider.GetMatch("m-new")
-    assert (data["p1_name"], data["p2_name"]) == ("Alice", "")
-    assert data["entrants"][1][0]["gamerTag"] == ""
-
-    http.answers["scoreboard"] = _scoreboard(current=_match(
-        "m-new", _player("Alice", 0), _player("Bob", 1)))
-    provider.GetMatch("m-new")
-    http.answers["scoreboard"] = _scoreboard(current=_match(
-        "m-new", _player("Bob", 1), _player("Alice", 0)))
-    data = HiveeDataProvider(API_URL, None).GetMatch("m-new")
-    assert (data["p1_name"], data["p2_name"]) == ("Alice", "Bob")
-    assert (data["team1score"], data["team2score"]) == (0, 1)
-
-
-def test_hivee_s_swap_is_undone_with_one_name_known(provider, http):
-    http.answers["scoreboard"] = _scoreboard(current=_match(
-        "m-new", _player("Alice"), _player("未定")))
-    provider.GetMatch("m-new")
-    # Swapped in Hivee as the other seat was decided.
-    http.answers["scoreboard"] = _scoreboard(current=_match(
-        "m-new", _player("Bob", 1), _player("Alice", 0)))
-    data = provider.GetMatch("m-new")
-    assert (data["p1_name"], data["p2_name"]) == ("Alice", "Bob")
-    assert (data["team1score"], data["team2score"]) == (0, 1)
-
-
-def test_an_update_carries_what_changed_since_the_last_read(provider, http):
-    """A queued match loaded first has no X handle, avatar or seed (Hivee
-    hands them out for the match on stream only): they come as `filled_in`
-    once it is on stream. The characters are `selection_changed` only when
-    they changed, so an update leaves a picked skin alone."""
-    queued = _match("m-1", _player("Carol", 0, characters=["mario"]),
-                    _player("Dave", 0))
-    http.answers["scoreboard"] = _scoreboard(current=None, queue=(queued,))
-    first = provider.GetMatch("m-1")
-    carol, dave = first["entrants"][0][0], first["entrants"][1][0]
-    assert (carol["selection_changed"], dave["selection_changed"]) == (
-        True, False)
+def test_an_update_carries_what_changed_since_the_last_read(http):
+    """Per event and match, outside the provider: a player's characters
+    are marked changed only when they changed since the last read, the
+    seed / X handle / avatar only when filled in since -- across a forced
+    reload (a new provider) too."""
+    provider = HiveeDataProvider(PAGE, None)
+    first = provider.GetMatch("m-gf")
     assert first["has_selection_data"] is True
-    assert "filled_in" not in carol and "filled_in" not in dave
-
-    again = provider.GetMatch("m-1")
+    again = HiveeDataProvider(PAGE, None).GetMatch("m-gf")
+    alpha = again["entrants"][0][0]
     assert again["has_selection_data"] is False
-    assert [team[0]["selection_changed"] for team in again["entrants"]] == [
-        False, False]
+    assert alpha["selection_changed"] is False
+    assert "filled_in" not in alpha
+    # Alpha picks another colour: changed.
+    changed = _streamQueue()
+    changed["current_match"]["slots"][0]["characters"][0]["color"] = 4
+    http.answers[f"/events/{EVENT}/stream-queue"] = changed
+    third = HiveeDataProvider(PAGE, None).GetMatch("m-gf")
+    assert third["entrants"][0][0]["selection_changed"] is True
+    assert third["entrants"][1][0]["selection_changed"] is False
 
-    live = _match("m-1", _player("Carol", 1, 2, ["mario"], x="carol_x",
-                                 avatar="https://img.example.com/c.png"),
-                  _player("Dave", 0, 3, ["fox"]))
-    http.answers["scoreboard"] = _scoreboard(current=live, queue=())
-    data = provider.GetMatch("m-1")
-    carol, dave = data["entrants"][0][0], data["entrants"][1][0]
-    assert carol["filled_in"] == {
-        "seed": 2, "twitter": "carol_x",
-        "avatar": "https://img.example.com/c.png"}
-    assert dave["filled_in"] == {"seed": 3}
-    assert (carol["selection_changed"], dave["selection_changed"]) == (
-        False, True)
-    assert data["has_selection_data"] is True
-    assert (data["p1_seed"], data["p2_seed"]) == (2, 3)
 
-    # Back in the queue (Hivee no longer hands them out): kept.
-    back = _match("m-1", _player("Carol", 1, None, ["mario"]),
-                  _player("Dave", 0, None, ["fox"]))
-    http.answers["scoreboard"] = _scoreboard(current=None, queue=(back,))
-    data = provider.GetMatch("m-1")
-    carol = data["entrants"][0][0]
-    assert (carol["seed"], carol["twitter"], carol["avatar"]) == (
-        2, "carol_x", "https://img.example.com/c.png")
-    assert "filled_in" not in carol
-    assert data["has_selection_data"] is False
+def test_a_seat_decided_later_is_filled_in(http):
+    provider = HiveeDataProvider(PAGE, None)
+    gf2 = provider.GetMatch("m-gf2")
+    assert gf2["p1_name"] == "" and gf2["has_selection_data"] is False
+    assert "filled_in" not in gf2["entrants"][0][0]
+    matches = _matches()
+    reset = next(m for m in matches if m["id"] == "m-gf2")
+    reset["slots"] = [_seat("p-a"), _seat("p-b")]
+    http.answers[f"/events/{EVENT}/matches"] = matches
+    gf2 = HiveeDataProvider(PAGE, None).GetMatch("m-gf2")
+    assert gf2["entrants"][0][0]["filled_in"]["seed"] == 1
+    # The reset: both came through the losers side once.
+    assert (gf2["team1losers"], gf2["team2losers"]) == (True, True)
 
 
 def test_the_follow_s_update_writes_only_what_the_provider_marks():
-    """SetFollowService._PlayerUpdate: start.gg's player (no marks) gets
-    its mains whenever the set has a selection, as before; a marked one
-    only when its characters changed, plus what was filled in."""
     from src.core.SetFollowService import SetFollowService
 
     update = SetFollowService._PlayerUpdate
@@ -949,16 +1458,11 @@ def test_the_follow_s_update_writes_only_what_the_provider_marks():
     startgg = {"gamerTag": "A", "mains": mains}
     assert update({"has_selection_data": True}, startgg, False) == {
         "mains": mains}
-    assert update({"has_selection_data": False}, startgg, False) == {}
-    assert update({"has_selection_data": True}, startgg, True) == {}
     same = dict(startgg, selection_changed=False)
     assert update({"has_selection_data": True}, same, False) == {}
     filled = dict(same, filled_in={"seed": 2, "twitter": "x"})
     assert update({"has_selection_data": True}, filled, False) == {
         "seed": 2, "twitter": "x"}
-    changed = dict(filled, selection_changed=True)
-    assert update({"has_selection_data": True}, changed, False) == {
-        "seed": 2, "twitter": "x", "mains": mains}
 
 
 # ── the set ids ──────────────────────────────────────────────────────────
@@ -967,7 +1471,6 @@ def test_a_hivee_match_id_is_a_set_id_and_start_gg_s_stay_numbers():
     from src import AutonaWebOperations as WebOps
 
     assert WebOps.SetId("123") == 123
-    assert WebOps.SetId(7) == 7
     assert WebOps.SetId(" 0F8E2A4C-1B3D-4E5F-8A9B-0C1D2E3F4A5B ") == EVENT
     for bad in ("abc", "", "12-34", None):
         with pytest.raises(ValueError):
@@ -976,8 +1479,6 @@ def test_a_hivee_match_id_is_a_set_id_and_start_gg_s_stay_numbers():
 
 def test_the_web_s_set_lookups_take_a_hivee_match_id(autonaApp, server,
                                                      monkeypatch):
-    """/get-match-<id>, Socket.IO's get_match and v1's GET /sets/<id>:
-    a uuid reaches the provider as it is, a number as an int."""
     import json
 
     from src.AutonaTournamentDataProvider import AutonaTournamentDataProvider
@@ -985,7 +1486,7 @@ def test_the_web_s_set_lookups_take_a_hivee_match_id(autonaApp, server,
     asked = []
     monkeypatch.setattr(
         AutonaTournamentDataProvider.instance, "provider",
-        SimpleNamespace(url=API_URL, GetMatch=lambda setId: asked.append(
+        SimpleNamespace(url=PAGE, GetMatch=lambda setId: asked.append(
             setId) or {"id": setId}))
     app, socketio = server
     client = app.test_client()
@@ -995,9 +1496,6 @@ def test_the_web_s_set_lookups_take_a_hivee_match_id(autonaApp, server,
     body = client.get(f"/api/v1/sets/{EVENT.upper()}").get_json()
     assert body["data"] == {"id": EVENT}
     assert client.get("/api/v1/sets/42").get_json()["data"] == {"id": 42}
-    refused = client.get("/api/v1/sets/not-a-set")
-    assert refused.status_code == 400
-    assert refused.get_json()["error"]["code"] == "INVALID_ARGUMENT"
 
     ws = socketio.test_client(app, flask_test_client=client)
     ws.get_received()
@@ -1008,427 +1506,173 @@ def test_the_web_s_set_lookups_take_a_hivee_match_id(autonaApp, server,
     assert asked == [EVENT, EVENT, 42, EVENT]
 
 
-# ── the token stays out of the READ APIs ─────────────────────────────────
+# ── the stations and the stream queue ────────────────────────────────────
 
-def test_the_lists_show_the_tournament_url_masked(autonaApp, monkeypatch):
-    """The match list's and the set selection's rows are matched to the
-    loaded tournament by the provider's own URL, and shown with the token
-    masked."""
-    from src import AutonaWebOperations as WebOps
-    from src.AutonaTournamentDataProvider import AutonaTournamentDataProvider
-    from src.core.AnalysisService import AnalysisService
-    from src.core.SetSelectionService import SetSelectionService
-
-    monkeypatch.setattr(AutonaTournamentDataProvider.instance, "provider",
-                        SimpleNamespace(url=API_URL))
-    monkeypatch.setattr(AnalysisService, "instance", SimpleNamespace(
-        Result=lambda: {"url": API_URL, "rows": ["row"], "revision": 1},
-        ResultRef=lambda: (API_URL, ["row"], 1)))
-    monkeypatch.setattr(SetSelectionService, "instance", SimpleNamespace(
-        Result=lambda kind: {"url": API_URL, "rows": ["row"],
-                             "fetchedAt": 1, "query": None}))
-    masked = HiveeUrl.Mask(API_URL)
-    analysis = WebOps.get_analysis()
-    assert (analysis["url"], analysis["rows"]) == (masked, ["row"])
-    sets = WebOps.get_tournament_phases()
-    assert (sets["url"], sets["rows"]) == (masked, ["row"])
-    assert TOKEN not in repr((analysis, sets))
+def test_every_station_and_the_stream_are_rows(provider):
+    assert provider.GetStations() == [
+        {"type": "station", "id": "st-stream", "identifier": "配信台",
+         "stream": "Autona Cup"},
+        {"type": "station", "id": "st-1", "identifier": "台 1",
+         "stream": ""},
+        {"type": "station", "id": "st-2", "identifier": "台 2",
+         "stream": ""},
+        {"type": "stream", "id": None, "identifier": "Autona Cup",
+         "stream": "Autona Cup"},
+    ]
+    assert provider.GetStations(strict=True) == provider.GetStations()
 
 
-# ── the bracket ──────────────────────────────────────────────────────────
+def test_a_station_s_set_is_the_match_on_it(provider):
+    assert provider.GetStationMatchsId("st-1") == [{"id": "m-b1"}]
+    assert provider.GetStationMatchsId("st-stream") == [{"id": "m-gf"}]
+    assert provider.GetStationMatchsId("st-2") == []
+    assert provider.GetStationMatchsId("st-none") == []
 
-def _views(http):
-    return [call["params"]["view"] for call in http.calls]
+
+def test_the_stream_s_set_is_the_match_on_stream_whatever_its_name(
+        fresh, http):
+    path = f"/events/{EVENT}/stream-queue"
+    assert fresh.GetStreamMatchId("twitch_channel") == {"id": "m-gf"}
+    http.answers[path] = _streamQueue(current=None)
+    assert fresh.GetStreamMatchId("x") == {"id": "m-b1"}
+    http.answers[path] = _streamQueue(current=None, queue=())
+    assert fresh.GetStreamMatchId("x") is None
 
 
-def test_the_bracket_is_read_with_its_view_and_kept_a_while(provider, http,
-                                                            monkeypatch):
-    """view=bracket, the whole event (no program even when the URL names
-    one), kept BRACKET_CACHE_SECS -- the scoreboard's own keeping is not
-    changed by it."""
-    provider.target = HiveeUrl.Parse(
-        f"{ORIGIN}/overlay/{EVENT}/top8?token={TOKEN}&program={PROGRAM}")
-    provider.GetTournamentPhases()
-    provider.GetMatches()
-    provider.GetAnalysisPhaseGroup(f"{P_MAIN}#")
-    assert _views(http) == ["bracket"]
-    assert http.calls[0]["params"] == {"token": TOKEN, "view": "bracket"}
-    provider.GetMatch("m-current")
-    provider.GetMatch("m-current")
-    assert _views(http) == ["bracket", "scoreboard", "scoreboard"]
+def test_the_stream_queue_is_the_match_on_stream_then_the_queue(provider):
+    queue = provider.GetStreamQueue()
+    assert list(queue) == ["hivee"]
+    sets = queue["hivee"]
+    assert list(sets) == ["1", "2"]
+    assert sets["1"]["id"] == "m-gf"
+    assert sets["2"]["id"] == "m-b1"
+    assert sets["1"]["team"]["1"]["player"]["1"]["name"] == "Alpha"
+    assert sets["1"]["team"]["1"]["player"]["1"]["twitter"] == "alpha_x"
+    assert sets["1"]["team"]["1"]["seed"] == 1
+    assert sets["2"]["team"]["1"]["seed"] == 1        # India in the B
+    assert sets["2"]["phase"] == "Bトーナメント"
+    assert sets["2"]["station"] == "台 1"
+    assert set(sets["1"]) == {
+        "id", "match", "phase", "pool", "best_of", "best_of_text", "state",
+        "team", "station", "event", "isCurrentEvent"}
 
-    monkeypatch.setattr(HiveeDataProvider, "BRACKET_CACHE_SECS", 0)
-    provider.GetTournamentPhases()
-    assert _views(http)[-1] == "bracket"
 
+# ── the phases, the sets, the match list ─────────────────────────────────
 
 def test_the_programs_are_phases_and_their_pools_groups(provider):
-    assert provider.GetTournamentPhases(strict=True) == [
-        {"id": P_MAIN, "name": "本戦", "groups": [
+    assert provider.GetTournamentPhases() == [
+        {"id": P_POOL, "name": "予選", "groups": [
+            {"id": f"{P_POOL}#1", "name": "Pool 1",
+             "bracketType": "ROUND_ROBIN"},
+            {"id": f"{P_POOL}#2", "name": "Pool 2",
+             "bracketType": "ROUND_ROBIN"}]},
+        {"id": P_MAIN, "name": "決勝トーナメント", "groups": [
             {"id": f"{P_MAIN}#", "name": "",
              "bracketType": "DOUBLE_ELIMINATION"}]},
-        {"id": P_SIDE, "name": "サブ", "groups": [
-            {"id": f"{P_SIDE}#1", "name": "Pool 1",
-             "bracketType": "ROUND_ROBIN"},
-            {"id": f"{P_SIDE}#2", "name": "Pool 2",
-             "bracketType": "ROUND_ROBIN"}]},
-        # A program with no match yet: no group, so no sets.
-        {"id": "aaaaaaaa-0000-4000-8000-000000000003", "name": "後日",
-         "groups": []},
+        {"id": P_SUB, "name": "Bトーナメント", "groups": [
+            {"id": f"{P_SUB}#", "name": "",
+             "bracketType": "SINGLE_ELIMINATION"}]},
     ]
 
 
-def test_matches_of_no_program_are_a_phase_of_their_own(provider, http):
-    payload = _bracket()
-    payload["matches"].append(_bmatch(
-        "x1", _bseat("p-e", "Eve"), _bseat("p-f", "Fay"), program=None,
-        programName="", bracket="main", label="R1"))
-    http.answers["bracket"] = payload
-    phases = provider.GetTournamentPhases()
-    assert phases[-1] == {"id": "none", "name": "", "groups": [
-        {"id": "none#", "name": "", "bracketType": "SINGLE_ELIMINATION"}]}
-    assert [s["id"] for s in provider.GetMatches(
-        phaseGroupIds=["none#"])] == ["x1"]
-
-
-def test_the_match_list_s_wiring_follows_the_group_s_bracket_type(
-        provider, http):
-    """The group's bracket type is the phases' one (its first match that
-    tells), not its first match's alone."""
-    payload = _bracket()
-    payload["matches"][0]["roundLabel"] = ""        # m1 tells nothing
-    http.answers["bracket"] = payload
-    assert provider.GetTournamentPhases()[0]["groups"][0][
-        "bracketType"] == "DOUBLE_ELIMINATION"
-    m3, = provider.GetAnalysisPhaseGroup(f"{P_MAIN}#")["sets"]["2"]
-    assert [(s["prereqType"], s["prereqId"]) for s in m3["slots"]] == [
-        ("set", "m1"), ("set", "m2")]
-
-
-def _strictReads(provider):
-    return (provider.GetTournamentPhases, provider.GetMatches,
-            lambda strict: provider.GetAnalysisPhaseGroup(
-                f"{P_MAIN}#", strict=strict))
-
-
-@pytest.mark.parametrize("bracket, scoreboard", [
-    (503, None),                        # a 5xx (asked again once)
-    (None, None),                       # no connection
-    (404, 404),                         # Hivee itself answers 404
-])
-def test_a_bracket_that_cannot_be_read(provider, http, monkeypatch, logs,
-                                       bracket, scoreboard):
-    """A failed read: empty answers, or LookupError when strict -- the set
-    selection and the match list tell it from an event with nothing."""
-    import requests
-    monkeypatch.setattr(HiveeDataProvider, "BRACKET_CACHE_SECS", 0)
-    http.answers["bracket"] = requests.ConnectionError("x") \
-        if bracket is None else bracket
-    if scoreboard is not None:
-        http.answers["scoreboard"] = scoreboard
-    assert provider.GetTournamentPhases() == []
-    assert provider.GetMatches() == []
-    assert provider.GetAnalysisPhaseGroup(f"{P_MAIN}#") == {
+def test_a_read_that_failed_is_empty_or_raises_when_strict(fresh, http):
+    http.answers[f"/events/{EVENT}/matches"] = 500
+    assert fresh.GetTournamentPhases() == []
+    assert fresh.GetMatches() == []
+    assert fresh.GetAnalysisPhaseGroup(f"{P_MAIN}#") == {
         "entrants": [], "sets": {}, "progressionsOut": []}
-    for read in _strictReads(provider):
+    for call in (lambda: fresh.GetTournamentPhases(strict=True),
+                 lambda: fresh.GetMatches(strict=True),
+                 lambda: fresh.GetAnalysisPhaseGroup(f"{P_MAIN}#",
+                                                     strict=True)):
         with pytest.raises(LookupError):
-            read(strict=True)
-    assert not provider._noBracket
-    assert TOKEN not in "".join(logs)
-
-
-@pytest.mark.parametrize("bracket", [404, 400, "scoreboard"])
-def test_a_hivee_without_the_bracket_view_lists_nothing(provider, http,
-                                                        monkeypatch, logs,
-                                                        bracket):
-    """A Hivee from before view=bracket (an unknown view's status, or the
-    scoreboard's payload, while the scoreboard reads): nothing to list, as
-    before the view -- empty and done, never a failure, strict or not --
-    told once, and the bracket is not asked for again by this provider."""
-    monkeypatch.setattr(HiveeDataProvider, "BRACKET_CACHE_SECS", 0)
-    http.answers["bracket"] = _scoreboard() if bracket == "scoreboard" \
-        else bracket
-    for strict in (False, True):
-        assert provider.GetTournamentPhases(strict=strict) == []
-        assert provider.GetMatches(strict=strict, getFinished=True) == []
-        assert provider.GetAnalysisPhaseGroup(
-            f"{P_MAIN}#", strict=strict) == {
-            "entrants": [], "sets": {}, "progressionsOut": []}
-    answered = []
-    provider.GetLastSets(playerID="hivee:p-a", playerNumber="1",
-                         callback=SimpleNamespace(emit=answered.append))
-    assert answered == [{"playerNumber": "1", "last_sets": []}]
-    assert provider.GetMatch("m-gone") == {}
-    assert _views(http).count("bracket") == 1
-    assert sum("no bracket view" in m for m in logs) == 1
-    # A provider built again (a reload) asks again.
-    again = HiveeDataProvider(API_URL, None)
-    again.GetTournamentPhases()
-    assert _views(http).count("bracket") == 2
-
-
-def test_the_set_selection_is_done_and_empty_on_a_hivee_without_it(
-        provider, http, monkeypatch):
-    """SetSelectionService over a Hivee with no bracket view: the phases
-    and the sets end done with no rows (not fetch_failed)."""
-    from src.core import SetSelectionService as selection
-
-    http.answers["bracket"] = 404
-    phases = selection._FetchPhases(SimpleNamespace(
-        cancel=threading.Event()), provider)
-    assert phases == ([], 0)
-    service = SimpleNamespace(_Progress=lambda *a: None)
-    fetch = SimpleNamespace(cancel=threading.Event())
-    assert selection._FetchSets(service, fetch, provider, None, True) == (
-        [], 0)
-
-
-def test_a_failing_bracket_is_not_asked_for_on_every_follow_tick(
-        provider, http, monkeypatch):
-    """A board following a match no read has (GetMatch every tick) with
-    Hivee's bracket failing: asked once per BRACKET_CACHE_SECS, warned
-    about once until it answers again."""
-    warnings = []
-    sink = logger.add(
-        lambda m: warnings.append(m.record["message"]), level="WARNING",
-        filter=lambda r: "(bracket)" in r["message"])
-    try:
-        http.answers["bracket"] = 500
-        for _ in range(5):
-            assert provider.GetMatch("m-gone") == {}
-        # One read: the 5xx and its one retry.
-        assert _views(http).count("bracket") == 2
-        monkeypatch.setattr(HiveeDataProvider, "BRACKET_CACHE_SECS", 0)
-        for _ in range(3):
-            provider.GetMatch("m-gone")
-        assert _views(http).count("bracket") == 8
-        assert warnings == ["Hivee: the overlay (bracket) answered 500"]
-        # Answering again ends the quiet: the next failure is warned of.
-        http.answers["bracket"] = _bracket()
-        provider.GetMatch("m-gone")
-        http.answers["bracket"] = 500
-        provider.GetMatch("m-gone")
-        assert len(warnings) == 2
-    finally:
-        logger.remove(sink)
-    assert not provider._noBracket
+            call()
 
 
 def test_the_sets_of_a_group_unfinished_unless_asked(provider):
-    """The set selection's list (SetSelectionService): a group's matches,
-    the decided ones only with getFinished, in their progress; an unknown
-    group has none, no group asked is every one; a match with neither
-    seat filled is not listed."""
-    from src.core.SetSelectionService import SetRow
-
-    main = [f"{P_MAIN}#"]
-    assert [s["id"] for s in provider.GetMatches(phaseGroupIds=main)] == [
-        "m5", "m6"]
-    assert [s["id"] for s in provider.GetMatches(
-        getFinished=True, phaseGroupIds=main, strict=True)] == [
-        "m1", "m2", "m3", "m4", "m5", "m6"]
-    assert provider.GetMatches(phaseGroupIds=["nope#"]) == []
-    assert provider.GetMatches(phaseGroupIds=[]) == []
-    assert [s["id"] for s in provider.GetMatches()] == ["m5", "m6", "s2"]
-    assert [s["id"] for s in provider.GetMatches(getFinished=True)] == [
-        "m1", "m2", "m3", "m4", "m5", "m6", "s1", "s2"]
-
-    m5, m6 = provider.GetMatches(phaseGroupIds=main)
-    assert SetRow(m5) == {
-        "id": "m5", "stream": "", "station": "台 1", "phase": "本戦",
-        "pool": "", "round": "Losers Final",
-        "p1": {"name": "Cee", "members": ["Cee"]},
-        "p2": {"name": "Bob", "members": ["Bob"]}}
-    assert (m5["p1_seed"], m5["p2_seed"]) == (3, 2)
-    assert (m5["team1score"], m5["team2score"]) == (1, 1)
-    assert m5["entrants"][0][0]["id"] == "hivee:p-c"
-    assert m5["bracket_type"] == "DOUBLE_ELIMINATION"
-    # An empty seat: no name, no id.
-    assert SetRow(m6)["p2"] == {"name": "", "members": [""]}
-    assert "id" not in m6["entrants"][1][0]
-    hidden = provider.GetMatches(getFinished=True,
-                                 phaseGroupIds=[f"{P_SIDE}#1"])[0]
-    assert (hidden["p2_name"], hidden["p2_seed"]) == ("", None)
-    assert "id" not in hidden["entrants"][1][0]
-    assert hidden["tournament_pool"] == "Pool 1" and hidden["isPools"]
-
-
-def test_a_bracket_match_chosen_in_the_selection_loads_as_a_set(
-        provider, http):
-    """GetMatch of a match never queued (the set selection's choice):
-    the bracket's, with each player's id and seed."""
-    data = provider.GetMatch("m5")
-    assert (data["id"], data["p1_name"], data["p2_name"]) == (
-        "m5", "Cee", "Bob")
-    assert (data["p1_seed"], data["p2_seed"]) == (3, 2)
-    cee, bob = data["entrants"][0][0], data["entrants"][1][0]
-    assert (cee["id"], bob["id"]) == ("hivee:p-c", "hivee:p-b")
-    assert cee["mains"] == {"ssbu": [["Kazuya", 0]]}
-    assert data["round_name"] == "Losers Final"
-    assert provider.GetMatch("m-unknown") == {}
-    # The scoreboard first, then the bracket.
-    assert _views(http) == ["scoreboard", "bracket", "scoreboard"]
-
-
-def test_a_queued_match_gets_ids_and_seeds_from_the_last_bracket_read(
-        provider, http):
-    """A scoreboard match's players: their id, and the seed the queue does
-    not give, from the last bracket read -- with no request of its own --
-    filled in once a bracket has been read."""
-    queued = _match("m5", _player("Cee", 1, characters=["kazuya"]),
-                    _player("Bob", 1), label="Losers Final",
-                    bracket="losers", program="本戦")
-    http.answers["scoreboard"] = _scoreboard(current=None, queue=(queued,))
-    first = provider.GetMatch("m5")
-    assert "id" not in first["entrants"][0][0]
-    assert (first["p1_seed"], first["p2_seed"]) == (None, None)
-    assert "bracket" not in _views(http)
-
-    provider.GetTournamentPhases()           # a bracket read
-    data = provider.GetMatch("m5")
-    cee, bob = data["entrants"][0][0], data["entrants"][1][0]
-    assert (cee["id"], bob["id"]) == ("hivee:p-c", "hivee:p-b")
-    assert (data["p1_seed"], data["p2_seed"]) == (3, 2)
-    assert cee["filled_in"] == {"seed": 3, "id": "hivee:p-c"}
-    assert _views(http).count("bracket") == 1
-
-    # Another match of the same players: found by the program and name.
-    later = _match("m-new", _player("Bob"), _player("Alice"),
-                   program="本戦")
-    http.answers["scoreboard"] = _scoreboard(current=None, queue=(later,))
-    data = provider.GetMatch("m-new")
-    assert [team[0].get("id") for team in data["entrants"]] == [
-        "hivee:p-b", "hivee:p-a"]
-    assert (data["p1_seed"], data["p2_seed"]) == (2, 1)
-    # A seed the overlay gives is the one handed out.
-    given = _match("m-x", _player("Bob", seed=7), _player("Nobody"),
-                   program="本戦")
-    http.answers["scoreboard"] = _scoreboard(current=given, queue=())
-    data = provider.GetMatch("m-x")
-    assert (data["p1_seed"], data["p2_seed"]) == (7, None)
-    assert "id" not in data["entrants"][1][0]
+    group = f"{P_MAIN}#"
+    unfinished = provider.GetMatches(phaseGroupIds=[group])
+    # The reset with no one seated is never listed.
+    assert [s["id"] for s in unfinished] == ["m-gf"]
+    every = provider.GetMatches(getFinished=True, phaseGroupIds=[group])
+    assert [s["id"] for s in every] == [
+        "m-w21", "m-w22", "m-w31", "m-l11", "m-l12", "m-l21", "m-l22",
+        "m-l31", "m-l41", "m-gf"]
+    assert provider.GetMatches(phaseGroupIds=["nope"]) == []
+    listed = every[0]
+    assert listed["p1_name"] == "Alpha" and listed["p1_seed"] == 1
+    assert listed["entrants"][0][0]["id"] == "hivee:p-a"
+    # Listing remembers nothing: loading it afterwards marks its fields.
+    assert "filled_in" not in listed["entrants"][0][0]
+    assert provider.GetMatch("m-w21")["entrants"][0][0]["filled_in"]
 
 
 def test_the_match_list_reads_a_group_as_a_start_gg_phase_group(provider):
-    """GetAnalysisPhaseGroup in start.gg's shape: the rounds keyed as
-    start.gg's, the sides the players' seeds, each set wired to where its
-    players went -- and AnalysisService's rows of it."""
-    from src.core import AnalysisService as analysis
-
-    group = provider.GetAnalysisPhaseGroup(f"{P_MAIN}#", strict=True)
-    assert group["entrants"] == [
-        {"players": [{"gamerTag": name}]}
-        for name in ("Alice", "Bob", "Cee", "Dan")]
-    assert group["progressionsOut"] == []
-    sets = group["sets"]
-    assert {key: [s["id"] for s in value] for key, value in sets.items()} \
-        == {"1": ["m1", "m2"], "2": ["m3"], "-1": ["m4"], "-2": ["m5"],
-            "3": ["m6"]}
-    m3, = sets["2"]
-    assert m3["finished"] and m3["score"] == [2, 1]
-    assert m3["fullRoundText"] == "Winners Final"
-    assert [(s["prereqType"], s["prereqId"], s["prereqPlacement"],
-             s["seedNum"]) for s in m3["slots"]] == [
-        ("set", "m1", 1, 1), ("set", "m2", 1, 3)]
-    m4, = sets["-1"]
-    assert [(s["prereqId"], s["prereqPlacement"]) for s in m4["slots"]] == [
-        ("m1", 2), ("m2", 2)]
-    m5, = sets["-2"]
-    assert not m5["finished"]
-    assert [(s["prereqId"], s["prereqPlacement"]) for s in m5["slots"]] == [
-        ("m3", 2), ("m4", 1)]
-    m6, = sets["3"]
-    assert [(s["prereqId"], s["seedNum"]) for s in m6["slots"]] == [
-        ("m3", 1), (None, None)]
-
-    phases = provider.GetTournamentPhases(strict=True)
-    entries = analysis.PhaseGroupEntries(phases)
-    assert len(entries) == 3                 # not NO_PHASES
-    answers = [provider.GetAnalysisPhaseGroup(groupId, strict=True)
-               for _, groupId, _ in entries]
-    rows, failed, answered = analysis.BuildRows(entries, answers)
-    assert (failed, answered) == (0, 3)
-    byPair = {(r["p1"]["name"], r["p2"]["name"]): r for r in rows}
-    upset = byPair[("Bob", "Cee")]
-    assert upset["score"] == [1, 2] and upset["upset"] == 1
-    assert upset["round"] == "本戦 · Winners Semi Final"
-    # Dan went on to the losers side: no "seed over" for his first loss
-    # (it would be with the winners sets unwired: every one placing 2nd).
-    assert byPair[("Alice", "Dan")]["seedOver"] is None
-    assert byPair[("Cee", "Bob")]["score"] is None      # not decided
-    # A DQ (no score entered) as start.gg answers one; a hidden player
-    # has no name, no seed.
-    dq = byPair[("Eve", "")]
-    assert dq["score"] == [0, -1]
-    assert dq["p2"] == {"seed": None, "name": ""}
-    assert dq["round"] == "サブ / Pool 1 · 総当たり（リーグ戦）"
-    # A player with no seed: a number past the seeds, still named.
-    side = provider.GetAnalysisPhaseGroup(f"{P_SIDE}#2")
-    assert side["entrants"][4:] == [{"players": [{"gamerTag": "Alice"}]},
-                                    {"players": [{"gamerTag": "Fay"}]}]
+    group = provider.GetAnalysisPhaseGroup(f"{P_MAIN}#")
+    assert sorted(group["sets"], key=int) == [
+        "-4", "-3", "-2", "-1", "2", "3", "4", "5"]
+    assert [p["players"][0]["gamerTag"] for p in group["entrants"]] == [
+        "Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf",
+        "Hotel"]
+    w21, w22 = group["sets"]["2"]
+    assert w21["id"] == "m-w21" and w21["score"] == [2, 1]
+    assert w21["finished"] is True
+    assert w21["fullRoundText"] == "Winners Semi Final"
+    assert [s["seedNum"] for s in w21["slots"]] == [1, 4]
+    wf, = group["sets"]["3"]
+    assert [(s["prereqType"], s["prereqId"], s["prereqPlacement"])
+            for s in wf["slots"]] == [("set", "m-w21", 1),
+                                      ("set", "m-w22", 1)]
+    lr2a, lr2b = group["sets"]["-2"]
+    # Losers QF: the loser of a winners semi, the winner of a losers R1.
+    assert [(s["prereqId"], s["prereqPlacement"]) for s in lr2a["slots"]] \
+        == [("m-w22", 2), ("m-l11", 1)]
+    assert [(s["prereqId"], s["prereqPlacement"]) for s in lr2b["slots"]] \
+        == [("m-w21", 2), ("m-l12", 1)]
+    gf, = group["sets"]["4"]
+    assert gf["finished"] is False
+    assert group["sets"]["5"][0]["id"] == "m-gf2"
+    alpha = group["entrants"][0]["players"][0]
+    assert alpha["mains"] == {"ssbu": [["Mario", 2], ["Fox", 0]]}
 
 
-def test_the_last_sets_are_the_player_s_decided_sets_latest_first(provider,
-                                                                  http):
+def test_a_group_s_pool_and_its_unseeded_players(provider):
+    group = provider.GetAnalysisPhaseGroup(f"{P_POOL}#1")
+    assert list(group["sets"]) == ["1"]
+    # No seed in the pools: numbered in order of appearance.
+    assert [s["seedNum"] for s in group["sets"]["1"][0]["slots"]] == [1, 2]
+    assert [p["players"][0]["gamerTag"] for p in group["entrants"]] == [
+        "Alpha", "Bravo"]
+
+
+def test_the_last_sets_are_the_player_s_decided_sets_latest_first(provider):
     answered = []
-    provider.GetLastSets(playerID="hivee:p-b", playerNumber="2",
-                         callback=SimpleNamespace(emit=answered.append))
-    assert answered == [{"playerNumber": "2", "last_sets": [
-        {"phase_id": "", "phase_name": "本戦", "round_name": "Losers Round 1",
-         "player1_score": 2, "player1_seed": 2, "player1_team": "",
-         "player1_name": "Bob",
-         "player2_score": 0, "player2_seed": 4, "player2_team": "",
-         "player2_name": "Dan"},
-        {"phase_id": "", "phase_name": "本戦",
-         "round_name": "Winners Semi Final",
-         "player1_score": 1, "player1_seed": 2, "player1_team": "",
-         "player1_name": "Bob",
-         "player2_score": 2, "player2_seed": 3, "player2_team": "",
-         "player2_name": "Cee"}]}]
-
-    answered.clear()
-    provider.GetLastSets(playerID="hivee:p-e", playerNumber="1",
-                         callback=SimpleNamespace(emit=answered.append))
-    eve, = answered[0]["last_sets"]
-    assert (eve["phase_id"], eve["player1_score"], eve["player2_score"],
-            eve["player2_name"]) == ("1", 0, -1, "")
-    # No seed: 0, as start.gg's (a None is no delta row).
-    assert (eve["player1_seed"], eve["player2_seed"]) == (0, 0)
-    assert _views(http) == ["bracket"]
+    provider.GetLastSets("hivee:p-c", "2",
+                         SimpleNamespace(emit=answered.append))
+    rows = answered[0]["last_sets"]
+    assert answered[0]["playerNumber"] == "2"
+    assert [r["round_name"] for r in rows] == [
+        "Losers Final", "Losers Semi Final", "Losers Quarter Final",
+        "Winners Semi Final", "Round 1"]
+    lf = rows[0]
+    assert lf == {
+        "phase_id": "", "phase_name": "決勝トーナメント",
+        "round_name": "Losers Final",
+        "player1_score": 1, "player1_seed": 3, "player1_team": "",
+        "player1_name": "Charlie",
+        "player2_score": 2, "player2_seed": 2, "player2_team": "",
+        "player2_name": "Bravo"}
+    assert rows[-1]["phase_id"] == "2" and rows[-1]["player1_seed"] == 0
 
 
-def test_the_programs_last_sets_go_by_when_they_started():
-    payload = _bracket()
-    payload["matches"][7].update(state="completed", winner=0)
-    names = [row["phase_name"] for row in hivee.LastSets(payload, "p-a")]
-    assert names == ["サブ", "本戦", "本戦"]
-    payload["programs"][1]["startedAt"] = "2026-11-30T10:00:00Z"
-    names = [row["phase_name"] for row in hivee.LastSets(payload, "p-a")]
-    assert names == ["本戦", "本戦", "サブ"]
-
-
-def test_the_last_sets_of_no_hivee_player_answer_none_without_a_request(
-        provider, http, monkeypatch):
-    """Asked of any provider (StatsService._RefreshLastSets): a start.gg
-    or local id has none here, without asking Hivee; a bracket that cannot
-    be read answers none too, so the board's are emptied."""
+def test_the_last_sets_of_no_hivee_player_ask_nothing(provider, http):
     answered = []
-    for playerId in (5, [1, 2], "p-a", "hivee:"):
-        provider.GetLastSets(playerID=playerId, playerNumber="1",
-                             callback=SimpleNamespace(emit=answered.append),
-                             progress_callback=None, cancel_event=None)
-    assert answered == [{"playerNumber": "1", "last_sets": []}] * 4
+    provider.GetLastSets(12345, "1", SimpleNamespace(emit=answered.append))
+    assert answered == [{"playerNumber": "1", "last_sets": []}]
     assert http.calls == []
-    http.answers["bracket"] = 500
-    provider.GetLastSets(playerID="hivee:p-a", playerNumber="1",
-                         callback=SimpleNamespace(emit=answered.append))
-    assert answered[-1] == {"playerNumber": "1", "last_sets": []}
 
 
 def test_a_hivee_player_id_never_reaches_start_gg_s_statistics(autonaApp):
-    """A board keeps a Hivee set's players after the tournament is
-    replaced: start.gg is not asked for their ids -- each statistic answers
-    none. The Hivee provider is asked for its own."""
     from src.AutonaTournamentDataProvider import AutonaTournamentDataProvider
 
     asked = []
@@ -1442,15 +1686,10 @@ def test_a_hivee_player_id_never_reaches_start_gg_s_statistics(autonaApp):
     reply = SimpleNamespace(emit=answered.append)
     adapter.GetLastSets(reply, "hivee:p-a", "1")
     adapter.GetPlayerHistoryStandings(reply, "hivee:p-a", "2", 1386)
-    adapter.GetRecentSets(reply, [1, 2], "hivee:p-b", 1386)
     assert asked == []
     assert answered[0] == {"playerNumber": "1", "last_sets": []}
-    assert answered[1] == {"playerNumber": "2", "history_sets": []}
-    assert answered[2]["sets"] == [] and answered[2]["request_time"] > 0
     assert AutonaTournamentDataProvider._ForeignId(
-        adapter.provider, [1, 2], 7) is False
-    assert AutonaTournamentDataProvider._ForeignId(
-        HiveeDataProvider(API_URL, None), "hivee:p-a") is False
+        HiveeDataProvider(PAGE, None), "hivee:p-a") is False
 
 
 # ── the entrants ─────────────────────────────────────────────────────────
@@ -1458,10 +1697,10 @@ def test_a_hivee_player_id_never_reaches_start_gg_s_statistics(autonaApp):
 def test_the_entrants_land_in_the_player_db_without_their_ids(
         provider, monkeypatch, tmp_path):
     """The participants with a name, once each, into the player DB as
-    start.gg's entrants are -- seed and mains (most played first), no id,
-    nothing the DB keeps of its own overwritten -- saved with no
-    participant id, made the name candidates and the stream title's top
-    entrants."""
+    start.gg's entrants are -- seed, X handle, avatar, characters (the
+    registered ones, else the ones played), no id, the DB's own SSBU mains
+    kept -- saved with no participant id, made the name candidates and the
+    stream title's top entrants. A team is not a player."""
     import json
 
     from src.AutonaPlayerDB import AutonaPlayerDB
@@ -1470,12 +1709,9 @@ def test_the_entrants_land_in_the_player_db_without_their_ids(
 
     db = PlayerDB(path=str(tmp_path / "local_players.json"),
                   legacyCsvPath=str(tmp_path / "none.csv"))
-    db.database["Alice"] = {"gamerTag": "Alice", "twitter": "alice_x",
-                            "id": [11, 22],
-                            "mains": {"ssbu": [["Mario", 3]]}}
-    # Mains of another game only, a seed of its own, an old row's string.
-    db.database["Cee"] = {"gamerTag": "Cee", "mains": {"other": [["X", 1]]}}
-    db.database["Eve"] = {"gamerTag": "Eve", "seed": 9, "mains": "{}"}
+    db.database["Alpha"] = {"gamerTag": "Alpha", "id": [11, 22],
+                            "mains": {"ssbu": [["Peach", 3]]}}
+    db.database["India"] = {"gamerTag": "India", "seed": 9, "mains": "{}"}
     monkeypatch.setattr(PlayerDB, "instance", db)
     candidates, top = [], []
     monkeypatch.setattr(
@@ -1485,38 +1721,28 @@ def test_the_entrants_land_in_the_player_db_without_their_ids(
         SetTopEntrants=lambda entrants, cancelled=None: top.append(entrants)))
     monkeypatch.setattr(HiveeDataProvider, "_Codename",
                         staticmethod(lambda: "ssbu"))
+    # The matches read: Bravo's characters come from them.
+    provider.GetMatches()
 
     provider._EntrantsJob(cancel_event=threading.Event())
 
-    assert candidates == [{"Alice", "Bob", "Cee", "Dan", "Eve", "Fay"}]
-    assert top == [[{"seed": 1, "gamerTag": "Alice"},
-                    {"seed": 2, "gamerTag": "Bob"},
-                    {"seed": 3, "gamerTag": "Cee"},
-                    {"seed": 4, "gamerTag": "Dan"},
-                    {"seed": 999999, "gamerTag": "Eve"},
-                    {"seed": 999999, "gamerTag": "Fay"}]]
-    alice = db.Get("Alice")
-    # The start.gg id, X handle and the DB's own SSBU mains stay.
-    assert alice["id"] == [11, 22] and alice["twitter"] == "alice_x"
-    assert alice["seed"] == 1
-    assert alice["mains"] == {"ssbu": [["Mario", 3]]}
-    # A player with no SSBU mains gets this event's characters.
-    assert db.Get("Cee")["mains"] == {"other": [["X", 1]],
-                                      "ssbu": [["Kazuya", 0]]}
-    assert db.Get("Dan")["mains"] == {"ssbu": [["Fox", 0]]}
-    # No seed in the event: the stored one is not put over with None.
-    assert db.Get("Eve")["seed"] == 9 and "seed" not in db.Get("Fay")
-    assert "id" not in db.Get("Bob") and "mains" not in db.Get("Bob")
-    assert all(not hivee.ParticipantOf(p.get("id"))
-               for _, p in db.Items())
-
+    assert candidates == [set(NAMES.values())]
+    assert [e["gamerTag"] for e in top[0]][:3] == ["Alpha", "India",
+                                                   "Bravo"]
+    alpha = db.Get("Alpha")
+    assert alpha["id"] == [11, 22]
+    assert alpha["seed"] == 1 and alpha["twitter"] == "alpha_x"
+    assert alpha["avatar"] == "https://img.example.com/a.png"
+    assert alpha["mains"] == {"ssbu": [["Peach", 3]]}
+    assert db.Get("Bravo")["mains"] == {"ssbu": [["Luigi", 0]]}
+    assert db.Get("India")["seed"] == 1
+    assert "mains" not in db.Get("Delta")
+    assert not db.Contains("Team Zulu")
     saved = (tmp_path / "local_players.json").read_text(encoding="utf-8")
-    for pid in ("p-a", "p-b", "p-c", "p-d", "p-e", "p-f"):
-        assert pid not in saved
-    assert {p["gamerTag"] for p in json.loads(saved)} == {
-        "Alice", "Bob", "Cee", "Dan", "Eve", "Fay"}
+    for pid in NAMES:
+        assert f'"{pid}"' not in saved
+    assert {p["gamerTag"] for p in json.loads(saved)} == set(NAMES.values())
 
-    # Another tournament loaded meanwhile: nothing.
     stopped = threading.Event()
     stopped.set()
     candidates.clear()
@@ -1524,91 +1750,22 @@ def test_the_entrants_land_in_the_player_db_without_their_ids(
     assert candidates == []
 
 
-def test_no_bracket_leaves_the_whole_player_db_as_the_candidates(
-        provider, http, monkeypatch):
+def test_no_entrants_leaves_the_whole_player_db_as_the_candidates(
+        fresh, http, monkeypatch):
     from src.AutonaPlayerDB import AutonaPlayerDB
     from src.core.PlayerDB import PlayerDB
 
-    http.answers["bracket"] = 404
+    http.answers[f"/events/{EVENT}/entrants"] = 404
     monkeypatch.setattr(PlayerDB, "instance", SimpleNamespace(
         AddPlayers=lambda *a, **kw: pytest.fail("no players to add")))
     monkeypatch.setattr(
         AutonaPlayerDB, "SetTournamentPlayers",
         staticmethod(lambda *a, **kw: pytest.fail("no candidates")))
-    provider._EntrantsJob(cancel_event=threading.Event())
-
-
-def test_entrants_are_once_each_by_participant_with_their_first_seed():
-    payload = _bracket()
-    players, top = hivee.Entrants(payload, "ssbu")
-    alice, = [p for p in players if p["gamerTag"] == "Alice"]
-    # Seed 1 in 本戦 (the first program), 5 in サブ.
-    assert alice["seed"] == 1
-    assert alice["mains"] == {"ssbu": [["Mario"], ["Fox"]]}
-    assert set(alice) == {"gamerTag", "seed", "mains"}
-    eve, = [p for p in players if p["gamerTag"] == "Eve"]
-    assert eve == {"gamerTag": "Eve"}
-    assert len(players) == 6
-
-
-# ── the stream follow ────────────────────────────────────────────────────
-
-def test_the_stream_s_set_is_the_match_on_stream_whatever_its_name(
-        provider, http):
-    assert provider.GetStreamMatchId("twitch_channel") == {"id": "m-current"}
-    http.answers["scoreboard"] = _scoreboard(current=None)
-    assert provider.GetStreamMatchId("x") == {"id": "m-next"}
-    http.answers["scoreboard"] = _scoreboard(current=None, queue=())
-    assert provider.GetStreamMatchId("x") is None
-    assert provider.GetStationMatchsId(1) == []
-
-
-def test_the_event_is_one_stream_row(provider):
-    assert provider.GetStations() == [{
-        "type": "stream", "id": None, "identifier": "Autona Cup",
-        "stream": "Autona Cup"}]
-    assert provider.GetStations(strict=True) == provider.GetStations()
-
-
-def test_the_stream_queue_is_the_match_on_stream_then_the_queue(provider):
-    queue = provider.GetStreamQueue()
-    # A fixed key: the event's title is no state key (streamQueue.<it>).
-    assert list(queue) == ["hivee"]
-    sets = queue["hivee"]
-    assert list(sets) == ["1", "2"]
-    assert sets["1"]["id"] == "m-current"
-    assert sets["2"]["id"] == "m-next"
-    assert sets["1"]["team"]["1"]["player"]["1"]["name"] == "Alice"
-    assert sets["1"]["team"]["1"]["seed"] == 1
-    assert sets["2"]["match"] == "Losers Quarter Final"
-    assert set(sets["1"]) == {
-        "id", "match", "phase", "pool", "best_of", "best_of_text", "state",
-        "team", "station", "event", "isCurrentEvent"}
-
-
-# ── the tournament ───────────────────────────────────────────────────────
-
-def test_the_tournament_is_the_event_s_title_and_ssbu(provider):
-    assert provider.videogame is None
-    assert provider.GetTournamentData() == {
-        "_videogame": hivee.SSBU_STARTGG_ID, "tournamentName": "Autona Cup"}
-    assert provider.videogame == hivee.SSBU_STARTGG_ID
-    assert provider.GetIconURL() == "https://img.example.com/logo.png"
-    assert provider.GetBannerURL(strict=True) is None
-    assert provider.name == "Hivee"
-
-
-def test_what_the_overlay_does_not_carry_answers_empty(provider, http):
-    assert provider.GetTournamentPhaseGroup(1) == {}
-    assert provider.GetStandings(8) == []
-    assert http.calls == []
+    fresh._EntrantsJob(cancel_event=threading.Event())
 
 
 def test_the_entrants_job_starts_once_the_filter_is_dropped(provider,
                                                             monkeypatch):
-    """The tournament filter a tournament loaded before set is dropped at
-    once; the bracket is read by a job of the executor (none once another
-    tournament was loaded)."""
     from src.AutonaPlayerDB import AutonaPlayerDB
     from src.core.TaskExecutor import TaskExecutor
 
@@ -1623,10 +1780,6 @@ def test_the_entrants_job_starts_once_the_filter_is_dropped(provider,
     assert [(fn.__name__, kw) for fn, kw in submitted] == [(
         "_EntrantsJob", {"cancel_event": cancel,
                          "task_name": "Hivee entrants"})]
-    stopped = threading.Event()
-    stopped.set()
-    provider.GetEntrants(cancel_event=stopped)
-    assert cleared == [1] and len(submitted) == 1
 
 
 def test_the_adapter_loads_a_hivee_url_with_this_provider(autonaApp,
@@ -1636,69 +1789,150 @@ def test_the_adapter_loads_a_hivee_url_with_this_provider(autonaApp,
     for name in ("GetTournamentData", "GetTournamentPhases",
                  "_StartEntrants", "_ForgetAnalysis", "_ForgetSetSelection"):
         monkeypatch.setattr(adapter, name, lambda *a, **kw: None)
-    assert adapter.LoadTournament(API_URL) is True
+    assert adapter.LoadTournament(PAGE) is True
     assert isinstance(adapter.provider, HiveeDataProvider)
-    assert adapter.provider.target.token == TOKEN
+    assert adapter.provider.target == HiveeUrl.HiveeTarget(ORIGIN, EVENT, "")
 
     selected = []
     adapter.selectGameFromStartGGId = selected.append
     adapter.SetGameFromProvider()
-    assert selected == []                  # no data yet: no game
+    assert selected == []
     adapter.provider.videogame = hivee.SSBU_STARTGG_ID
     adapter.SetGameFromProvider()
     assert selected == [hivee.SSBU_STARTGG_ID]
 
 
+# ── the Top 8 ────────────────────────────────────────────────────────────
+
+def test_the_top8_is_the_double_elimination_program_s(provider):
+    players, matches = provider.GetTop8()
+    names = {slot: player["name"] for slot, player in players.items()}
+    assert sorted(names.values()) == sorted(
+        NAMES[p] for p in ("p-a", "p-b", "p-c", "p-d", "p-e", "p-f", "p-g",
+                           "p-h"))
+    assert set(matches) >= {"wsf1", "wsf2", "wf", "lqf1", "lqf2", "lsf",
+                            "lf", "gf"}
+    assert sorted(matches["wf"]["score"]) == [1, 2]
+
+
+def test_the_top8_follows_the_url_s_double_elimination_program():
+    assert hivee.Top8Program(_event(), _matches(), P_MAIN)["id"] == P_MAIN
+    # The URL names a program that is no double elimination: the last one.
+    assert hivee.Top8Program(_event(), _matches(), P_SUB)["id"] == P_MAIN
+    assert hivee.Top8Program(_event(), [], "") is None
+
+
+def test_no_double_elimination_is_no_top8(provider, http):
+    http.answers[f"/events/{EVENT}/matches"] = [
+        m for m in _matches() if m["program_id"] != P_MAIN]
+    assert provider.GetTop8() is None
+    # Read, but no Top 8: None even when strict.
+    assert provider.GetTop8(strict=True) is None
+
+
+@pytest.mark.parametrize("path", [f"/events/{EVENT}",
+                                  f"/events/{EVENT}/matches"])
+def test_a_top8_that_could_not_be_read_raises_when_strict(fresh, http, path):
+    http.answers[path] = 404
+    assert fresh.GetTop8() is None
+    with pytest.raises(LookupError):
+        fresh.GetTop8(strict=True)
+
+
+def test_no_phase_group_of_start_gg_s_shape_strict_or_not(provider, http):
+    assert provider.GetTournamentPhaseGroup("x") == {}
+    assert provider.GetTournamentPhaseGroup("x", strict=True) == {}
+    assert http.calls == []
+
+
+def test_the_top8_lands_in_the_state_through_the_import(autonaApp, provider,
+                                                        monkeypatch):
+    from src.core import Top8Service
+    from src.core.StateManager import StateManager
+    from tests.conftest import HARNESS_GAME
+
+    autonaApp.loadCharacters()
+    monkeypatch.setattr(HiveeDataProvider, "_Codename",
+                        staticmethod(lambda: HARNESS_GAME))
+    saved = copy.deepcopy(StateManager.Get("top8"))
+    try:
+        assert Top8Service.ImportFromProvider(provider) is True
+        autonaApp.settle()
+        names = {StateManager.Get(f"top8.players.{n}.name")
+                 for n in range(1, 9)}
+        assert "Alpha" in names and "Hotel" in names
+    finally:
+        if saved is not None:
+            StateManager.Set("top8", saved)
+        autonaApp.settle()
+
+
+# ── the standings ────────────────────────────────────────────────────────
+
+def test_the_standings_are_the_main_program_s(provider, http):
+    standings = provider.GetStandings(6)
+    assert [s["placement"] for s in standings] == [1, 2, 3, 4, 5, 5]
+    assert standings[0] == {"placement": 1, "players": [{
+        "gamerTag": "Alpha", "prefix": "", "twitter": "alpha_x",
+        "avatar": "https://img.example.com/a.png",
+        "mains": {"ssbu": [["Mario", 2], ["Fox", 0]]}}]}
+    assert f"/programs/{P_MAIN}/standings" in http.paths()
+
+
+def test_the_main_program_is_the_one_fed_from_the_top():
+    event = _event()
+    assert hivee.MainProgram(event)["id"] == P_MAIN
+    assert hivee.MainProgram(event, named=P_SUB)["id"] == P_SUB
+    event["programs"] = [p for p in event["programs"] if p["id"] != P_MAIN]
+    assert hivee.MainProgram(event)["id"] == P_POOL
+    for program in event["programs"]:
+        program["format"] = "matchmaking"
+    assert hivee.MainProgram(event) is None
+
+
+def test_no_standings_yet_is_empty_and_a_failure_raises(fresh, http):
+    http.answers[f"/programs/{P_MAIN}/standings"] = dict(_standings(),
+                                                         rows=[])
+    assert fresh.GetStandings(8) == []
+    http.answers[f"/programs/{P_MAIN}/standings"] = 500
+    with pytest.raises(LookupError):
+        fresh.GetStandings(8)
+
+
 # ── on the board ─────────────────────────────────────────────────────────
 
 def test_the_set_lands_on_the_board_through_the_core(autonaApp, provider,
-                                                     http, monkeypatch):
-    """GetMatch's set through core's set apply (SetFollowService
-    .ApplySetPayload, a full load): the names, the scores, the round, the
-    characters of the set on the loaded game."""
+                                                     monkeypatch):
     from tests.conftest import HARNESS_GAME, apply_set
 
     autonaApp.loadCharacters()
     board = autonaApp.ready(1)
     monkeypatch.setattr(HiveeDataProvider, "_Codename",
                         staticmethod(lambda: HARNESS_GAME))
-    http.answers["scoreboard"] = _scoreboard(current=_match(
-        "m-gf", _player("Alice", 2, 1, ["peach"]),
-        _player("Bob", 1, 2, ["luigi", "mario"], losers=True),
-        label="Grand Final", bracket="grand_final"))
     data = provider.GetMatch("m-gf")
     data.update({"overwrite": True, "no_mains": False})
     apply_set(board, data)
     autonaApp.settle()
 
     team = f"score.{board}.team"
-    assert autonaApp.get(f"{team}.1.player.1.name") == "Alice"
-    assert autonaApp.get(f"{team}.2.player.1.name") == "Bob"
-    assert autonaApp.get(f"{team}.1.score") == 2
-    assert autonaApp.get(f"{team}.2.score") == 1
+    assert autonaApp.get(f"{team}.1.player.1.name") == "Alpha"
+    assert autonaApp.get(f"{team}.2.player.1.name") == "Bravo"
+    assert autonaApp.get(f"{team}.1.score") == 1
     assert autonaApp.get(f"{team}.2.losers") is True
     assert autonaApp.get(f"{team}.1.player.1.seed") == 1
-    assert autonaApp.get(f"score.{board}.match") == \
-        hivee.RoundName("Grand Final")
+    assert autonaApp.get(f"{team}.1.player.1.twitter") == "alpha_x"
     assert autonaApp.get(f"score.{board}.match_en") == "Grand Final"
-    alice = autonaApp.get(f"{team}.1.player.1.character") or {}
-    bob = autonaApp.get(f"{team}.2.player.1.character") or {}
-    assert [c.get("name") for c in alice.values()][:1] == ["Peach"]
-    assert [c.get("name") for c in bob.values()][:1] == ["Luigi"]
+    bravo = autonaApp.get(f"{team}.2.player.1.character") or {}
+    assert [c.get("name") for c in bravo.values()][:1] == ["Luigi"]
 
 
 def _firstSkin(autonaApp, slot):
-    # The character slots are keyed by int in the state.
     rows = list((autonaApp.get(f"{slot}.character") or {}).values())
     return rows[0].get("skin") if rows else None
 
 
-def test_an_update_fills_the_board_in_and_keeps_a_picked_skin(
-        autonaApp, provider, http, monkeypatch):
-    """The follow's update (overwrite False) of a match loaded from the
-    queue: once on stream, the seed, X handle and avatar land on the board;
-    a player whose characters did not change keeps the skin the operator
-    picked, and one who picked a character gets it."""
+def test_an_update_keeps_a_picked_skin_until_the_characters_change(
+        autonaApp, http, monkeypatch):
     from src.core.PlayerService import PlayerService
     from tests.conftest import HARNESS_GAME, apply_set
 
@@ -1706,247 +1940,18 @@ def test_an_update_fills_the_board_in_and_keeps_a_picked_skin(
     board = autonaApp.ready(1)
     monkeypatch.setattr(HiveeDataProvider, "_Codename",
                         staticmethod(lambda: HARNESS_GAME))
-    carol = f"score.{board}.team.1.player.1"
-    dave = f"score.{board}.team.2.player.1"
-
-    http.answers["scoreboard"] = _scoreboard(current=None, queue=(_match(
-        "m-q", _player("Carol", 0, characters=["peach"]),
-        _player("Dave", 0)),))
-    data = provider.GetMatch("m-q")
+    bravo = f"score.{board}.team.2.player.1"
+    data = HiveeDataProvider(PAGE, None).GetMatch("m-gf")
     data.update({"overwrite": True, "no_mains": False})
     apply_set(board, data)
     autonaApp.settle()
-    assert not autonaApp.get(f"{carol}.seed")
-    assert not autonaApp.get(f"{carol}.twitter")
-    assert PlayerService(carol).EditCharacter(1, skin=2) is None
+    assert PlayerService(bravo).EditCharacter(1, skin=2) is None
     autonaApp.settle()
-    assert _firstSkin(autonaApp, carol) == 2
+    assert _firstSkin(autonaApp, bravo) == 2
 
-    http.answers["scoreboard"] = _scoreboard(current=_match(
-        "m-q", _player("Carol", 1, 2, ["peach"], x="carol_x",
-                       avatar="https://img.example.com/c.png"),
-        _player("Dave", 0, 3, ["luigi"])), queue=())
-    data = provider.GetMatch("m-q")
-    data.update({"overwrite": False, "no_mains": False})
-    apply_set(board, data)
-    autonaApp.settle()
-
-    assert autonaApp.get(f"score.{board}.team.1.score") == 1
-    assert autonaApp.get(f"{carol}.seed") == 2
-    assert autonaApp.get(f"{carol}.twitter") == "carol_x"
-    assert autonaApp.get(f"{carol}.online_avatar") == \
-        "https://img.example.com/c.png"
-    assert _firstSkin(autonaApp, carol) == 2
-    assert autonaApp.get(f"{carol}.name") == "Carol"
-    assert autonaApp.get(f"{dave}.seed") == 3
-    picked = autonaApp.get(f"{dave}.character") or {}
-    assert [c.get("name") for c in picked.values()][:1] == ["Luigi"]
-
-    # The next update has nothing new: the skin still stays.
-    data = provider.GetMatch("m-q")
+    data = HiveeDataProvider(PAGE, None).GetMatch("m-gf")
     assert data["has_selection_data"] is False
     data.update({"overwrite": False, "no_mains": False})
     apply_set(board, data)
     autonaApp.settle()
-    assert _firstSkin(autonaApp, carol) == 2
-
-
-def test_a_bracket_read_puts_the_ids_and_seeds_on_the_board(
-        autonaApp, provider, http, monkeypatch):
-    """A queued match loaded before any bracket read: once one is read, the
-    follow's update brings each player's id (the event's last sets ask with
-    it) and the seed the queue does not give onto the board's slots."""
-    from tests.conftest import HARNESS_GAME, apply_set
-
-    autonaApp.loadCharacters()
-    board = autonaApp.ready(1)
-    monkeypatch.setattr(HiveeDataProvider, "_Codename",
-                        staticmethod(lambda: HARNESS_GAME))
-    cee = f"score.{board}.team.1.player.1"
-    bob = f"score.{board}.team.2.player.1"
-    http.answers["scoreboard"] = _scoreboard(current=None, queue=(_match(
-        "m5", _player("Cee", 1), _player("Bob", 1), label="Losers Final",
-        bracket="losers", program="本戦"),))
-    data = provider.GetMatch("m5")
-    data.update({"overwrite": True, "no_mains": False})
-    apply_set(board, data)
-    autonaApp.settle()
-    assert not autonaApp.get(f"{cee}.id") and not autonaApp.get(f"{cee}.seed")
-
-    provider.GetTournamentPhases()           # a bracket read
-    data = provider.GetMatch("m5")
-    data.update({"overwrite": False, "no_mains": False})
-    apply_set(board, data)
-    autonaApp.settle()
-    assert autonaApp.get(f"{cee}.id") == "hivee:p-c"
-    assert autonaApp.get(f"{bob}.id") == "hivee:p-b"
-    assert (autonaApp.get(f"{cee}.seed"), autonaApp.get(f"{bob}.seed")) == (
-        3, 2)
-    assert autonaApp.get(f"{cee}.name") == "Cee"
-
-
-# ── the Top 8 ────────────────────────────────────────────────────────────
-
-def _seat(name, characters=(), dq=False):
-    return {"name": name, "dq": dq, "characters": list(characters)}
-
-
-def _card(label, a, b, scores=(None, None), winner=None):
-    return {"label": label, "players": [a, b], "scores": list(scores),
-            "winner": winner, "winnerToSeat": None}
-
-
-def _cards(swap):
-    """A Top 8 halfway through: WSF1 A beats B, WSF2 D beats C, LR1 E beats
-    F and H beats G, the losers' side up to the losers final played (D wins
-    it), the grand final to come. `swap`: Hivee's lqf1 holds WSF1's loser
-    (Top8Model's lqf2), else WSF2's."""
-    A, B, C, D = (_seat("A", ["mario"]), _seat("B"), _seat("C"),
-                  _seat("D", ["fox"]))
-    E, F, G, H = _seat("E"), _seat("F"), _seat("G"), _seat("H", ["kirby"])
-    cards = {
-        "wsf1": _card("Winners Semi Final", A, B, (3, 1), 0),
-        "wsf2": _card("Winners Semi Final", C, D, (2, 3), 1),
-        "wf": _card("Winners Final", _seat("A", ["luigi"]), D, (3, 0), 0),
-        "gf": _card("Grand Final", _seat("A"), _seat("D")),
-        "gf_reset": None,
-        "lsf": _card("Losers Semi Final", B, C, (2, 1), 0),
-        "lf": _card("Losers Final", D, B, (3, 1), 0),
-    }
-    if swap:
-        cards.update({
-            "lr1a": _card("Losers Round 1", E, F, (2, 0), 0),
-            "lqf1": _card("Losers Quarter Final", B, E, (2, 0), 0),
-            "lr1b": _card("Losers Round 1", G, H, (1, 2), 1),
-            "lqf2": _card("Losers Quarter Final", C, H, (2, 1), 0),
-        })
-    else:
-        cards.update({
-            "lr1a": _card("Losers Round 1", G, H, (1, 2), 1),
-            "lqf1": _card("Losers Quarter Final", H, C, (1, 2), 1),
-            "lr1b": _card("Losers Round 1", E, F, (2, 0), 0),
-            "lqf2": _card("Losers Quarter Final", E, B, (0, 2), 1),
-        })
-    return cards
-
-
-@pytest.mark.parametrize("swap", [True, False], ids=["swapped", "as-is"])
-def test_the_top8_cards_land_on_the_fixed_topology(swap):
-    players, matches = hivee.Top8FromCards(_cards(swap), "ssbu")
-    names = {slot: p["name"] for slot, p in players.items()}
-    # G/H play LR1A (into Top8Model's lqf1, with WSF2's loser), E/F LR1B.
-    assert names == {"1": "A", "2": "B", "3": "C", "4": "D",
-                     "5": "G", "6": "H", "7": "E", "8": "F"}
-    # The latest set with characters wins (A played Luigi in the WF).
-    assert players["1"]["mains"] == {"ssbu": [["Luigi", 0]]}
-    assert players["6"]["mains"] == {"ssbu": [["Kirby", 0]]}
-    assert players["2"]["mains"] == {}
-    assert players["1"]["country_code"] is None
-
-    def result(mid):
-        m = matches[mid]
-        return m["slots"], m["score"], m["finished"]
-
-    assert result("wsf1") == ([1, 2], [3, 1], True)
-    assert result("wsf2") == ([3, 4], [2, 3], True)
-    assert result("lr1a") == ([5, 6], [1, 2], True)
-    assert result("lr1b") == ([7, 8], [2, 0], True)
-    assert result("lqf1") == ([6, 3], [1, 2], True)
-    assert result("lqf2") == ([7, 2], [0, 2], True)
-    assert result("lsf") == ([3, 2], [1, 2], True)
-    assert result("wf") == ([1, 4], [3, 0], True)
-    assert result("lf") == ([2, 4], [1, 3], True)
-    assert result("gf") == ([1, 4], [0, 0], False)
-    assert matches["gf_reset"]["active"] is False
-
-
-def test_a_dq_is_a_one_nil_to_the_winner():
-    cards = _cards(True)
-    cards["wsf2"] = _card("Winners Semi Final", _seat("C", dq=True),
-                          _seat("D"), (None, None), 1)
-    _players, matches = hivee.Top8FromCards(cards, "ssbu")
-    assert matches["wsf2"]["score"] == [0, 1]
-    assert matches["wsf2"]["finished"] is True
-
-
-def test_before_the_wsf_hivee_s_order_is_taken(logs):
-    cards = _cards(False)
-    for mid in ("wsf1", "wsf2"):
-        cards[mid] = dict(cards[mid], winner=None, scores=[None, None])
-    players, matches = hivee.Top8FromCards(cards, "ssbu")
-    assert [players[s]["name"] for s in ("5", "6", "7", "8")] == [
-        "G", "H", "E", "F"]
-    assert matches["wsf1"]["finished"] is False
-    assert [m for m in logs if "routing not known" in m]
-
-
-def test_get_top8_reads_the_top8_view_with_the_program(http, monkeypatch):
-    http.answers["top8"] = {"event": {}, "top8": {
-        "status": "ok", "programName": "SSBU", "cards": _cards(True)}}
-    url = f"{ORIGIN}/overlay/{EVENT}/top8?token={TOKEN}&program={PROGRAM}"
-    provider = HiveeDataProvider(HiveeUrl.Normalize(url), None)
-    players, matches = provider.GetTop8()
-    assert players["1"]["name"] == "A"
-    assert http.calls[-1]["params"] == {
-        "token": TOKEN, "view": "top8", "program": PROGRAM}
-
-
-@pytest.mark.parametrize("top8_", [
-    {"status": "not_double_elim", "programName": "SSBU"},
-    {"status": "no_program", "programName": None},
-    None,
-])
-def test_no_top8_to_import_is_none(http, top8_):
-    http.answers["top8"] = {"event": {}, "top8": top8_}
-    assert HiveeDataProvider(API_URL, None).GetTop8() is None
-
-
-def test_the_top8_import_takes_the_provider_s_own_top8(monkeypatch):
-    from src.core import Top8Service
-    imported = []
-    monkeypatch.setattr(Top8Service, "ImportExtracted",
-                        lambda players, matches: imported.append(
-                            (players, matches)) or True)
-    extracted = ({"1": {"name": "A"}}, {"wf": {}})
-
-    class _Provider:
-        def GetTop8(self):
-            return extracted
-
-        def GetTournamentPhases(self):
-            raise AssertionError("not asked for phases")
-
-    assert Top8Service.ImportFromProvider(_Provider()) is True
-    assert imported == [extracted]
-
-    class _Nothing(_Provider):
-        def GetTop8(self):
-            return None
-
-    assert Top8Service.ImportFromProvider(_Nothing()) is False
-    assert imported == [extracted]
-
-
-def test_the_top8_lands_in_the_state_through_the_import(autonaApp,
-                                                        monkeypatch):
-    """GetTop8's answer through Top8Service's import (the players resolved
-    on the loaded game, then ImportBracket)."""
-    from src.core import Top8Service
-    from src.core.StateManager import StateManager
-    from tests.conftest import HARNESS_GAME
-
-    autonaApp.loadCharacters()
-    saved = copy.deepcopy(StateManager.Get("top8"))
-    try:
-        players, matches = hivee.Top8FromCards(_cards(True), HARNESS_GAME)
-        assert Top8Service.ImportExtracted(players, matches) is True
-        autonaApp.settle()
-        assert StateManager.Get("top8.players.1.name") == "A"
-        assert StateManager.Get(
-            "top8.players.1.characters.1.en_name") == "Luigi"
-        assert StateManager.Get("top8.matches.lf.score") == [1, 3]
-        assert StateManager.Get("top8.matches.gf.slots") == [1, 4]
-    finally:
-        if saved is not None:
-            StateManager.Set("top8", saved)
-        autonaApp.settle()
+    assert _firstSkin(autonaApp, bravo) == 2

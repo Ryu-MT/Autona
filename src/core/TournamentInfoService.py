@@ -421,6 +421,10 @@ class TournamentInfoService:
                 self._ClearFields()
 
             for key in list(data.keys()):
+                if isinstance(key, str) and key.startswith("_"):
+                    # A provider's word to the shell, not a field
+                    # (TournamentService.LOAD_ERROR_KEY): never published.
+                    continue
                 try:
                     self._ApplyKey(key, data.get(key))
                 except Exception:

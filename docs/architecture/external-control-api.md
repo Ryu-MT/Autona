@@ -104,7 +104,7 @@
   ```json
   { "ok": true, "data": { "accepted": true, "operation": "tournament.load", "loadRevision": 4 } }
   ```
-- 完了は WebSocket（§4）で `program_state_update` の revision 進行と state の進み具合（`tournamentInfo.load` / `analysis` / `set_selection` / `thumbnail.render` / `result_render` など）で観測する。ゲームアセットのジョブだけは `GET /assets/job` を `revision` で追う。
+- 完了は WebSocket（§4）で `program_state_update` の revision 進行と state の進み具合（`tournamentInfo.load` / `analysis` / `set_selection` / `top8_import` / `thumbnail.render` / `result_render` など）で観測する。ゲームアセットのジョブだけは `GET /assets/job` を `revision` で追う。
 - `POST` / `DELETE /tournament` は `loadRevision` を返す。state の `tournamentInfo.load.revision` がそれに達してから `status` を自分の要求の結果として読む。
 - 同種の要求が実行中なら `409 CONFLICT`（実行中フラグ。`threading.Lock` で保護）。例外: `tournament/sets:refresh` は別の要求を置き換える。`thumbnail:preview` / `result:preview` は実行中の要求を最後の 1 件にまとめる。
 - 失敗は 202 の後に起きるのでレスポンスでは返せない。ログに残り、state の `error` と revision が進まないことで分かる。
@@ -218,12 +218,13 @@
 
 | メソッド | パス | 区分 | 説明 |
 |---------|------|------|------|
-| GET | `/tournament` | | 大会の URL と設定 / 解除の進み具合 |
+| GET | `/tournament` | | 大会の URL と設定 / 解除の進み具合。`hiveeKey` は Hivee の大会のとき `{origin, configured}`（キーそのものは返さない）、それ以外は `null` |
 | POST | `/tournament` | | 大会を設定（202。`url` が空なら解除。読み込み済みの URL は `force` で再取得、`fetchMedia` でアイコン / バナーも取得） |
 | DELETE | `/tournament` | | 大会を解除 |
+| PUT / DELETE | `/tournament/hivee-key` | | 大会の Hivee のサイト（origin）の API キー（`{"key": "hv_…"}`）を保存 / 削除し、大会を読み込み直す（202 + `operation`（`tournament.hivee_key.set` / `.clear`）+ `loadRevision`）。キーはこの Windows ユーザー用に暗号化して保存。操作ログは本文のキー名だけ（本文がオブジェクトでなくても値は出さない）。形が違えば 400、Hivee の大会でなければ 409 `NOT_READY`、`POST /tournament` の読み込みを渡している最中は 409 `CONFLICT`。Hivee がキーを断ると `tournamentInfo.load` が `error` / `key_rejected` |
 | PATCH | `/tournament/info` | | 大会名・イベント名・場所・参加人数・開催日など |
-| PUT / DELETE | `/tournament/media/{kind}` / `/tournament/media` | | 大会アイコン / バナーの取り込み / 既定に戻す |
-| POST | `/tournament/media/fetch` | | 大会からアイコン / バナーを取得（実行中フラグ） |
+| PUT / DELETE | `/tournament/media/{kind}` / `/tournament/media` | | 大会アイコン / バナーの取り込み / 既定に戻す。PUT が受け付けるのは PNG・JPEG・BMP・WEBP（WEBP は大会メディアだけ。配信者ロゴとサムネイル背景は PNG・JPEG・BMP のまま）。どれも PNG に変換・縮小して保存する |
+| POST | `/tournament/media/fetch` | | 大会からアイコン / バナーを取得（実行中フラグ）。取得した画像も PUT と同じ形式を受け付け（Hivee の WEBP を含む）、PNG で保存する |
 | PATCH | `/colors/tournament` | | 大会カラー（`{"reset": true}` で既定に戻す。全 feature の同じ kind の上書きを消す） |
 | PATCH | `/colors/{feature}` | | 機能別カラー（board / thumbnail / result / top8 / commentary / stats） |
 | GET | `/tournament/{phases,sets,stations}` | | セット選択の行（最後に取得したもの。読みは取得しない） |
@@ -237,7 +238,7 @@
 | GET | `/countries` / `/countries/{code}/states` | | 国の一覧（カスタム国旗を含む）/ 国の地域 |
 | GET | `/sets` / `/sets/{setId}` | | start.gg への同期呼び出しでセット一覧 / 詳細（`setId` は start.gg の番号か Hivee の uuid） |
 | GET | `/match-names` / `/match-names/candidates?board={n}` | | match・phase の用語 / コンボが出す候補 |
-| POST | `/bracket:refresh` | | Top 8 を start.gg から取り込み直す（202） |
+| POST | `/bracket:refresh` | | Top 8 を大会（start.gg / Hivee）から取り込み直す（202）。進み具合と失敗は state の `top8_import` |
 
 ### 5.4 表示・デザイン・実況・配信
 
@@ -346,5 +347,5 @@ ADR-006。ページ（`web/src/ArchivePage/`）だけが呼ぶので API 一覧�
 - **再送**: `score:adjust` は `Idempotency-Key` を付ける。物理ボタンの連打は破壊的操作の confirm（§2.11）と合わせて吸収する。
 - **`revision` を設定の確認に使わない**（§2.4）。
 - **LAN 越し**: 書き込み・`PLAYERDB` の読み取りはトークン必須（§2.2）。トークンを再発行したら、LAN の接続は新しいトークンで接続し直す。
-- **大会の URL**: Hivee の大会 URL はトークンを `token=***` に伏せた形で読み取りに出る。送り返しは、保存した URL を伏せたものと一致するときだけ受け付ける。
+- **大会の URL**: Hivee の大会 URL はイベントページの形（`{origin}/events/{uuid}`）で保存し、読み取りに出す。管理画面の URL（`{origin}/admin/events/{uuid}/…`）や以前の配信オーバーレイ URL を送っても受け付けるが、トークンは捨ててイベントページの形にする。Hivee の API キーは書くだけで、読み取りには「設定済みか」しか出ない。
 - Companion / Stream Deck のボタン設計に API を引きずらない。外部コントローラは薄いクライアントに徹し、状態ロジックを持たせない。手動確認の項目は [../development/manual-test-checklist.md](../development/manual-test-checklist.md) の「外部制御 API」節。

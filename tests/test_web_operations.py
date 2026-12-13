@@ -2558,6 +2558,10 @@ _NOT_200 = {
     ("api_v1.get_result_preview", None): 404,
     # No tournament is loaded in this walk.
     ("api_v1.result_load_standings", None): 409,
+    # No Hivee tournament is loaded in this walk (and its body's key is no
+    # key's shape).
+    ("api_v1.tournament_hivee_key_set", None): 400,
+    ("api_v1.tournament_hivee_key_clear", None): 409,
     # The test runtime's layout/ has no commentary design to show or to pick
     # (the catalog was read; the walk puts in the template packages only).
     ("api_v1.get_selected_layout", None): 404,

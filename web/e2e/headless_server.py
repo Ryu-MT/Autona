@@ -19,6 +19,12 @@ copied in read-only; nothing in the headless shell writes to them. A Designer
 project is written into the working directory (the repository has none), with
 the runtime every project loads linked in.
 
+With --game CODENAME (repeatable) the developer's user_data/games/CODENAME is
+linked into the working directory read-only (a directory junction, removed on
+stop), so the game's auto-selection and characters can be checked; without it
+the working directory has no game pack. Used by the scenario tests
+(docs/qa/scenarios/).
+
 Protocol with the caller, one line each on stdout:
 
     AUTONA_E2E_READY {"url": ..., "pid": ..., "dir": ...}   serving
@@ -141,21 +147,31 @@ def _write_designer_project(cwd):
         json.dumps(DESIGNER_PROJECT_JSON), encoding="utf-8")
 
 
-def serve(console_copy=None):
+def serve(console_copy=None, games=()):
     if not (PROJECT_ROOT / "web" / "build" / "index.html").is_file():
         _say("FAILED", "web/build/index.html is missing: run `npm run build`"
                        " in web/ first")
         return 2
+    # Game packs the scenario tests need (docs/qa/scenarios): linked in
+    # read-only before the boot scans user_data/games. The loader writes
+    # to ./out and ./user_data/characters.json, never into a pack.
+    game_links = [f"user_data/games/{name}" for name in games]
+    missing = [relative for relative in game_links
+               if not (PROJECT_ROOT / relative).is_dir()]
+    if missing:
+        _say("FAILED", f"no such game pack: {missing}")
+        return 2
     directory = Path(tempfile.mkdtemp(prefix="autona-e2e-"))
     console_path = directory / "console.txt"
     links = [directory / relative for relative
-             in _LINKED_TREES + SHIPPED_TEMPLATE_LINKS + EXTRA_LINKS]
+             in _LINKED_TREES + SHIPPED_TEMPLATE_LINKS + EXTRA_LINKS
+             + game_links]
     exit_code, killed = 1, False
     process = None
     try:
         with _runtime(directory) as cwd:
             try:
-                for relative in EXTRA_LINKS:
+                for relative in EXTRA_LINKS + game_links:
                     link = cwd / relative
                     link.parent.mkdir(parents=True, exist_ok=True)
                     _link_tree(link, PROJECT_ROOT / relative)
@@ -197,7 +213,7 @@ def serve(console_copy=None):
                         shutil.copyfile(console_path, console_copy)
                     except OSError:
                         pass
-                for relative in reversed(EXTRA_LINKS):
+                for relative in reversed(EXTRA_LINKS + game_links):
                     _unlink(cwd / relative)
     finally:
         _remove(directory, links)
@@ -212,8 +228,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--console-copy",
                         help="copy the headless console log here at the end")
+    parser.add_argument("--game", action="append", default=[],
+                        metavar="CODENAME",
+                        help="link user_data/games/CODENAME in read-only"
+                             " (repeatable; the scenario tests use ssbu)")
     args = parser.parse_args()
-    return serve(args.console_copy)
+    return serve(args.console_copy, args.game)
 
 
 if __name__ == "__main__":

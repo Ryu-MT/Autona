@@ -1,4 +1,4 @@
-query AnalysisPhaseGroupQuery($id: ID!) {
+query AnalysisPhaseGroupQuery($id: ID!, $perPage: Int!) {
 	phaseGroup(id: $id) {
 		seeds(query: {page: 1, perPage: 500}) {
 			nodes {
@@ -13,10 +13,14 @@ query AnalysisPhaseGroupQuery($id: ID!) {
 				}
 			}
 		}
-		sets(page: 1, perPage: 9999, filters: {showByes: true, hideEmpty: false}, sortType: CALL_ORDER) {
+		sets(page: 1, perPage: $perPage, filters: {showByes: true, hideEmpty: false}, sortType: CALL_ORDER) {
+			pageInfo {
+				totalPages
+			}
 			nodes {
 				id
 				round
+				identifier
 				fullRoundText
 				entrant1Score
 				entrant2Score
