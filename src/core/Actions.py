@@ -68,7 +68,8 @@ that lock explicitly so two concurrent `+1`s cannot both read the same value.
 Nothing here touches a Qt object, so there is no GUI-thread requirement --
 that is the point of the layer. The notification that follows a write is
 delivered on the calling thread and crosses to the GUI thread in
-`StateManagerBridge` (Qt's AutoConnection), exactly as before.
+`StateManagerBridge` (Qt's AutoConnection by default; WebServer's delta and
+big-change receivers are always queued, WebServer.connect_state).
 """
 import math
 from types import MappingProxyType

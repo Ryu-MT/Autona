@@ -145,7 +145,9 @@ catalog は「catalog lock → `StateManager.lock`」の順で取る。`StateMan
 ## 17. held 通知と `state_updated` のハンドラは `StateManager.lock` の中で走る。その中で別スレッドを待たない
 
 - `held_state_updated` / `held_dirty_changed` / `state_updated` は `StateManager.lock` の中で出る。GUI スレッドで書いた変更なら Bridge 経由の
-  ハンドラも direct に lock を持ったまま走る
+  ハンドラも direct に lock を持ったまま走る。ただし WebServer の `state_updated` / `state_big_change` の 2 本だけは `connect_state` で
+  常に queued（どのスレッドの書き込みでもメインのイベントループで走る。`.claude/rules/state-and-webserver.md` の「Socket.IO の送信」）。
+  ほかの受け手は従来どおり AutoConnection で、direct に走りうるので以下を守る
 - だからハンドラの中で別スレッドを待たない: `gui_thread_sync` / `run_sync` / `QDialog.exec()` / `processEvents()` をしない（待たれたスレッドが
   lock を取りに来ていればデッドロック。`exec` / `processEvents` は再入も起こす: #9）。受け手は積むだけにする
 - held の通知を lock の外へ出す案は採らない: ハンドラ全体が lock の中で走ることが暗黙の原子性になっていて、外へ出すと別スレッドの書き込みが

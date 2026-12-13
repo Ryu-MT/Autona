@@ -1689,9 +1689,9 @@ def test_a_game_change_sends_the_full_state_after_the_loads_delta(
     server = SimpleNamespace(ws_game_changed=WebServer.ws_game_changed,
                              on_games_change=lambda: None,
                              ws_playerdb=lambda: None)
-    bridge.state_updated.connect(WebServer.on_program_state_update)
-    wire_web_server(server)
     try:
+        WebServer.connect_state()
+        wire_web_server(server)
         shell.Load("game2")
         drain_tasks()
         # The push goes back to the main thread before it queues for the
@@ -1700,10 +1700,10 @@ def test_a_game_change_sends_the_full_state_after_the_loads_delta(
         # The flusher's step: the open batch, then what waited for it.
         WebServer._flush_pending_deltas()
     finally:
+        WebServer.disconnect_state()
         bridge.game_loaded.disconnect(server.ws_game_changed)
         bridge.games_scanned.disconnect(server.on_games_change)
         AutonaPlayerDB.signals.db_updated.disconnect(server.ws_playerdb)
-        bridge.state_updated.disconnect(WebServer.on_program_state_update)
 
     kinds = [event for event, _payload in socketSends]
     assert "program_state" in kinds, kinds
@@ -1759,10 +1759,10 @@ def test_a_game_change_s_full_state_waits_for_the_next_load_s_delta(
     server = SimpleNamespace(ws_game_changed=WebServer.ws_game_changed,
                              on_games_change=lambda: None,
                              ws_playerdb=lambda: None)
-    bridge.state_updated.connect(WebServer.on_program_state_update)
-    wire_web_server(server)
     outcomes = []
     try:
+        WebServer.connect_state()
+        wire_web_server(server)
         worker, outcome = _onAnotherThread(lambda: outcomes.extend([
             loader._Load("game2", False, False, None),
             loader._Load("tgame", False, False, None)]))
@@ -1780,10 +1780,10 @@ def test_a_game_change_s_full_state_waits_for_the_next_load_s_delta(
             WebServer._flush_pending_deltas()
     finally:
         gate.set()
+        WebServer.disconnect_state()
         bridge.game_loaded.disconnect(server.ws_game_changed)
         bridge.games_scanned.disconnect(server.on_games_change)
         AutonaPlayerDB.signals.db_updated.disconnect(server.ws_playerdb)
-        bridge.state_updated.disconnect(WebServer.on_program_state_update)
 
     assert outcomes == [LOADED, LOADED]
     sentRevision, fulls = -1, []

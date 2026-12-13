@@ -247,6 +247,10 @@ paths:
 ### Socket.IO の送信（flusher）
 
 - delta（`program_state_update`）と下の通知は 1 本の flusher スレッド（`AutonaWebServerDeltas`）が送る。受け付けるのは `start()` から `stop()` の間だけ
+- **delta と big change は revision 順に着く必要がある**（バッチは着いた順の行を「最初の着の revision〜最大」として送る）。Bridge への接続は
+  `WebServer.connect_state()` の `QueuedConnection` で、どのスレッドの書き込みもメインスレッドへ発行順に積む。AutoConnection に戻さない
+  （メインスレッドの書き込みだけ先に着き、セット読込のクリアが読み込んだ試合を上書きした。pin: `tests/test_webserver_delta_debounce.py` の
+  `test_a_cycle_published_off_the_main_thread_keeps_its_place`）
 - 受け手（`on_program_state_update` / `on_held_change` / `on_follow_change` / `on_battle_format_change` / `on_status_change` / `on_games_change`）は
   `StateManager.lock` や catalog の writer lock の中で走りうるので、`_delta_cond` の中で積むだけ。送出は flusher が lock の外で（pitfalls #17）。
   `stop()` を `StateManager.lock` を持ったまま呼ばない

@@ -22,8 +22,10 @@ non-QObject receiver:
 
 Nothing here queues, defers or hops threads. The GUI thread boundary stays
 where it always was, inside Qt: `src/StateManagerBridge.py` subscribes and
-re-emits Qt signals, so a widget slot is still delivered by Qt's
-AutoConnection (queued when the write came from a worker thread).
+re-emits Qt signals, so a slot is delivered by Qt's connection type for
+that connect site: AutoConnection (queued when the write came from a worker
+thread), except WebServer's state_updated / state_big_change, which are
+always queued (WebServer.connect_state).
 
 loguru is the app's logger everywhere and has no Qt dependency, so importing
 it here keeps the core layer Qt-free (pinned by tests/test_core_qt_free.py).

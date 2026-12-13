@@ -16,14 +16,17 @@ The bridge does no queueing, no invokeMethod and no thread hop of its own.
 A channel notification runs synchronously on whichever thread wrote the
 state (a Start.gg worker, the Flask thread, the GUI thread), and the
 re-emit below happens on that same thread. Delivery to the actual consumer
-is therefore decided exactly where it always was: by Qt's AutoConnection,
+is therefore decided by each connect site: Qt's AutoConnection by default,
 against the affinity of this object -- which bootstrap_core() creates on
 the GUI thread, just as the module-level QObject that used to hold these
 signals was created there. Measured, not assumed: a worker-thread write is
 queued onto the GUI thread for QObject bound methods *and* for plain
 callables (PySide6 routes the latter through its own receiver QObject), and
 that is unchanged by this indirection. Adding a hop here would change it
-for every consumer at once, so do not.
+for every consumer at once, so do not. The one exception is WebServer's
+state_updated / state_big_change pair, which WebServer.connect_state always
+connects queued (see .claude/rules/state-and-webserver.md, the
+flusher section); every other receiver is still AutoConnection.
 
 `state_updated` keeps its `Signal(dict)` signature deliberately, but not for
 the reason first written here. The real property is the QVariantMap
