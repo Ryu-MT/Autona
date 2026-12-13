@@ -160,6 +160,17 @@ def _server(monkeypatch, headless):
     return client, ws
 
 
+@pytest.fixture(autouse=True)
+def _noRealTick(monkeypatch):
+    """Every tick here is _tick()'s, by hand: the poll's own QTimer is an
+    hour away, so a slow run does not slip one in between a test's steps
+    (on CI it did: test_a_tick_fetches_nothing_while_the_last_update_is_
+    unanswered saw a third GetMatch). test_set_follow_flow has _holdTimer
+    for the same."""
+    from src.core.SetFollowService import SetFollowService
+    monkeypatch.setattr(SetFollowService, "POLL_MS", 3600 * 1000)
+
+
 @pytest.fixture
 def headless(autonaApp, monkeypatch, settings, provider, playerDB):
     host = _goHeadless(autonaApp, monkeypatch)
@@ -1915,10 +1926,11 @@ def test_a_poll_asked_for_on_a_request_thread_has_its_seconds_at_once(
     timer = fetcher._timers.get(1)
     assert timer is None or not timer.isActive()    # not started yet
     assert len(heard) == 1
-    assert 0 <= heard[0].pop("secondsLeft") <= 5
+    poll = SetFollowService.POLL_MS // 1000    # _noRealTick's hour
+    assert 0 <= heard[0].pop("secondsLeft") <= poll
     assert heard == [{"mode": "set", "identifier": None}]
     left = service.Snapshot()["poll"]["secondsLeft"]
-    assert isinstance(left, int) and 0 <= left <= 5
+    assert isinstance(left, int) and 0 <= left <= poll
 
     _drain(autonaApp)
     assert fetcher._timers[1].isActive()
