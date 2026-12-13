@@ -207,6 +207,8 @@ Start.gg の `fullRoundText`（"Winners Round 1" 等）を `AutonaLocaleHelper.m
 
 固定マッピング（grand_final 等）+ パターン一致（`Winners`/`Losers`/`Round` で始まる）+ フォールバック（原文返却）の 3 段階。
 
+今の大会のセットの名前（ボードの TOP-N 表記）は `RoundNameOf(set)` が 1 か所で決める（フェーズのシード数を基準に `TranslateRoundName` を呼ぶ）。セット選択の一覧・セットの読み込み・統計ページの試合一覧（`GetAnalysisPhaseGroup` の各セットの `fullRoundText`）・選手の直近のセット（`GetLastSets`）がこれを通る。他の大会にまたがる直近の対戦（`GetRecentSets`）と配信キュー（`ProcessFutureSet`）は別の経路。
+
 ### 4.3 set の round キーの意味
 
 `TournamentPhaseGroupQuery` の `set.round` は数値で次のように使われる:

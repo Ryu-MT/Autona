@@ -1634,6 +1634,14 @@ def test_the_match_list_reads_a_group_as_a_start_gg_phase_group(provider):
     assert group["sets"]["5"][0]["id"] == "m-gf2"
     alpha = group["entrants"][0]["players"][0]
     assert alpha["mains"] == {"ssbu": [["Mario", 2], ["Fox", 0]]}
+    # The rounds named as the set list names them (RoundName): the
+    # Statistics page's match list and the scoreboard's alike.
+    listed = {s["id"]: s["round_name"]
+              for s in provider.GetMatches(getFinished=True)}
+    named = [(s["id"], s["fullRoundText"]) for sets in group["sets"].values()
+             for s in sets if s["id"] in listed]
+    assert len(named) > 1
+    assert named == [(id_, listed[id_]) for id_, _ in named]
 
 
 def test_a_group_s_pool_and_its_unseeded_players(provider):

@@ -24,10 +24,14 @@ query PlayerLastSetsQuery($eventSlug: String!, $playerID: ID!) {
 				entrant2Score
 				winnerId
 				fullRoundText
+				round
 				phaseGroup {
+					id
 					displayIdentifier
 					phase {
 						name
+						numSeeds
+						bracketType
 					}
 				}
 			}

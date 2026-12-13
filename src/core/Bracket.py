@@ -277,7 +277,9 @@ class Bracket():
         except (TypeError, ValueError):
             return ""
 
-        # Prefer the authoritative label from Start.gg when we have one
+        # Prefer the provider's name for the round when there is one: the
+        # match list's groups carry the board's (the set list's TOP-N,
+        # StartGGDataProvider.RoundNameOf / HiveeDataProvider.RoundName).
         bracketSets = self.rounds.get(str(roundNumber)) or []
         for bs in bracketSets:
             if bs.fullRoundText:

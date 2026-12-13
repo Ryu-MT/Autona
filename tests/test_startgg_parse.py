@@ -26,6 +26,7 @@ the shipped assets/ (country names, regions and the city -> region table).
 import copy
 import json
 import os
+import re
 import shutil
 import sys
 import threading
@@ -1367,14 +1368,14 @@ class TestParseSetsToRounds:
             "prereqPlacement": 2, "seedNum": 5,
         }
 
-    def test_full_round_text_flag(self):
+    def test_round_name_adds_the_full_round_text(self):
         without = StartGGDataProvider._parse_sets_to_rounds(
             [_set_node("1", 1, frt="Winners Final")])
         assert "fullRoundText" not in without["1"][0]
-        with_frt = StartGGDataProvider._parse_sets_to_rounds(
+        named = StartGGDataProvider._parse_sets_to_rounds(
             [_set_node("1", 1, frt="Winners Final")],
-            include_full_round_text=True)
-        assert with_frt["1"][0]["fullRoundText"] == "Winners Final"
+            round_name=lambda node: f"named {node['fullRoundText']}")
+        assert named["1"][0]["fullRoundText"] == "named Winners Final"
 
     def test_not_finished(self):
         result = StartGGDataProvider._parse_sets_to_rounds(
@@ -2400,6 +2401,19 @@ COMPLEXITY_REFUSAL = {
                 "path": ["phaseGroup", "sets"]}]}
 
 
+# The 28-entrant group's rounds as the board names them (the set list's
+# TOP-N), the rounds with byes alone left out: the set list's and the match
+# list's alike.
+REAL_GROUP_ROUND_NAMES = {
+    1: {"Winners TOP28"}, 2: {"Winners TOP24"},
+    3: {"Winners Quarter-Final"}, 4: {"Winners Semi-Final"},
+    5: {"Winners Final"}, 6: {"Grand Final", "Grand Final Reset"},
+    -3: {"Losers TOP28"}, -4: {"Losers TOP24"}, -5: {"Losers TOP16"},
+    -6: {"Losers TOP12"}, -7: {"Losers TOP8"},
+    -8: {"Losers Quarter-Final"}, -9: {"Losers Semi-Final"},
+    -10: {"Losers Final"}}
+
+
 def _fixture_sets():
     return json.loads(PHASE_GROUP_FIXTURE.read_text(encoding="utf-8"))["nodes"]
 
@@ -2416,11 +2430,13 @@ class _PagedPhaseGroup:
     """QueryRequests answering a phase group the way start.gg pages it:
     the group's query is page 1 (with the seeds), PhaseGroupSetsQuery the
     others, `perPage` sets a page with pageInfo.totalPages. `refuse`:
-    {page: answer} given instead. Records what was asked."""
+    {page: answer} given instead. `phase`: the group's phase on page 1
+    (its numSeeds and bracketType), when given. Records what was asked."""
 
-    def __init__(self, sets, seeds, refuse=None, pageInfo=True):
+    def __init__(self, sets, seeds, refuse=None, pageInfo=True, phase=None):
         self.sets = sets
         self.seeds = seeds
+        self.phase = phase
         self.refuse = refuse or {}
         self.pageInfo = pageInfo
         self.asked = []
@@ -2442,6 +2458,8 @@ class _PagedPhaseGroup:
         if page == 1 and params["operationName"] != "PhaseGroupSetsQuery":
             group.update({"seeds": {"nodes": copy.deepcopy(self.seeds)},
                           "seedMap": None, "progressionsOut": []})
+            if self.phase is not None:
+                group["phase"] = copy.deepcopy(self.phase)
         return {"data": {"phaseGroup": group}}
 
 
@@ -2494,6 +2512,47 @@ class TestPhaseGroupPages:
         assert sum(len(s) for s in result["sets"].values()) == 95
         assert result["sets"]["-8"][0]["fullRoundText"] \
             == "Losers Quarter-Final"
+
+    def test_the_analysis_group_names_the_rounds_as_the_set_list(self):
+        """The match list's rounds (the Statistics page) by the set list's
+        rule (RoundNameOf): TOP-N, the group's phase anchoring it, the
+        losers offset read off the group's own sets -- no lookup."""
+        provider = _make_provider(numEntrants=28)
+        provider.QueryRequests = _PagedPhaseGroup(
+            _fixture_sets(), _fixture_seeds(),
+            phase={"numSeeds": 28, "bracketType": "DOUBLE_ELIMINATION"})
+        result = provider.GetAnalysisPhaseGroup(3, strict=True)
+
+        assert [a[0] for a in provider.QueryRequests.asked] == [
+            "AnalysisPhaseGroupQuery"]
+        names = {}
+        for roundKey, sets in result["sets"].items():
+            for entry in sets:
+                if any(slot.get("prereqType") == "bye"
+                       for slot in entry["slots"]):
+                    continue
+                # The reset split off the grand final's round (6 -> 7).
+                key = min(int(roundKey), 6)
+                names.setdefault(key, set()).add(entry["fullRoundText"])
+        assert names == REAL_GROUP_ROUND_NAMES
+        assert {s["fullRoundText"] for s in result["sets"]["7"]} \
+            == {"Grand Final Reset"}
+
+    def test_a_matchmaking_group_keeps_start_ggs_text(self):
+        """No board name (a matchmaking group's is ""): the match list
+        shows start.gg's text, as before, not a name Bracket.GetRoundName
+        works out of an empty one."""
+        provider = _make_provider(numEntrants=28)
+        provider.QueryRequests = _PagedPhaseGroup(
+            _fixture_sets(), _fixture_seeds(),
+            phase={"numSeeds": 28, "bracketType": "MATCHMAKING"})
+        result = provider.GetAnalysisPhaseGroup(3, strict=True)
+
+        raw = {node["id"]: node["fullRoundText"] for node in _fixture_sets()}
+        named = [(entry["id"], entry["fullRoundText"])
+                 for sets in result["sets"].values() for entry in sets]
+        assert len(named) == 95
+        assert named == [(id_, raw[id_]) for id_, _ in named]
 
     @pytest.mark.parametrize("page", [1, 2], ids=["first", "second"])
     def test_a_refused_page_is_a_failure_not_fewer_sets(self, monkeypatch,
@@ -2629,14 +2688,7 @@ class TestLosersRoundOffset:
             names.setdefault(node["round"], set()).add(
                 provider.ParseMatchDataNewApi(
                     data, _startgg_mod._OffsetLookups())["round_name"])
-        assert names == {
-            1: {"Winners TOP28"}, 2: {"Winners TOP24"},
-            3: {"Winners Quarter-Final"}, 4: {"Winners Semi-Final"},
-            5: {"Winners Final"}, 6: {"Grand Final", "Grand Final Reset"},
-            -3: {"Losers TOP28"}, -4: {"Losers TOP24"}, -5: {"Losers TOP16"},
-            -6: {"Losers TOP12"}, -7: {"Losers TOP8"},
-            -8: {"Losers Quarter-Final"}, -9: {"Losers Semi-Final"},
-            -10: {"Losers Final"}}
+        assert names == REAL_GROUP_ROUND_NAMES
         # One lookup for the group, remembered for the rest.
         assert provider.QueryRequests.asked == [
             ("PhaseGroupSetsQuery", 1,
@@ -2797,6 +2849,48 @@ class TestLosersRoundOffset:
             -8, "Losers Round 5", group=7, numSeeds=1215))["round_name"]
         assert named == numbered == "Losers TOP384"
 
+    def test_the_last_sets_name_the_rounds_as_the_set_list(self):
+        """A player's last sets (the Statistics page's, the board's
+        last_sets) by the set list's rule, as a set's own fetch: the
+        offset remembered, never looked up. The 18-entrant pool of a
+        1215-entrant phase: its Losers Quarter-Final keeps its name until
+        the offset (3) is known, then converts from its real round (5) as
+        a "Losers Round 5" would."""
+        provider = _make_provider(numEntrants=1215)
+        provider.url = "https://www.start.gg/tournament/t/event/e"
+
+        def node(id_, round_, text):
+            data = self._set(round_, text, group=7, numSeeds=1215)
+            data.update({"id": id_, "winnerId": 1, "slots": [
+                {"entrant": {"initialSeedNum": seed, "participants": [
+                    {"player": {"id": pid, "prefix": "",
+                                "gamerTag": f"Player {pid}"}}]}}
+                for pid, seed in ((1, 1), (2, 5))]})
+            data["phaseGroup"]["displayIdentifier"] = "1"
+            return data
+        nodes = [node(1, -7, "Losers Round 4"),
+                 node(2, -8, "Losers Quarter-Final")]
+        asked = []
+
+        def query(*a, **k):
+            asked.append(k["jsonParams"]["operationName"])
+            return {"data": {"event": {"sets": {
+                "nodes": copy.deepcopy(nodes)}}}}
+        provider.QueryRequests = query
+        answered = []
+        callback = types.SimpleNamespace(emit=answered.append)
+
+        provider.GetLastSets(1, "1", callback, None, None)
+        assert [row["round_name"] for row in answered[-1]["last_sets"]] \
+            == ["Losers TOP512", "Losers Quarter-Final"]
+        provider._losersOffsets["7"] = StartGGDataProvider.LosersRoundOffset(
+            POOL_18)
+        assert provider._losersOffsets["7"] == 3
+        provider.GetLastSets(1, "1", callback, None, None)
+        assert [row["round_name"] for row in answered[-1]["last_sets"]] \
+            == ["Losers TOP512", "Losers TOP384"]
+        assert asked == ["PlayerLastSetsQuery"] * 2
+
 
 def _losers_ladder(entrants):
     return [entrants] + [v for v in StartGGDataProvider.LosersTopLadder
@@ -2833,3 +2927,35 @@ def test_a_final_brackets_losers_side_names_each_round_once(entrants, offset):
     for index, name in enumerate(names[:-3], start=1):
         assert name == StartGGDataProvider.TranslateRoundName(
             f"Losers Round {index}", entrants)
+
+
+# The fields the board's round name is made of (RoundNameOf): a query
+# without them names its rounds as start.gg does, and nothing says so.
+_QUERY_DIR = PROJECT_ROOT / "src" / "TournamentDataProvider"
+
+
+def _query_text(name):
+    return " ".join(
+        (_QUERY_DIR / name).read_text(encoding="utf-8").split())
+
+
+def test_the_analysis_query_asks_for_the_groups_phase():
+    text = _query_text("StartGGAnalysisPhaseGroupQuery.txt")
+    phase = re.search(r"phaseGroup\(id: \$id\) \{ phase \{ ([^{}]*) \}", text)
+    assert phase is not None
+    assert {"numSeeds", "bracketType"} <= set(phase.group(1).split())
+
+
+def test_the_last_sets_query_asks_for_the_round_and_its_phase():
+    text = _query_text("StartGGPlayerLastSetsQuery.txt")
+    nodes = re.search(r"sets\([^)]*\) \{ nodes \{ (.*) \} \} \} \}$", text)
+    assert nodes is not None
+    # The set's own fields: its slots' nested braces taken out.
+    fields = nodes.group(1)
+    while re.search(r"\{[^{}]*\}", fields):
+        fields = re.sub(r"(\w+) \{[^{}]*\}", r"\1", fields, count=1)
+    assert {"round", "fullRoundText", "phaseGroup"} <= set(fields.split())
+    group = re.search(r"phaseGroup \{ ([^{}]*) phase \{ ([^{}]*) \}", text)
+    assert group is not None
+    assert "id" in group.group(1).split()
+    assert {"numSeeds", "bracketType"} <= set(group.group(2).split())
