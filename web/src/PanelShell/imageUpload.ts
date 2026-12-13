@@ -1,5 +1,5 @@
-// An image a React panel sends to /api/v1 (ADR-005 S4e's Stream page;
-// shared with the Event page since S4g): a file the operator chose, read as
+// An image a React panel sends to /api/v1 (ADR-005 S4e's stream cards;
+// shared with the tournament cards since S4g, both on the Setup page): a file the operator chose, read as
 // a data URL and sent in a JSON body. The server checks, scales and saves
 // it (core/ImageImport.py); the page only refuses what the server would
 // refuse for its size, before reading it.

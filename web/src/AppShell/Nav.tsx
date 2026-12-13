@@ -14,8 +14,8 @@ import {
 } from "../PluginsPage/pluginSelection";
 
 // The AppShell's navigation (ADR-005 S-final SF-5a-3): the Qt sidebar's
-// items under their headings, the page shown highlighted (crimson tint,
-// brand text). A menu page (Settings, the guides, About, the game assets
+// items under their headings (the Setup page's section has none), the page
+// shown highlighted (crimson tint, brand text). A menu page (Settings, the guides, About, the game assets
 // page) is none of them: nothing is highlighted then. An item moves the
 // router (hostApi's navigateToPanel: no reload, the URL's query kept).
 // Every item always shows: the archive clipper's too, whose page installs
@@ -83,11 +83,16 @@ export function Nav({panel, go, plugins}: {
              sx={{flex: 1, minHeight: 0, overflowY: "auto", px: 1,
                   pt: 0, pb: "10px"}}>
             {NAV_SECTIONS.map((section) => {
-                const headingId = `app-nav-${section.heading}`;
+                const {heading} = section;
+                const headingId = `app-nav-${heading}`;
                 return (
-                    <List key={section.heading} dense disablePadding
-                          aria-labelledby={headingId}
-                          subheader={(
+                    <List key={heading ?? section.items[0]?.panel}
+                          dense disablePadding
+                          aria-labelledby={heading ? headingId : undefined}
+                          aria-label={heading ? undefined
+                              : i18n.t(section.items[0]?.label ?? "")}
+                          sx={heading ? undefined : {mt: "10px"}}
+                          subheader={heading ? (
                               <ListSubheader
                                   id={headingId}
                                   disableSticky
@@ -99,9 +104,9 @@ export function Nav({panel, go, plugins}: {
                                        lineHeight: 1.4,
                                        mt: "10px",
                                        mb: "3px"}}>
-                                  {i18n.t(section.heading)}
+                                  {i18n.t(heading)}
                               </ListSubheader>
-                          )}>
+                          ) : undefined}>
                         {section.items.map((item) => {
                             const isPlugins = item.panel === "plugins";
                             const current = item.panel === panel
@@ -120,7 +125,7 @@ export function Nav({panel, go, plugins}: {
                                     }}/>
                             );
                         })}
-                        {section.heading === PLUGINS_HEADING
+                        {heading === PLUGINS_HEADING
                             && plugins.map((row) => (
                                 <NavButton
                                     key={`plugin:${row.id}`}

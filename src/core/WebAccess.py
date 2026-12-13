@@ -733,7 +733,9 @@ def FramedElsewhere(fetchDest, fetchSite):
 # routes the same names (web/src/PanelShell/registry.tsx; the two lists
 # are compared by tests/test_web_access.py). "shell-check" is the empty page
 # that checks the panel shell itself (S4a); "commentary" is the caster
-# line-up (S4b); "stream" is 配信設定 (S4e); "event" is 大会情報 (S4g);
+# line-up (S4b); "setup" is 事前設定 (the tournament, the battle format and the
+# stream channels in one page: S4g's 大会情報 and S4e's 配信設定 merged, with the
+# sidebar header's tournament / game / battle format / modded content);
 # "top8" is the Top 8 display settings (S4i); "stats" is 統計情報, the
 # tournament's match list included (S4k);
 # "statsPreview" is 統計情報表示設定 (S4l); "effects" is 演出設定 (the winner popup);
@@ -753,8 +755,7 @@ def FramedElsewhere(fetchDest, fetchSite):
 WEB_PANELS = frozenset({
     "shell-check",
     "commentary",
-    "stream",
-    "event",
+    "setup",
     "top8",
     "stats",
     "statsPreview",

@@ -49,10 +49,14 @@ def test_the_tables_are_panels_and_the_legacy_one_is_fixed():
         "top8", "commentary", "statsPreview", "stats", "playerBrowser")
     assert state.MENU_PAGES == (
         "settings", "api", "companion", "obs", "about", "assets")
+    # "event" and "stream" are no panels since the Setup page took both in:
+    # a saved index naming them opens the Setup page (DEFAULT_PANEL).
+    merged = {"event", "stream"}
     for panel in (*state.LEGACY_SIDEBAR_PANELS, *state.MENU_PAGES):
-        assert WebAccess.IsWebPanel(panel), panel
+        assert WebAccess.IsWebPanel(panel) == (panel not in merged), panel
     assert set(state.LEGACY_SIDEBAR_PANELS).isdisjoint(state.MENU_PAGES)
-    assert state.DEFAULT_PANEL == state.LEGACY_SIDEBAR_PANELS[0]
+    assert state.DEFAULT_PANEL == "setup"
+    assert WebAccess.IsWebPanel(state.DEFAULT_PANEL)
     # The panel shell's empty page is a panel, never one to reopen on.
     assert WebAccess.IsWebPanel(state.SHELL_CHECK_PAGE)
     assert not state.IsReopenable(state.SHELL_CHECK_PAGE)
@@ -62,10 +66,10 @@ def test_the_tables_are_panels_and_the_legacy_one_is_fixed():
 @pytest.mark.parametrize("index, panel", [
     (0, "event"), (4, "thumbnail"), (10, "playerBrowser"), ("7", "commentary"),
     # Out of the table (a menu page's index was never saved; Settings was
-    # the first after the items), or not a number: the first item, as the Qt
-    # window stayed on it.
-    (11, "event"), (-1, "event"), (99, "event"), ("x", "event"),
-    (None, "event"), (True, "event")])
+    # the first after the items), or not a number: DEFAULT_PANEL (the first
+    # item, as the Qt window stayed on its first).
+    (11, "setup"), (-1, "setup"), (99, "setup"), ("x", "setup"),
+    (None, "setup"), (True, "setup")])
 def test_the_qt_sidebars_index_names_its_item(index, panel):
     assert state.LegacyPanel(index) == panel
 
@@ -89,10 +93,23 @@ def test_a_page_saved_already_wins_over_the_qt_sidebars_index():
 
 
 @pytest.mark.parametrize("saved", [None, "settings", "about", "shell-check",
-                                   "unknown", 3, ""])
+                                   "unknown", 3, "",
+                                   # The pages the Setup page replaced.
+                                   "event", "stream"])
 def test_a_page_not_to_reopen_on_opens_the_first(saved):
     settings = _Settings({} if saved is None else {"lastPanel": saved})
-    assert state.RestorePanel(settings) == "event"
+    assert state.RestorePanel(settings) == "setup"
+
+
+@pytest.mark.parametrize("index, legacy", [(0, "event"), (1, "stream")])
+def test_a_qt_index_naming_a_replaced_page_opens_the_setup_page(index, legacy):
+    # The table is what the Qt sidebar saved, so it still names the pages the
+    # Setup page replaced; they are not reopenable, so the window opens on
+    # DEFAULT_PANEL.
+    settings = _Settings({"sidebarIndex_v22": index})
+    assert state.RestorePanel(settings) == "setup"
+    assert settings.values == {"lastPanel": legacy}
+    assert state.RestorePanel(settings) == "setup"
 
 
 @pytest.mark.parametrize("legacy, collapsed", [
@@ -114,11 +131,13 @@ def test_a_collapse_saved_already_wins_and_none_is_shown():
 
 
 def test_a_menu_page_keeps_the_page_before_it():
-    assert state.RememberedPanel("stream", "event") == "stream"
+    assert state.RememberedPanel("board", "setup") == "board"
     for menu in state.MENU_PAGES:
-        assert state.RememberedPanel(menu, "stream") == "stream"
-    assert state.RememberedPanel("not-a-panel", "stream") == "stream"
-    assert state.RememberedPanel("shell-check", "stream") == "stream"
+        assert state.RememberedPanel(menu, "board") == "board"
+    assert state.RememberedPanel("not-a-panel", "board") == "board"
+    assert state.RememberedPanel("shell-check", "board") == "board"
+    # The pages the Setup page replaced are not remembered either.
+    assert state.RememberedPanel("event", "board") == "board"
 
 
 class _CountingSettings(_Settings):

@@ -18,8 +18,9 @@ export interface NavItem {
 }
 
 export interface NavSection {
-    // The heading's i18next key.
-    heading: string;
+    // The heading's i18next key (none: the section, the Setup page's, has no
+    // heading).
+    heading?: string;
     items: NavItem[];
 }
 

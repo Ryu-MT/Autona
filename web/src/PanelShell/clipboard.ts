@@ -1,7 +1,7 @@
 import {withDeadline} from "./requests";
 
 // The React panels' clipboard (the Commentary page's OBS URL, S4b; the
-// Stream page's title and thumbnail, S4e).
+// Setup page's stream title and thumbnail, S4e).
 
 export async function copyText(text: string): Promise<boolean> {
     try {

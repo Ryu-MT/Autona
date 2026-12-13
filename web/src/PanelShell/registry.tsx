@@ -1,8 +1,7 @@
 import React from "react";
 import ShellCheckPage from "./ShellCheckPage";
 import CommentaryPage from "../CommentaryPage";
-import StreamPage from "../StreamPage";
-import EventPage from "../EventPage";
+import SetupPage from "../SetupPage";
 import Top8Page from "../Top8Page";
 import StatsPage from "../StatsPage";
 import StatsPreviewPage from "../StatsPreviewPage";
@@ -25,8 +24,9 @@ import PluginsPage from "../PluginsPage";
 // same panels as WEB_PANELS in src/core/WebAccess.py, which decides what the
 // server serves (tests/test_web_access.py compares the two). "shell-check"
 // is the empty page that checks the shell itself (ADR-005 S4a);
-// "commentary" the caster line-up (S4b); "stream" 配信設定 (S4e); "event"
-// 大会情報 (S4g); "top8" Top 8 表示設定 (S4i); "stats" 統計情報 and the
+// "commentary" the caster line-up (S4b); "setup" 事前設定 (the tournament,
+// the battle format and the stream channels in one page: S4g's 大会情報 and
+// S4e's 配信設定 merged); "top8" Top 8 表示設定 (S4i); "stats" 統計情報 and the
 // tournament's match list (S4k); "statsPreview" 統計情報表示設定 (S4l); "effects" 演出設定 (the winner popup);
 // "playerBrowser" 選手リスト (S4n); "thumbnail" サムネイル (S4p); "result"
 // 大会リザルト (S4r); "board" スコアボード設定 (S4s); "scoreboard" スコアボード入力
@@ -38,8 +38,7 @@ import PluginsPage from "../PluginsPage";
 export const PANELS: Record<string, React.ComponentType> = {
     "shell-check": ShellCheckPage,
     "commentary": CommentaryPage,
-    "stream": StreamPage,
-    "event": EventPage,
+    "setup": SetupPage,
     "top8": Top8Page,
     "stats": StatsPage,
     "statsPreview": StatsPreviewPage,

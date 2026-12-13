@@ -4,9 +4,14 @@ SF-5a-3 / SF-5b-3).
 /web/app/<panel> (web/src/AppShell) is the desktop's frame: the sidebar's
 navigation, its operations header and its Help & Settings footer. SF-5a-3
 held it to the Qt frame's; SF-5b-3 deleted the Qt frame (the window is one
-shared view showing /web/app/<panel>), so NAVIGATION below is the frozen copy
-of the deleted Window._navSections: the sections, order, panels, icons and
-the words (as their Qt translations' (context, source)). The menu pages are
+shared view showing /web/app/<panel>), so NAVIGATION below is the copy of
+the deleted Window._navSections as it stands today: the sections, order,
+panels, icons and the words (as their Qt translations' (context, source)).
+It differs from the Qt sidebar's in the first section only: the Setup page
+took the "Tournament Info" and "Stream Settings" items in, and the section
+lost its heading (None below: no word to match); its one label is the old
+section heading's word ("Setup"). The Qt sidebar's own item order is
+LEGACY_SIDEBAR_PANELS. The menu pages are
 src/AutonaWindowState.py's MENU_PAGES (the pages the window does not reopen
 at the next start). Every word the AppShell shares with the old Qt frame, in
 English and Japanese, is still what the Qt frame showed (i18next's app_*
@@ -37,12 +42,6 @@ LOCALES = ROOT / "web" / "src" / "i18n" / "locales"
 SHARED_WORDS = {
     "app_show_sidebar": ("app", "Show sidebar"),
     "app_set_tournament": ("app", "Set tournament"),
-    "app_unset_tournament": ("app", "Unset tournament"),
-    "app_set_tournament_url": ("app", "Set tournament URL"),
-    "app_confirm": ("app", "Confirm"),
-    "app_unset_confirm": (
-        "app", "Start.gg との接続を解除します。よろしいですか？"),
-    "app_select_game": ("app", "Select game title"),
     "app_add_game_assets": ("app", "Add game assets"),
     "app_modded_content": ("app", "Modded content"),
     "app_help_settings": ("app", "Help & Settings"),
@@ -59,13 +58,13 @@ SHARED_WORDS = {
 }
 
 
-# The deleted Qt sidebar's navigation (Window._navSections up to SF-5b-3),
-# frozen: [(heading, [(panel, icon, label), ...]), ...], the heading and the
-# label as their QApplication.translate() calls' (context, source).
+# The deleted Qt sidebar's navigation (Window._navSections up to SF-5b-3)
+# with the Setup page's change: [(heading, [(panel, icon, label), ...]), ...],
+# the heading (None: the section has none) and the label as their
+# QApplication.translate() calls' (context, source).
 NAVIGATION = [
-    (("app", "Setup"), [
-        ("event", "tournament.svg", ("app", "Tournament Info")),
-        ("stream", "megaphone.svg", ("app", "Stream Settings")),
+    (None, [
+        ("setup", "tournament.svg", ("app", "Setup")),
     ]),
     (("app", "ScoreboardCategory"), [
         ("scoreboard", "scoreboard.svg", ("app", "Scoreboard")),
@@ -113,13 +112,6 @@ ADDED_SECTIONS = [
 QT_WORDS = {
     ("app", "Show sidebar"): ("Show sidebar", "サイドバーを表示"),
     ("app", "Set tournament"): ("Set tournament", "大会を選ぶ"),
-    ("app", "Unset tournament"): ("Unset tournament", "大会の設定を解除"),
-    ("app", "Set tournament URL"): ("Set tournament URL", "大会のURLを貼る"),
-    ("app", "Confirm"): ("Confirm", "確認"),
-    ("app", "Start.gg との接続を解除します。よろしいですか？"): (
-        "Disconnect from Start.gg. Are you sure?",
-        "Start.gg との接続を解除します。よろしいですか？"),
-    ("app", "Select game title"): ("Select game title", "ゲームを選ぶ"),
     ("app", "Add game assets"): ("Add game assets", "ゲームアセットを追加"),
     ("app", "Modded content"): ("Modded content", "MODコンテンツ"),
     ("app", "Help & Settings"): ("Help & Settings", "ヘルプ＆設定"),
@@ -138,8 +130,6 @@ QT_WORDS = {
         "Event support inquiries", "イベント運営支援のご相談"),
     ("app", "About Autona"): ("About Autona", "Autona について"),
     ("app", "Setup"): ("Setup", "事前設定"),
-    ("app", "Tournament Info"): ("Tournament Info", "大会情報設定"),
-    ("app", "Stream Settings"): ("Stream Settings", "配信チャンネル設定"),
     ("app", "ScoreboardCategory"): ("Scoreboard", "スコアボード"),
     ("app", "Scoreboard"): ("Scoreboard", "スコアボード入力"),
     ("app", "Board"): ("Board", "スコアボード設定"),
@@ -154,6 +144,13 @@ QT_WORDS = {
     ("app", "Statistics"): ("Statistics", "統計情報"),
     ("app", "Player List"): ("Player List", "選手一覧"),
 }
+
+# The deleted Qt sidebar's items in its order, frozen: what its saved index
+# (sidebarIndex_v22) counted. "event" and "stream" are the two the Setup page
+# replaced.
+LEGACY_SIDEBAR_PANELS = [
+    "event", "stream", "scoreboard", "board", "thumbnail", "result", "top8",
+    "commentary", "statsPreview", "stats", "playerBrowser"]
 
 # The deleted Window.MENU_PAGES, frozen (now AutonaWindowState.MENU_PAGES).
 MENU_PAGES = ["settings", "api", "companion", "obs", "about", "assets"]
@@ -179,7 +176,8 @@ def _qt_translations(language):
 def test_the_frozen_words_are_every_shared_one():
     shared = set(SHARED_WORDS.values())
     for heading, items in NAVIGATION:
-        shared.add(heading)
+        if heading is not None:
+            shared.add(heading)
         shared.update(label for _key, _icon, label in items)
     assert shared == set(QT_WORDS)
 
@@ -198,6 +196,10 @@ def test_the_navigation_is_the_qt_sidebars():
         for _heading, items in ADDED_SECTIONS]
     assert [section["heading"] for section in table[len(NAVIGATION):]] == [
         heading for heading, _items in ADDED_SECTIONS]
+    # A section's heading is a word only where the frozen copy has one.
+    assert [section.get("heading") is None for section in
+            table[:len(NAVIGATION)]] == [
+        heading is None for heading, _items in NAVIGATION]
     added = {(item["panel"], item["icon"], item["label"],
               item.get("requires"))
              for section in table for item in section["items"]
@@ -219,7 +221,8 @@ def test_the_navigations_words_are_the_qt_sidebars(language):
     words = _locale(language)
     translations = _qt_translations(language)
     for section, (heading, items) in zip(table, qt):
-        assert words[section["heading"]] == translations[heading], heading
+        if heading is not None:
+            assert words[section["heading"]] == translations[heading], heading
         for item, (_key, _icon, label) in zip(section["items"], items):
             assert words[item["label"]] == translations[label], label
 
@@ -238,7 +241,8 @@ def test_both_languages_have_every_app_word():
     assert en == ja
     used = set(SHARED_WORDS)
     for section in _nav_table():
-        used.add(section["heading"])
+        if "heading" in section:
+            used.add(section["heading"])
         used.update(item["label"] for item in section["items"])
     assert used <= en
 
@@ -264,16 +268,16 @@ def test_the_legacy_index_table_is_the_deleted_sidebars():
     # in this order (AutonaWindowState migrates it once). Held to the frozen
     # copy, not to navSections.json: the table reads what that sidebar
     # saved, and stays as it is whatever the AppShell's navigation becomes.
-    assert list(AutonaWindowState.LEGACY_SIDEBAR_PANELS) == [
-        panel for _heading, items in NAVIGATION
-        for panel, _icon, _label in items]
+    assert list(AutonaWindowState.LEGACY_SIDEBAR_PANELS) == (
+        LEGACY_SIDEBAR_PANELS)
 
 
 def test_every_icon_is_served():
     icons = {item["icon"] for section in _nav_table()
              for item in section["items"]}
     # The header's and the footer's (the Qt sidebar's too).
-    icons |= {"menu.svg", "tournament.svg", "gamepad.svg", "settings.svg",
+    icons |= {"sidebar_hide.svg", "sidebar_show.svg", "tournament.svg",
+              "settings.svg",
               "chevron_down.svg", "update_circle.svg"}
     for icon in sorted(icons):
         assert (ROOT / "assets" / "icons" / icon).is_file(), icon

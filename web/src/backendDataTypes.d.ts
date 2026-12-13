@@ -161,7 +161,7 @@ export interface AutonaState {
         initial_load?: boolean;
         numEntrants?: number;
     };
-    /** Broadcast-scoped settings, owned by the 配信設定 panel. */
+    /** Broadcast-scoped settings, owned by the Setup page's stream cards. */
     stream?: {
         /** 配信先: the broadcast channel URL. */
         url?: string;

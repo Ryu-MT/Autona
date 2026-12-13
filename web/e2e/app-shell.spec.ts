@@ -2,40 +2,21 @@ import {APIRequestContext, expect, Page, test, WebSocketRoute} from "@playwright
 import {keepLocal, serverUrl} from "./server";
 
 // The AppShell (ADR-005 S-final SF-5a-3): /web/app/<panel> on the headless
-// app -- the panel's page inside the navigation, the header (tournament,
-// game, battle format) and the footer (Help & Settings, what the app is busy
-// with). The headless app has no shell secret, so this is the browser's
-// AppShell: no shell request is offered. It has no games (user_data/games is
-// empty) and loads no tournament: the game list and the game write are
-// stubbed, the tournament set is a refused URL. Checked through text, the
-// DOM and the API, never screenshots.
+// app -- the panel's page inside the navigation, the header (the collapse
+// button; the tournament, game and battle format are the Setup page's:
+// setup.spec.ts) and the footer (Help & Settings, what the app is busy with).
+// The headless app has no shell secret, so this is the browser's AppShell: no
+// shell request is offered. Checked through text, the DOM and the API, never
+// screenshots.
 
 let pageErrors: string[] = [];
 
-async function tournamentInfo(request: APIRequestContext) {
-    const response = await request.get(serverUrl("/api/v1/state"));
-    expect(response.ok()).toBe(true);
-    return (await response.json()).data?.tournamentInfo ?? {};
-}
-
-async function battleFormat(request: APIRequestContext) {
-    const response = await request.get(serverUrl("/api/v1/battle-format"));
-    expect(response.ok()).toBe(true);
-    return (await response.json()).data.format;
-}
-
-async function setFormat(request: APIRequestContext, format: string) {
-    expect((await request.put(serverUrl("/api/v1/battle-format"),
-                              {data: {format}})).ok()).toBe(true);
-}
-
-// The tests share one app: no tournament, no tournament name, 1v1.
+// The tests share one app: no tournament, no tournament name.
 async function reset(request: APIRequestContext) {
     expect((await request.delete(serverUrl("/api/v1/tournament"))).ok())
         .toBe(true);
     expect((await request.patch(serverUrl("/api/v1/tournament/info"),
                                 {data: {tournamentName: ""}})).ok()).toBe(true);
-    await setFormat(request, "singles");
 }
 
 // What is laid out wider than the view: the page itself, a control past the
@@ -99,44 +80,55 @@ test.afterEach(async ({request}) => {
 });
 
 test("the page shows inside the frame, the item highlighted", async ({page}) => {
-    await page.goto(serverUrl("/web/app/event"));
+    await page.goto(serverUrl("/web/app/setup"));
 
-    await expect(page).toHaveTitle("Autona Tournament info");
+    await expect(page).toHaveTitle("Autona Setup");
     await expect(page.getByRole("region", {
         name: "Tournament (start.gg / Hivee)", exact: true})).toBeVisible();
-    const current = navigation(page).getByRole("button", {name: "Tournament Info"});
+    const current = navigation(page).getByRole("button", {name: "Setup", exact: true});
     await expect(current).toHaveAttribute("aria-current", "page");
-    await expect(page.getByTestId("app-tournament")).toHaveText("Set tournament");
-    await expect(page.getByTestId("app-tournament"))
-        .toHaveAttribute("data-attention", "true");
+    // The header names the tournament and the game; the controls are the page's.
+    await expect(page.getByTestId("app-tournament")).toContainText("No tournament");
+    await expect(page.getByTestId("app-tournament")).toContainText("No game");
+    await expect(page.getByTestId("app-game")).toHaveCount(0);
+    await expect(page.getByRole("button", {name: "Hide sidebar"})).toBeVisible();
     await expect(page.getByTestId("app-help")).toHaveText("Help & Settings");
 });
 
+test("the header's text opens the Setup page", async ({page}) => {
+    await page.goto(serverUrl("/web/app/scoreboard"));
+
+    await page.getByTestId("app-tournament").click();
+
+    await expect(page).toHaveTitle("Autona Setup");
+    expect(new URL(page.url()).pathname).toBe("/web/app/setup");
+});
+
 test("as the desktop's view would open it: in its language", async ({page}) => {
-    await page.goto(serverUrl("/web/app/event?desktop=1&lng=ja"));
+    await page.goto(serverUrl("/web/app/setup?desktop=1&lng=ja"));
 
     await expect(page.locator("html")).toHaveAttribute("lang", "ja");
     await expect(page.getByRole("navigation", {name: "ナビゲーション"})
-        .getByRole("button", {name: "大会情報設定"}))
+        .getByRole("button", {name: "事前設定"}))
         .toHaveAttribute("aria-current", "page");
     await expect(page.getByTestId("app-help")).toHaveText("ヘルプ＆設定");
 });
 
 test("the navigation moves between pages without a reload", async ({page}) => {
-    await page.goto(serverUrl("/web/app/event?lng=en"));
-    await expect(page).toHaveTitle("Autona Tournament info");
+    await page.goto(serverUrl("/web/app/setup?lng=en"));
+    await expect(page).toHaveTitle("Autona Setup");
     // Gone if the page reloads.
     await page.evaluate(() => { (window as any).__sameDocument = true; });
 
-    await navigation(page).getByRole("button", {name: "Stream Settings"}).click();
-    await expect(page).toHaveTitle("Autona Stream settings");
-    expect(new URL(page.url()).pathname).toBe("/web/app/stream");
+    await navigation(page).getByRole("button", {name: "Scoreboard", exact: true}).click();
+    await expect(page).toHaveTitle("Autona Scoreboard");
+    expect(new URL(page.url()).pathname).toBe("/web/app/scoreboard");
     expect(new URL(page.url()).search).toBe("?lng=en");
 
     // What the desktop's view runs keeps the AppShell too.
-    await page.evaluate(() => (window as any).autonaPanelShell.navigate("scoreboard"));
-    await expect(page).toHaveTitle("Autona Scoreboard");
-    expect(new URL(page.url()).pathname).toBe("/web/app/scoreboard");
+    await page.evaluate(() => (window as any).autonaPanelShell.navigate("setup"));
+    await expect(page).toHaveTitle("Autona Setup");
+    expect(new URL(page.url()).pathname).toBe("/web/app/setup");
 
     // A menu page highlights no item.
     await page.getByTestId("app-help").click();
@@ -146,104 +138,6 @@ test("the navigation moves between pages without a reload", async ({page}) => {
     await expect(navigation(page).locator("[aria-current]")).toHaveCount(0);
 
     expect(await page.evaluate(() => (window as any).__sameDocument)).toBe(true);
-});
-
-test("the tournament dialog sends the URL with force, and says the refusal", async ({page, request}) => {
-    const sent: unknown[] = [];
-    page.on("request", (request) => {
-        if (request.method() === "POST"
-                && new URL(request.url()).pathname === "/api/v1/tournament") {
-            sent.push(request.postDataJSON());
-        }
-    });
-    await page.goto(serverUrl("/web/app/event"));
-
-    await page.getByTestId("app-tournament").click();
-    await page.getByRole("menuitem", {name: "Set tournament", exact: true}).click();
-    const dialog = page.getByRole("dialog", {name: "Set tournament URL"});
-    await dialog.getByRole("textbox", {name: "Tournament URL"})
-        .fill("https://example.invalid/not-an-event");
-    await dialog.getByRole("button", {name: "OK"}).click();
-
-    await expect(dialog.getByText(/^Enter the URL of a start\.gg event/))
-        .toBeVisible();
-    expect(sent).toEqual([{url: "https://example.invalid/not-an-event",
-                           force: true}]);
-    expect((await tournamentInfo(request)).url).toBe("");
-    await dialog.getByRole("button", {name: "Cancel"}).click();
-    await expect(dialog).toHaveCount(0);
-});
-
-test("unsetting the tournament asks first, then clears it", async ({page, request}) => {
-    expect((await request.patch(serverUrl("/api/v1/tournament/info"),
-                                {data: {tournamentName: "E2E Cup"}})).ok())
-        .toBe(true);
-    await page.goto(serverUrl("/web/app/event"));
-    const button = page.getByTestId("app-tournament");
-    await expect(button).toHaveText("E2E Cup");
-    await expect(button).toHaveAttribute("data-attention", "false");
-
-    await button.click();
-    await page.getByRole("menuitem", {name: "Unset tournament"}).click();
-    const confirm = page.getByRole("dialog", {name: "Confirm"});
-    await expect(confirm).toContainText("Disconnect from Start.gg. Are you sure?");
-    await confirm.getByRole("button", {name: "Disconnect", exact: true}).click();
-
-    await expect.poll(async () => (await tournamentInfo(request)).tournamentName)
-        .toBe("");
-    await expect(button).toHaveText("Set tournament");
-});
-
-test("a game picked is POST /game; the games are by name", async ({page}) => {
-    const sent: unknown[] = [];
-    await page.route("**/api/v1/games", (route) => route.fulfill({
-        status: 200, contentType: "application/json",
-        body: JSON.stringify({ok: true, data: {
-            zeta: {name: "Zeta Fighters"}, alpha: {name: "Alpha Brawl"}}}),
-    }));
-    // Not the headless app's: it has no such game (404).
-    await page.route("**/api/v1/game", (route) => {
-        if (route.request().method() !== "POST") {
-            return route.continue();
-        }
-        sent.push(route.request().postDataJSON());
-        return route.fulfill({
-            status: 202, contentType: "application/json",
-            body: JSON.stringify({ok: true, data: {accepted: true}})});
-    });
-    await page.goto(serverUrl("/web/app/event"));
-    const button = page.getByTestId("app-game");
-    await expect(button).toHaveText("Select game title");
-    await expect(button).toHaveAttribute("data-attention", "true");
-
-    await button.click();
-    const menu = page.getByRole("menu");
-    await expect(menu.getByRole("menuitem")).toHaveText(
-        ["Alpha Brawl", "Zeta Fighters", "Add game assets"]);
-    await menu.getByRole("menuitem", {name: "Zeta Fighters"}).click();
-
-    await expect.poll(() => sent).toEqual([{codename: "zeta"}]);
-
-    await button.click();
-    await page.getByRole("menuitem", {name: "Add game assets"}).click();
-    expect(new URL(page.url()).pathname).toBe("/web/app/assets");
-});
-
-test("the battle format switched in the header is the app's", async ({page, request}) => {
-    await page.goto(serverUrl("/web/app/event"));
-    const group = page.getByRole("group", {name: "Battle format"});
-    await expect(group.getByRole("button", {name: "1v1"}))
-        .toHaveAttribute("aria-pressed", "true");
-
-    await group.getByRole("button", {name: "Team"}).click();
-    await expect.poll(() => battleFormat(request)).toBe("team");
-    await expect(group.getByRole("button", {name: "Team"}))
-        .toHaveAttribute("aria-pressed", "true");
-
-    // Switched elsewhere: followed (the `battle_format` notice).
-    await setFormat(request, "crew");
-    await expect(group.getByRole("button", {name: "Crew"}))
-        .toHaveAttribute("aria-pressed", "true");
 });
 
 test("the footer shows the app's job from the `status` event", async ({page}) => {
@@ -262,7 +156,7 @@ test("the footer shows the app's job from the `status` event", async ({page}) =>
         });
         socket = ws;
     });
-    await page.goto(serverUrl("/web/app/event"));
+    await page.goto(serverUrl("/web/app/setup"));
     const status = page.getByTestId("app-status");
     await expect(status).toHaveAttribute("role", "status");
     await expect.poll(() => told).toBe(true);
@@ -286,7 +180,7 @@ test("in a browser the Help menu has no shell request and links the addresses", 
             shellRequests.push(request.url());
         }
     });
-    await page.goto(serverUrl("/web/app/event"));
+    await page.goto(serverUrl("/web/app/setup"));
 
     await page.getByTestId("app-help").click();
     const menu = page.getByRole("menu");
@@ -311,8 +205,8 @@ for (const width of [800, 900, 1000, 1096, 1280]) {
     test(`nothing is laid out past the view at ${width} px`, async ({page}) => {
         test.setTimeout(120_000);
         await page.setViewportSize({width, height: 800});
-        const panels = width === 1280 ? ["event", "scoreboard", "settings"]
-            : width === 800 ? ["event", "scoreboard", "settings", ...TWO_PANE_PAGES]
+        const panels = width === 1280 ? ["setup", "scoreboard", "settings"]
+            : width === 800 ? ["setup", "scoreboard", "settings", ...TWO_PANE_PAGES]
                 : TWO_PANE_PAGES;
         for (const panel of panels) {
             await page.goto(serverUrl(`/web/app/${panel}`));
@@ -332,7 +226,10 @@ for (const width of [800, 900, 1000, 1096, 1280]) {
 }
 
 test("only the allowed panels are AppShell pages", async ({request}) => {
-    expect((await request.get(serverUrl("/web/app/event"))).status()).toBe(200);
+    expect((await request.get(serverUrl("/web/app/setup"))).status()).toBe(200);
+    // The pages the Setup page replaced: no alias.
+    expect((await request.get(serverUrl("/web/app/event"))).status()).toBe(404);
+    expect((await request.get(serverUrl("/web/app/stream"))).status()).toBe(404);
     expect((await request.get(serverUrl("/web/app/elsewhere"))).status()).toBe(404);
     expect((await request.get(serverUrl("/web/app/designer"))).status()).toBe(404);
 });

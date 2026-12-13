@@ -12,11 +12,11 @@ export interface BattleFormat {
 
 // The battle format in force, for a page whose OBS URL follows it (team and
 // crew are other boards: ?scoreboardNumber=). Read on mount, on each Socket.IO
-// `battle_format` notice (the header's switch is on this same page, so no
-// focus or visibility change comes with it), and when the page is shown again
-// or its window has the focus back (a notice missed while the connection was
-// down). null until a read succeeds -- callers show board 1's URL then; a
-// failed read keeps what was read before.
+// `battle_format` notice (the Setup page's switch is another page, but a
+// client that has both open gets no focus or visibility change), and when
+// the page is shown again or its window has the focus back (a notice missed
+// while the connection was down). null until a read succeeds -- callers
+// show board 1's URL then; a failed read keeps what was read before.
 export function useBattleFormat(): BattleFormat | null {
     const [format, setFormat] = React.useState<BattleFormat | null>(null);
     const [reads, setReads] = React.useState(0);

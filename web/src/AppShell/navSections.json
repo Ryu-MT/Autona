@@ -1,7 +1,6 @@
 [
-    {"heading": "app_setup", "items": [
-        {"panel": "event", "icon": "tournament.svg", "label": "app_tournament_info"},
-        {"panel": "stream", "icon": "megaphone.svg", "label": "app_stream_settings"}
+    {"items": [
+        {"panel": "setup", "icon": "tournament.svg", "label": "app_setup"}
     ]},
     {"heading": "app_scoreboard_category", "items": [
         {"panel": "scoreboard", "icon": "scoreboard.svg", "label": "app_scoreboard"},

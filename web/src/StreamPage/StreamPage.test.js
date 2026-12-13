@@ -6,10 +6,12 @@ import {autonaStore} from "../redux/store";
 import {autonaStateSlice} from "../redux/autonaState";
 import {STATE_FIELD_DEBOUNCE_MS} from "../PanelShell/useStateField";
 import {PanelShellContext} from "../PanelShell/context";
-import StreamPage from "./index";
+import {FeedbackProvider} from "../ScoreboardPage/Feedback";
+import {StreamContent} from "./index";
 import {ChannelDialog} from "./Dialogs";
 
-// The 配信設定 panel in React (ADR-005 S4e): it shows stream.* from the state
+// The stream half of the Setup page (ADR-005 S4e's 配信設定 panel; the Setup
+// page's own tests are SetupPage/SetupPage.test.js): it shows stream.* from the state
 // and the channels / thumbnail options from /api/v1/stream, and writes
 // through /api/v1/stream. The title follows core's rule (titleRule.ts): a
 // typed title beats an auto title that lands meanwhile, not another
@@ -23,6 +25,16 @@ jest.mock("../websocketConnection", () => {
     const socket = {connected: false, emit: jest.fn(), on: jest.fn()};
     return {__esModule: true, default: {instance: () => socket}};
 });
+
+// The page as the Setup page mounts it: its cards inside the one feedback
+// provider.
+function StreamPage() {
+    return (
+        <FeedbackProvider>
+            <StreamContent/>
+        </FeedbackProvider>
+    );
+}
 
 const CHANNELS = [
     {name: "Main", url: "https://example.invalid/main"},
@@ -84,7 +96,7 @@ async function renderPage({desktop = false} = {}) {
     render(
         <Provider store={autonaStore}>
             <PanelShellContext.Provider
-                value={{panel: "stream", desktop, language: "en"}}>
+                value={{panel: "setup", desktop, language: "en"}}>
                 <StreamPage/>
             </PanelShellContext.Provider>
         </Provider>,

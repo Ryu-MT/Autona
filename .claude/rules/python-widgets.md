@@ -10,7 +10,7 @@ Qt binding は **PySide6（qtpy 経由、LGPL）** 固定。PyQt6 (GPL) は MIT 
 ## ウィンドウとページ
 
 **メインウィンドウ（`src/Autona.py` の `Window`）の中身は共有ビュー `AutonaWebPanelHost` 1 枚**。ホストは AppShell（`/web/app/<panel>`。
-`web/src/AppShell/`）を読み、サイドバー・ヘッダー（大会・ゲーム・MOD・対戦形式）・フッター（Help & Settings・実行中の仕事）は AppShell のもの。
+`web/src/AppShell/`）を読み、サイドバー（ヘッダーは大会名・ゲーム名の表示と折りたたみボタンだけ。表示を押すと事前設定ページへ移る）・フッター（Help & Settings・実行中の仕事）は AppShell のもの。大会・ゲーム・MOD・対戦形式は事前設定ページ（`setup`）のカード。
 **新規の Qt パネル・Qt のウィジェットは足さない**（ADR-005。新しい UI は React で作る）。
 
 `tests/test_web_panel_host.py` が pin していること（戻さない）:
@@ -27,9 +27,9 @@ Qt binding は **PySide6（qtpy 経由、LGPL）** 固定。PyQt6 (GPL) は MIT 
 1. `src/core/WebAccess.py` の `WEB_PANELS` に名前を足す（サーバーが `/web/<名前>` と `/web/app/<名前>` で返す名前）
 2. `web/src/PanelShell/registry.tsx`（`PANELS`）にページのコンポーネントを足す
 3. サイドバーの項目なら `web/src/AppShell/navSections.json` の該当セクションに `{panel, icon, label}` を表示順で足す
-   （アイコンは `assets/icons/`。文言は i18next の `app_*` キーで en / ja の両方）。`tests/test_app_shell.py` の `NAVIGATION` は今のナビの凍結した写しで、
-   ナビと照合している。ナビを変えるなら、その照合を今のナビの表に書き直すかを判断してから直す
-   （`AutonaWindowState.LEGACY_SIDEBAR_PANELS` はナビを変えても動かさない）
+   （アイコンは `assets/icons/`。文言は i18next の `app_*` キーで en / ja の両方。見出しの無いセクションは `heading` を省略する）。
+   `tests/test_app_shell.py` の `NAVIGATION` は今のナビの表（Qt のサイドバーの語との照合つき）で、ナビを変えたらその表も直す
+   （`AutonaWindowState.LEGACY_SIDEBAR_PANELS` とテスト側の `LEGACY_SIDEBAR_PANELS` は旧 Qt サイドバーの保存値の読み取り用で、ナビを変えても動かさない）
 4. Help & Settings のメニューから開くページ（今は settings / api / companion / obs / about / assets）なら、`web/src/AppShell/navTable.ts` の
    `MENU_PAGES` と `src/AutonaWindowState.py` の `MENU_PAGES` の両方に足す（`tests/test_app_shell.py` が一致を pin）。メニューのページは
    ナビをハイライトせず、ウィンドウが次の起動で開き直さない（その前に開いていたページを覚える）
