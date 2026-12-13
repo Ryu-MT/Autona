@@ -391,8 +391,10 @@ export function InfoCard({info, games, game, sendField, chooseGame,
         const value = info[key];
         return typeof value === "string" ? value : "";
     };
+    // 0 is the state's "no count" (a cleared tournament, a provider that
+    // gave none): shown empty, as before any tournament was loaded.
     const entrants = typeof info.numEntrants === "number"
-        ? String(info.numEntrants) : "";
+        && info.numEntrants > 0 ? String(info.numEntrants) : "";
 
     const {pick: _n, replace: _nr, ...nameField} = useStateField(
         text("tournamentName"), React.useCallback(

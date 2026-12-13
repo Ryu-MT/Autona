@@ -27,7 +27,8 @@ README の「更新の流れ」に従う。各シナリオの `baseline` から 
    tail -f "$S/in" | python web/e2e/headless_server.py --game ssbu > "$S/out.log" 2>&1   # run_in_background で実行
    ```
    `--game <codename>` は開発者の `user_data/games/<codename>` を読み取り専用で繋ぐ（隔離ディレクトリのゲームは空で、ゲームの自動選択とキャラが確かめられないため）。**開発者の `user_data/games/ssbu` が入っていること**。`$S/out.log` に `AUTONA_E2E_READY` が出るのを待つ（`AUTONA_E2E_FAILED` なら理由を読んで報告して止める）。`url` を以降 `{url}` と呼ぶ。`dir` が隔離の作業ディレクトリ（`out/`・`logs/` がある）。起動した `tail` と python の PID を控える。
-3. 内蔵ブラウザをつなぐ。`mcp__Claude_Browser__*` のタブ一覧で接続を確かめ、新しいタブで `{url}/web` を開く。ページが出るまで待つ。
+3. 内蔵ブラウザをつなぐ。`mcp__Claude_Browser__*` のタブ一覧で接続を確かめ、新しいタブで `{url}/web/app/setup` を開く。ページが出るまで待つ。ページは `{url}/web/app/<名前>`（`setup` / `scoreboard` / `top8` / `stats` / `result` / `playerBrowser` など。名前は `web/src/AppShell/navSections.json`）。`{url}/web` は旧来の Web スコアボードで、AppShell ではない。
+   内蔵ブラウザのペインが画面に出ていない（`tabs_context` が hidden と言う。セッションがウィンドウに表示されていないと `show_pane` でも出せない）と、前面のタブも背面扱いになり、オーバーレイの描画が十数秒遅れる。反映の速さは描画ではなく、オーバーレイの `window.tshSocket` に `program_state_update` が届いた時刻で確かめる。
 4. `{dir}/logs/` のログを、実行中いつでも読めるようにしておく（「3. 実行する」の異常の記録に使う）。
 
 ## 3. 実行する
