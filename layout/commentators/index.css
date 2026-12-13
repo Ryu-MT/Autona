@@ -92,9 +92,16 @@ body {
   gap: 6px;
 }
 
+/* Fixed chip height shared by text and icon badges: a text chip sized by
+ * line-height would follow the font's metrics and drift from the icon chip. */
 .role-badge {
   flex: 0 0 auto;
-  padding: 2px 10px;
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 32px;
+  padding: 0 10px;
+  line-height: 1;
   border-radius: 4px;
   background: var(--accent-color);
   color: var(--accent-ink);
@@ -107,9 +114,7 @@ body {
  * same badge chip; currentColor picks up --accent-ink. The mask-image url is
  * set inline by index.js. */
 .role-badge-icon {
-  display: inline-flex;
-  align-items: center;
-  padding: 3px 6px;
+  padding: 0 6px;
 }
 
 .role-badge-glyph {
