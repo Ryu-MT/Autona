@@ -51,6 +51,7 @@ query StreamQueueQuery($slug: String) {
 						}
 					}
 					phaseGroup {
+						id
 						displayIdentifier
 						phase {
 							name

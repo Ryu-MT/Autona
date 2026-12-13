@@ -310,8 +310,8 @@ def _safe_params(keys_only=False, redact=()):
     if isinstance(body, dict) and redact:
         body = {k: ("<redacted>" if k in redact else v)
                 for k, v in body.items()}
-    # A Hivee tournament URL's token is a secret (core/HiveeUrl.py): masked
-    # before the cut, which could leave half of it.
+    # An old Hivee overlay URL's token (core/HiveeUrl.py; one may still be
+    # pasted): masked before the cut, which could leave half of it.
     text = HiveeUrl.Mask(repr(body))
     return text if len(text) <= 300 else text[:300] + "…"
 
@@ -1069,9 +1069,11 @@ def get_tournament():
     # a provider is there (`loaded`: also after a load that failed), and
     # how the newest set / clear is going -- status
     # idle | resolving | loading | loaded | error, its error (unresolved |
-    # load_failed) and the revision every set / clear advances: the state's
-    # tournamentInfo.url / load (ADR-005 S4g), which the Event page renders
-    # without asking here.
+    # key_rejected | load_failed) and the revision every set / clear
+    # advances: the state's tournamentInfo.url / load (ADR-005 S4g), which
+    # the Event page renders without asking here -- and `hiveeKey`, whether
+    # a community API key is saved for the URL's Hivee site ({"origin",
+    # "configured"}, null for a URL that is no Hivee one; never the key).
     return ok(data=WebOps.get_tournament(), revision=current_revision())
 
 
@@ -3770,9 +3772,10 @@ def tournament_media_import(kind):
     data = _org_image_bytes(_json_body())
     result = WebOps.import_tournament_media(kind, data)
     if result == tournamentMedia.INVALID_IMAGE:
+        # WEBP too (ImageImport.MEDIA_FORMATS): what Hivee serves.
         raise ApiError(
             INVALID_ARGUMENT,
-            "the image could not be read (a PNG, JPEG or BMP of up to "
+            "the image could not be read (a PNG, JPEG, BMP or WEBP of up to "
             f"{ImageImport.MAX_PIXELS} pixels)",
             400,
         )
@@ -3983,8 +3986,9 @@ def stop_follow(n):
 def tournament_load():
     # {"url": str | null, "force": bool, "fetchMedia": bool}. A start.gg
     # event URL or, since ADR-005 S4g, an admin/brackets one (resolved to
-    # its event by a background job), or a Hivee overlay URL (its token is
-    # masked in the op log: _safe_params); empty (or null, or none) clears the
+    # its event by a background job), or a Hivee event's URL (an old overlay
+    # URL too: its token is masked in the op log, _safe_params, and dropped
+    # by the normalisation); empty (or null, or none) clears the
     # tournament; anything else is refused (S4g review L3: any false value
     # used to clear). The loaded URL again is not re-fetched unless
     # "force"; "fetchMedia" fetches the tournament's icon and banner once
@@ -3998,14 +4002,11 @@ def tournament_load():
     url = body.get("url")
     if url is None:
         url = ""
-    # The masked Hivee URL the state shows (the Event page sends it back)
-    # stands for the saved one; any other masked URL is refused below.
-    url = tournaments.TournamentService.UnmaskUrl(url)
     if not isinstance(url, str) or (url and tournaments.UrlKind(url) is None):
         raise ApiError(
             INVALID_ARGUMENT,
             "url must be a start.gg tournament event URL, an admin "
-            "brackets URL or a Hivee overlay URL", 400
+            "brackets URL or a Hivee event URL", 400
         )
     flags = {}
     for name in ("force", "fetchMedia"):
@@ -4055,6 +4056,71 @@ def tournament_clear():
     return ok(data={"accepted": True, "operation": "tournament.clear",
                     "loadRevision": loadRevision},
               revision=current_revision(), status=202)
+
+
+def _hivee_key_write(operation, write):
+    """A Hivee API key's save / removal (`write()`: TournamentService's
+    answer), which loads the tournament again: under POST /tournament's
+    in-progress flag (409 while a load is being handed over), released as
+    that route releases it."""
+    if not _heavy.try_begin("tournament"):
+        raise ApiError(CONFLICT, "tournament load already in progress", 409)
+    try:
+        answer = write()
+        if answer == tournaments.STARTED:
+            # After the forced reload queued ahead of it (tournament_load).
+            AutonaQtHelper.gui_executor(lambda: _heavy.end("tournament"))
+        else:
+            _heavy.end("tournament")
+    except Exception:
+        _heavy.end("tournament")
+        raise
+    return _hivee_key_answer(operation, answer)
+
+
+def _hivee_key_answer(operation, answer):
+    """The answer of a Hivee API key's save / removal: the tournament
+    loaded again with it (202, its load's revision as POST /tournament's),
+    or refused."""
+    if answer == tournaments.NOT_HIVEE:
+        raise ApiError(NOT_READY, "the tournament URL is not a Hivee event's",
+                       409)
+    if answer == tournaments.INVALID_KEY:
+        raise ApiError(INVALID_ARGUMENT,
+                       "key must be a Hivee community API key (hv_...)", 400)
+    return ok(data={"accepted": True, "operation": operation,
+                    "loadRevision": tournaments.TournamentService.Load()[
+                        "revision"],
+                    "hiveeKey": tournaments.TournamentService
+                    .HiveeKeyStatus()},
+              revision=current_revision(), status=202)
+
+
+@api_v1.route("/tournament/hivee-key", methods=["PUT"])
+@write_op("tournament.hivee_key.set", log_keys_only=True)
+def tournament_hivee_key_set():
+    # {"key": "hv_..."}: the community API key of the tournament URL's Hivee
+    # site, saved for that origin only (sent to no other host; encrypted
+    # for this Windows user, TournamentService) and never shown back -- the
+    # op log has the body's keys only, whatever its shape (a bare string
+    # too), GET /tournament says whether one is saved. The tournament is
+    # loaded again with it (202 + loadRevision): its status says whether
+    # Hivee took it (tournamentInfo.load: error key_rejected for a 401).
+    # 409 NOT_READY when the tournament URL is no Hivee one, or
+    # settings.json cannot be read; 409 CONFLICT while a load is being
+    # handed over (POST /tournament's flag).
+    key = _json_body().get("key")
+    return _hivee_key_write("tournament.hivee_key.set",
+                            lambda: WebOps.set_hivee_key(key))
+
+
+@api_v1.route("/tournament/hivee-key", methods=["DELETE"])
+@write_op("tournament.hivee_key.clear")
+def tournament_hivee_key_clear():
+    # The key of the tournament URL's Hivee site forgotten, and the
+    # tournament loaded again without it (202 + loadRevision; 409s as PUT).
+    return _hivee_key_write("tournament.hivee_key.clear",
+                            WebOps.clear_hivee_key)
 
 
 @api_v1.route("/game", methods=["POST"])

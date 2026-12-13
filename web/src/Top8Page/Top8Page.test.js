@@ -1,5 +1,5 @@
 import React from "react";
-import {act, fireEvent, render, screen, within} from "@testing-library/react";
+import {act, cleanup, fireEvent, render, screen, within} from "@testing-library/react";
 import {Provider} from "react-redux";
 import i18n from "../i18n/config";
 import {autonaStore} from "../redux/store";
@@ -71,7 +71,7 @@ function players(over = {}) {
 const GAME = {codename: "tgame"};
 let revision = 0;
 
-function setState(top8 = {}, game = GAME) {
+function setState(top8 = {}, game = GAME, extra = {}) {
     revision += 1;
     act(() => {
         autonaStore.dispatch(autonaStateSlice.actions.overwrite({
@@ -79,6 +79,7 @@ function setState(top8 = {}, game = GAME) {
                 top8: {phaseLabel: "TOP 8", players: players(),
                        matches: matches(), ...top8},
                 game,
+                ...extra,
                 colors: {top8: {themeColor: "#112233", accentColor: "#445566"}},
                 tournamentInfo: {themeColor: "#181B21", accentColor: "#f0a500"},
             },
@@ -201,6 +202,7 @@ async function pickOption(input, typed, name) {
 
 beforeEach(() => {
     jest.useFakeTimers();
+    window.sessionStorage.clear();
     refuse = {};
     failing = {};
     charactersGate = null;
@@ -821,8 +823,10 @@ test("大会結果を読み込む starts the import", async () => {
     await settle();
 
     expect(writes("POST", "/api/v1/bracket:refresh")).toEqual([{}]);
-    expect(await screen.findByText(i18n.t("top8_import_started")))
-        .toBeInTheDocument();
+    // Accepted: no word of its own -- the state's running notice and the
+    // end say it (below).
+    expect(i18n.exists("top8_import_started")).toBe(false);
+    expect(screen.queryByText(i18n.t("top8_import_done"))).toBeNull();
     expect(button("top8_import")).toBeEnabled();
 });
 
@@ -837,6 +841,107 @@ test.each([
     await settle();
 
     expect(await screen.findByText(i18n.t(key))).toBeInTheDocument();
+});
+
+function setImport(status, error = "", importRevision = 1) {
+    setState({}, GAME, {top8_import: {status, error,
+                                      revision: importRevision}});
+}
+
+test("while an import runs the button waits and the page says so", async () => {
+    await renderPage();
+    setImport("running");
+    await settle();
+
+    expect(button("top8_import")).toBeDisabled();
+    expect(screen.getByText(i18n.t("top8_importing"))).toBeInTheDocument();
+
+    setImport("done");
+    await settle();
+    expect(button("top8_import")).toBeEnabled();
+    expect(screen.queryByText(i18n.t("top8_importing"))).toBeNull();
+    // Landed while the page was up: told once.
+    expect(await screen.findByText(i18n.t("top8_import_done")))
+        .toBeInTheDocument();
+});
+
+test.each([
+    ["fetch_failed", "top8_import_error_fetch_failed"],
+    ["no_bracket", "top8_import_error_no_bracket"],
+    ["no_top8", "top8_import_error_no_top8"],
+    ["failed", "top8_import_error_failed"],
+    ["a code the page does not know", "top8_import_error_failed"],
+])("a failed import (%s) stays on the page until closed", async (code, key) => {
+    await renderPage();
+    setImport("running");
+    await settle();
+    setImport("error", code);
+    await settle();
+
+    const notice = screen.getByText(i18n.t(key)).closest("[role=alert]");
+    expect(notice).not.toBeNull();
+    expect(button("top8_import")).toBeEnabled();
+    fireEvent.click(within(notice).getByRole("button"));
+    await settle();
+    expect(screen.queryByText(i18n.t(key))).toBeNull();
+
+    // The next import's failure is shown again.
+    setImport("error", code, 2);
+    await settle();
+    expect(screen.getByText(i18n.t(key))).toBeInTheDocument();
+});
+
+test("an import that ended before the page came up is not told again", async () => {
+    setImport("done", "", 4);
+    await renderPage();
+    await settle();
+
+    expect(screen.queryByText(i18n.t("top8_import_done"))).toBeNull();
+});
+
+test("the first import the page hears of is known, even after it came up", async () => {
+    // The page up before the state's first push carrying top8_import.
+    await renderPage();
+    setImport("done", "", 4);
+    await settle();
+    expect(screen.queryByText(i18n.t("top8_import_done"))).toBeNull();
+
+    setImport("running", "", 5);
+    await settle();
+    setImport("done", "", 5);
+    await settle();
+    expect(await screen.findByText(i18n.t("top8_import_done")))
+        .toBeInTheDocument();
+});
+
+test("a running import the page first hears of is told when it ends", async () => {
+    await renderPage();
+    setImport("running", "", 7);
+    await settle();
+    setImport("done", "", 7);
+    await settle();
+
+    expect(await screen.findByText(i18n.t("top8_import_done")))
+        .toBeInTheDocument();
+});
+
+test("a closed failure stays closed when the page is opened again", async () => {
+    setImport("error", "fetch_failed", 3);
+    await renderPage();
+    const text = i18n.t("top8_import_error_fetch_failed");
+    const notice = screen.getByText(text).closest("[role=alert]");
+    fireEvent.click(within(notice).getByRole("button"));
+    await settle();
+    expect(screen.queryByText(text)).toBeNull();
+
+    cleanup();
+    await renderPage();
+    expect(screen.queryByText(text)).toBeNull();
+
+    // Another revision's failure is shown.
+    setImport("error", "fetch_failed", 4);
+    await settle();
+    expect(screen.getByText(text)).toBeInTheDocument();
 });
 
 // ── the colours ───────────────────────────────────────────────────────────

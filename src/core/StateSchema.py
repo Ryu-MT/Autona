@@ -493,11 +493,15 @@ TOURNAMENT_MEDIA_KEY = "media"
 # TOURNAMENT_URL, published beside it: what the Event page's URL field
 # follows -- and how the newest set / clear is going, one dict written
 # whole and shaped like `media`: status idle | resolving | loading | loaded
-# | error, the error (unresolved | load_failed, "" otherwise) and a revision
+# | error, the error (unresolved | key_rejected | load_failed, "" otherwise)
+# and a revision
 # that every set / clear advances (the request's: its progress keeps it).
 TOURNAMENT_URL_KEY = "url"
 TOURNAMENT_LOAD_KEY = "load"
 TOURNAMENT_URL_SETTING = "TOURNAMENT_URL"
+# The community API keys of Hivee sites, by origin (settings.json only, never
+# in the state: core/TournamentService.py's HIVEE_KEYS_SETTING).
+HIVEE_KEYS_SETTING = "HIVEE_API_KEYS"
 
 # One group is still open-ended and stays that way: whatever else the
 # provider payload carries (`shortLink`, and the `initial_load` flag that
@@ -770,6 +774,33 @@ def ReadResultStandings() -> dict:
     return read
 
 
+# The Top 8 import's newest run (core/Top8Service.py), shaped like
+# result_standings and a root of its own for the same reason (top8.* is the
+# overlay's, out/top8 its files): status idle | running | done | error, the
+# error of a failed import (a code, see that module) and a revision that
+# every import advances.
+TOP8_IMPORT_KEYS = ("status", "error", "revision")
+
+
+def DefaultTop8Import(revision=0) -> dict:
+    """`top8_import` with no import in progress, at `revision` (a fresh dict
+    on every call)."""
+    return {"status": "idle", "error": "", "revision": revision}
+
+
+def ReadTop8Import() -> dict:
+    """`top8_import` as published, a fresh dict: anything missing or
+    malformed read as idle's (no error, revision 0)."""
+    value = StateManager.Get(TOP8_IMPORT_ROOT, None)
+    if not isinstance(value, dict):
+        value = {}
+    read = DefaultTop8Import(_Revision(value.get("revision")))
+    for key in ("status", "error"):
+        if isinstance(value.get(key), str):
+            read[key] = value[key]
+    return read
+
+
 # colors.{feature}.* -- only features the operator explicitly set are present,
 # which is what makes the layouts' colors.{feature} -> tournamentInfo fallback
 # work. The feature list itself is owned by core/ColorService.FEATURES, which
@@ -788,6 +819,7 @@ COLORS_FEATURE_KEYS = (THEME_COLOR_KEY, ACCENT_COLOR_KEY)
 SCORE_ROOT = "score"
 GAME_ROOT = "game"
 TOP8_ROOT = "top8"
+TOP8_IMPORT_ROOT = "top8_import"
 COMMENTARY_ROOT = "commentary"
 TOURNAMENT_INFO_ROOT = "tournamentInfo"
 STREAM_ROOT = "stream"
@@ -820,6 +852,7 @@ KEY_CATALOG = {
     ),
     GAME_ROOT: GAME_KEYS,
     TOP8_ROOT: TOP8_KEYS,
+    TOP8_IMPORT_ROOT: TOP8_IMPORT_KEYS,
     COMMENTARY_ROOT: tuple(
         f"{{I}}.{key}" for key in COMMENTARY_SLOT_KEYS),
     TOURNAMENT_INFO_ROOT: TOURNAMENT_INFO_KEYS,
@@ -1078,6 +1111,10 @@ def SeedPanelState():
                 StateManager.Set(
                     f"{TOP8_ROOT}.{TOP8_PLAYERS_KEY}.{slot}",
                     top8.DefaultPlayer())
+    # The Top 8 import's run, like the match list's below: an import does
+    # not outlive the process; its revision goes on.
+    StateManager.SetIfChanged(
+        TOP8_IMPORT_ROOT, DefaultTop8Import(ReadTop8Import()["revision"]))
 
     # commentary: normalises whatever LoadState restored, including the
     # legacy pre-rework schema.
@@ -1113,13 +1150,14 @@ def SeedPanelState():
     # idle -- a set does not outlive the process. The revision goes on from
     # the previous session's, so a client still waiting on one of its
     # revisions (a browser kept open across the restart) is not left behind
-    # by a count started again. Guarded like the rest. A Hivee URL's token
-    # is masked (TournamentService.PublishedUrl): the state is exported to
-    # out/ and served to every client.
+    # by a count started again. Guarded like the rest. A Hivee URL saved in
+    # an older form is shown in its event page's (HiveeUrl.Canonical: an old
+    # overlay URL's token never reaches the state, which is exported to out/
+    # and served to every client); the restore saves it so.
     url = SettingsManager.Get(TOURNAMENT_URL_SETTING, "")
     StateManager.SetIfChanged(
         f"{TOURNAMENT_INFO_ROOT}.{TOURNAMENT_URL_KEY}",
-        HiveeUrl.Mask(url) if isinstance(url, str) else "")
+        HiveeUrl.Canonical(url) if isinstance(url, str) else "")
     StateManager.SetIfChanged(
         f"{TOURNAMENT_INFO_ROOT}.{TOURNAMENT_LOAD_KEY}",
         {"status": "idle", "error": "",

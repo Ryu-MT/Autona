@@ -98,6 +98,9 @@ access violation になった。
 - `StartGGDataProvider._request_timeout_secs = 20`。重いクエリ（`TournamentPhaseGroupQuery` の seeds + sets など）にフィールドを足すとすぐ
   timeout する。bracket 表示に必須でないネストの深いフィールド（`user.images`・`authorizations`・`player.sets.games.selections` など）は削る。
   レスポンス 1MB 超は危険域
+- 1 リクエストで返せるのは 5000 オブジェクト未満。`perPage` をそれ以上にすると start.gg は HTTP 200 の `errors`（"query complexity is too
+  high"）で断り、そのリストは null になる（`perPage: 9999` のフェーズグループの sets が全大会で空だった）。件数の読めないリストはページ送り
+  （`StartGGDataProvider._FetchPhaseGroup`）にし、`errors` の付いた答えを空として読まない（失敗として扱いログに出す）
 - `_QueryRequests`（provider のメソッド版 `QueryRequests` は同じ関数に timeout と `cancel_event` を渡す）は、200 以外の答えと例外を
   指数バックオフ（1/2/4/8 秒）で最大 5 回まで試す。`{}` を返す条件は 3 つ。(a) 5 回とも失敗したとき。(b) タスク実行器の `stopping` が
   セット済みのとき（アプリの終了中）。(c) `cancel_event` がセット済みのとき。(b)(c) は毎回の試行の前に確かめ、バックオフの待ちも

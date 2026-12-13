@@ -57,7 +57,8 @@ class TournamentDataProvider(QObject):
                             strict=False):
         pass
 
-    def GetTournamentPhaseGroup(self, id, progress_callback=None, cancel_event=None):
+    def GetTournamentPhaseGroup(self, id, progress_callback=None,
+                                cancel_event=None, strict=False):
         pass
 
     def GetStandings(self, playerNumber, progress_callback=None,

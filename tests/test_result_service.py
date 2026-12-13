@@ -596,19 +596,24 @@ def test_the_post_is_in_the_order_of_the_ranks(env):
         == ["1/ First", "2/ Second", "3/ Third", "4/ Fourth"]
 
 
-def test_a_hivee_url_never_goes_in_the_post(env):
-    """A Hivee overlay URL carries its secret token (core/HiveeUrl.py): the
-    post names no tournament URL then. A start.gg one is posted as before."""
+def test_a_hivee_url_is_posted_as_its_event_page(env):
+    """A Hivee event's URL is posted as its event page's, under ■Hivee --
+    one saved in an older form (an overlay URL) too, without its token. A
+    start.gg one is posted as before."""
     scenario = next(s for s in world.POST_SCENARIOS
                     if s["name"] == "ranks_by_hand")
     SM.state = copy.deepcopy(scenario["state"])
     token = "0123456789abcdef" * 4
+    event = "0f8e2a4c-1b3d-4e5f-8a9b-0c1d2e3f4a5b"
+    page = f"https://hivee.example.com/events/{event}"
     SettingsManager.settings = {"TOURNAMENT_URL": (
-        "https://hivee.example.com/api/events/"
-        f"0f8e2a4c-1b3d-4e5f-8a9b-0c1d2e3f4a5b/overlay?token={token}")}
+        f"https://hivee.example.com/api/events/{event}/overlay?token={token}")}
     text = env.service.PostText()
     assert token not in text
-    assert "■Startgg" not in text
+    assert text.split("\n")[-2:] == ["■Hivee", page]
+
+    SettingsManager.settings = {"TOURNAMENT_URL": page}
+    assert env.service.PostText().split("\n")[-2:] == ["■Hivee", page]
 
     startgg = "https://www.start.gg/tournament/a/event/b"
     SettingsManager.settings = {"TOURNAMENT_URL": startgg}

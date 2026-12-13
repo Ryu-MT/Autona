@@ -66,6 +66,12 @@ frontmatter の `paths:`/`globs:` で対象ファイル編集時のみ自動ロ�
 | R2 app-launch | ask | `python main.py`（`py [-3]` / `python3` / パス付き、`-X dev` 等の値付きフラグ越し）・`Autona.exe` の起動（`Start-Process` / `& ./Autona.exe` / `cmd /c start` 経由も）。`taskkill` と `cp`・`Copy-Item` は許可 |
 | R3 exe-build | ask | `pyinstaller` / `python -m PyInstaller` |
 
+## Skills（スキル）
+
+| ファイル | 用途 |
+|---------|------|
+| `skills/scenario-run/SKILL.md` | リリース前に、隔離ヘッドレスの Autona を内蔵ブラウザで操作して配信オペの通しシナリオ（[docs/qa/scenarios/](../docs/qa/scenarios/README.md)）を実行する |
+
 ## Commands（スラッシュコマンド）
 
 | コマンド | 用途 |

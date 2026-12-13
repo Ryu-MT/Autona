@@ -47,10 +47,15 @@ from tests.test_tournament_media_service import (  # noqa: F401
 
 EVENT_URL = "https://www.start.gg/tournament/autona-cup/event/singles"
 ADMIN_URL = "https://www.start.gg/admin/tournament/autona-cup/brackets/123"
-# A Hivee event's overlay API URL; its token is a secret (core/HiveeUrl.py).
+# A Hivee event's page (core/HiveeUrl.py), and the overlay API URL Autona
+# took before Hivee's public API: its token is dropped, never kept.
+HIVEE_ORIGIN = "https://hivee.example.com"
+HIVEE_PAGE = f"{HIVEE_ORIGIN}/events/0f8e2a4c-1b3d-4e5f-8a9b-0c1d2e3f4a5b"
 HIVEE_TOKEN = "0123456789abcdef" * 4
 HIVEE_URL = ("https://hivee.example.com/api/events/"
              f"0f8e2a4c-1b3d-4e5f-8a9b-0c1d2e3f4a5b/overlay?token={HIVEE_TOKEN}")
+# A community API key of the right shape (made up).
+HIVEE_KEY = "hv_" + "0123456789" * 4
 
 
 def _ok(response, status=200):
@@ -244,7 +249,7 @@ def tournaments(autonaApp, monkeypatch):
 def test_the_status_is_read(tournaments, client):
     body = _ok(client.get("/api/v1/tournament"))
     assert body["data"] == {"url": "", "loaded": False, "status": "idle",
-                            "error": "", "revision": 0}
+                            "error": "", "revision": 0, "hiveeKey": None}
     # The state's (review M1): with the state's revision.
     assert body["revision"] == SM.revision
 
@@ -355,53 +360,213 @@ def test_a_bad_load_is_rejected_and_changes_nothing(tournaments, client,
     assert not AutonaApiV1._heavy._inflight
 
 
-def test_a_hivee_url_s_token_stays_out_of_the_state_and_the_read(
-        tournaments, client):
-    """Only settings.json (and the provider) hold the real URL: the state
-    -- which goes to out/, Socket.IO and state.json -- and GET /tournament
-    carry it masked, from the set and from the launch's seed alike."""
-    from src.core import HiveeUrl
-
-    masked = HiveeUrl.Mask(HIVEE_URL)
-    assert HIVEE_TOKEN not in masked
+def test_a_hivee_url_is_saved_and_shown_as_its_event_page(tournaments,
+                                                        client):
+    """An old overlay URL is taken for its event: saved, loaded, published
+    and read back as the event page's URL -- its token nowhere (settings
+    .json, the state, which goes to out/, Socket.IO and state.json, GET
+    /tournament)."""
     _ok(client.post("/api/v1/tournament", json={"url": HIVEE_URL}), 202)
-    assert tournaments.calls == [("load", HIVEE_URL, False)]
-    assert SettingsManager.Get(schema.TOURNAMENT_URL_SETTING) == HIVEE_URL
-    assert SM.Get("tournamentInfo.url") == masked
-    assert _ok(client.get("/api/v1/tournament"))["data"]["url"] == masked
+    assert tournaments.calls == [("load", HIVEE_PAGE, False)]
+    assert SettingsManager.Get(schema.TOURNAMENT_URL_SETTING) == HIVEE_PAGE
+    assert SM.Get("tournamentInfo.url") == HIVEE_PAGE
+    data = _ok(client.get("/api/v1/tournament"))["data"]
+    assert data["url"] == HIVEE_PAGE
+    assert data["hiveeKey"] == {"origin": HIVEE_ORIGIN, "configured": False}
     tournaments.service.PayloadApplied({"tournamentName": "Cup"}, True)
-    assert SM.Get("tournamentInfo.url") == masked
-
-    SM.Set(tournament.URL_PATH, "")
-    schema.SeedPanelState()
-    assert SM.Get("tournamentInfo.url") == masked
+    assert SM.Get("tournamentInfo.url") == HIVEE_PAGE
+    # The page sent back is the same tournament (not re-fetched).
+    _ok(client.post("/api/v1/tournament", json={"url": HIVEE_PAGE}), 202)
+    assert tournaments.calls[-1] == ("load", HIVEE_PAGE, False)
     assert HIVEE_TOKEN not in repr(SM.Get(schema.TOURNAMENT_INFO_ROOT))
 
 
-def test_the_masked_url_sent_back_is_the_saved_one(tournaments, client):
-    """The Event page sends back the URL it shows (the masked one): that is
-    the saved URL. Another masked URL is no tournament URL."""
-    from src.core import HiveeUrl
+def test_a_hivee_url_saved_with_its_token_is_moved_on_restore(tournaments):
+    """A settings.json written by an older Autona holds the overlay URL
+    and its token: the launch's restore saves the event page's URL in its
+    place before loading, and the state's seed shows that one."""
+    SettingsManager.Set(schema.TOURNAMENT_URL_SETTING, HIVEE_URL)
+    assert tournament.TournamentService.TournamentUrl() == HIVEE_PAGE
+    schema.SeedPanelState()
+    assert SM.Get("tournamentInfo.url") == HIVEE_PAGE
+    tournaments.service.Restore()
+    assert SettingsManager.Get(schema.TOURNAMENT_URL_SETTING) == HIVEE_PAGE
+    assert tournaments.calls == [("load", HIVEE_PAGE, False)]
+    assert HIVEE_TOKEN not in repr(SettingsManager.settings)
 
-    _ok(client.post("/api/v1/tournament", json={"url": HIVEE_URL}), 202)
-    masked = SM.Get("tournamentInfo.url")
-    _ok(client.post("/api/v1/tournament",
-                    json={"url": f" {masked} ", "force": True}), 202)
-    assert tournaments.calls[-1] == ("load", HIVEE_URL, True)
-    # The legacy route and Socket.IO take it the same way.
-    WebOps.load_tournament(masked)
-    assert tournaments.calls[-1] == ("load", HIVEE_URL, False)
 
-    other = HiveeUrl.Mask(HIVEE_URL.replace("0f8e2a4c", "1f8e2a4c"))
-    calls = list(tournaments.calls)
-    response = client.post("/api/v1/tournament", json={"url": other})
+def test_a_url_that_is_no_tournament_s_names_the_hivee_event_url(
+        tournaments, client):
+    response = client.post(
+        "/api/v1/tournament",
+        json={"url": "https://hivee.example.com/events/not-an-event"})
     _assertRejected(response)
-    assert "Hivee overlay URL" in response.get_json()["error"]["message"]
+    assert "Hivee event URL" in response.get_json()["error"]["message"]
+    assert tournaments.calls == []
+
+
+def test_the_hivee_api_key_is_saved_for_its_origin_and_never_shown(
+        tournaments, client, monkeypatch):
+    """PUT /tournament/hivee-key: saved in settings.json for the URL's
+    origin (another origin's kept), encrypted for this Windows user, the
+    tournament loaded again with it (202); GET /tournament says it is
+    configured, never what it is, and the op log has none of it. DELETE
+    forgets it."""
+    from loguru import logger
+
+    lines = []
+    sink = logger.add(lines.append, format="{message}", level="DEBUG")
+    try:
+        other = {"origin": "https://other.example.com", "key": "hv_" + "f" * 40}
+        SettingsManager.Set(tournament.HIVEE_KEYS_SETTING, [other])
+        _ok(client.post("/api/v1/tournament", json={"url": HIVEE_PAGE}), 202)
+        body = _ok(client.put("/api/v1/tournament/hivee-key",
+                              json={"key": f" {HIVEE_KEY} "}), 202)
+        assert body["data"]["accepted"] is True
+        assert body["data"]["operation"] == "tournament.hivee_key.set"
+        assert body["data"]["hiveeKey"] == {"origin": HIVEE_ORIGIN,
+                                            "configured": True}
+        assert body["data"]["loadRevision"] == \
+            tournament.TournamentService.Load()["revision"]
+        assert tournaments.calls[-1] == ("load", HIVEE_PAGE, True)
+        saved = SettingsManager.Get(tournament.HIVEE_KEYS_SETTING)
+        assert saved[0] == other
+        assert sorted(saved[1]) == ["origin", "protected"]
+        assert saved[1]["origin"] == HIVEE_ORIGIN
+        assert HIVEE_KEY not in repr(SettingsManager.settings)
+        assert tournament.TournamentService.HiveeKey(HIVEE_ORIGIN) == \
+            HIVEE_KEY
+        read = client.get("/api/v1/tournament")
+        assert _ok(read)["data"]["hiveeKey"] == {"origin": HIVEE_ORIGIN,
+                                                 "configured": True}
+        assert HIVEE_KEY not in read.get_data(as_text=True)
+        assert HIVEE_KEY not in repr(SM.Get(schema.TOURNAMENT_INFO_ROOT))
+
+        body = _ok(client.delete("/api/v1/tournament/hivee-key"), 202)
+        assert body["data"]["operation"] == "tournament.hivee_key.clear"
+        assert SettingsManager.Get(tournament.HIVEE_KEYS_SETTING) == [other]
+        assert tournaments.calls[-1] == ("load", HIVEE_PAGE, True)
+        assert _ok(client.get("/api/v1/tournament"))["data"]["hiveeKey"][
+            "configured"] is False
+    finally:
+        logger.remove(sink)
+    assert [m for m in lines if "tournament.hivee_key.set" in m]
+    assert not [m for m in lines if HIVEE_KEY in m]
+
+
+@pytest.mark.parametrize("key", [
+    "", None, 5, "hv_short", "hv_" + "G" * 40, "sk_" + "0" * 40,
+    "hv_" + "0" * 41,
+])
+def test_a_hivee_key_of_another_shape_is_refused(tournaments, client, key):
+    _ok(client.post("/api/v1/tournament", json={"url": HIVEE_PAGE}), 202)
+    calls = list(tournaments.calls)
+    _assertRejected(client.put("/api/v1/tournament/hivee-key",
+                               json={"key": key}))
+    assert SettingsManager.Get(tournament.HIVEE_KEYS_SETTING, []) == []
     assert tournaments.calls == calls
 
-    # Nothing saved: the masked URL stands for nothing.
-    _ok(client.delete("/api/v1/tournament"), 202)
-    _assertRejected(client.post("/api/v1/tournament", json={"url": masked}))
+
+@pytest.mark.parametrize("body", [HIVEE_KEY, [HIVEE_KEY],
+                                  {"key": HIVEE_KEY, "extra": HIVEE_KEY}])
+def test_a_hivee_key_body_of_any_shape_stays_out_of_the_op_log(
+        tournaments, client, body):
+    """The op log has the body's keys only: a bare string or a list (a
+    400) carries no key into it either."""
+    from loguru import logger
+
+    _ok(client.post("/api/v1/tournament", json={"url": HIVEE_PAGE}), 202)
+    lines = []
+    sink = logger.add(lines.append, format="{message} {extra}",
+                      level="DEBUG")
+    try:
+        client.put("/api/v1/tournament/hivee-key", json=body)
+    finally:
+        logger.remove(sink)
+    assert [m for m in lines if "tournament.hivee_key.set" in m]
+    assert not [m for m in lines if HIVEE_KEY in m]
+
+
+def test_a_hivee_key_waits_for_a_load_being_handed_over(
+        tournaments, client, monkeypatch):
+    """POST /tournament's in-progress flag: a key saved or removed while
+    a load is being handed over is a 409 CONFLICT, nothing saved."""
+    from src import AutonaApiV1 as v1
+
+    _ok(client.post("/api/v1/tournament", json={"url": HIVEE_PAGE}), 202)
+    assert v1._heavy.try_begin("tournament")
+    try:
+        for response in (
+                client.put("/api/v1/tournament/hivee-key",
+                           json={"key": HIVEE_KEY}),
+                client.delete("/api/v1/tournament/hivee-key")):
+            assert response.status_code == 409
+            assert response.get_json()["error"]["code"] == "CONFLICT"
+    finally:
+        v1._heavy.end("tournament")
+    assert SettingsManager.Get(tournament.HIVEE_KEYS_SETTING, []) == []
+
+
+def test_a_hivee_key_write_that_raises_leaves_no_flag_behind(
+        tournaments, client, monkeypatch):
+    """tournament_load's shape: a raise from the release's own hand-off
+    still releases the in-progress flag."""
+    from src import AutonaApiV1 as v1
+    from src.Helpers import AutonaQtHelper
+
+    _ok(client.post("/api/v1/tournament", json={"url": HIVEE_PAGE}), 202)
+
+    def broken(_call):
+        raise RuntimeError("no GUI executor")
+
+    monkeypatch.setattr(AutonaQtHelper, "gui_executor", broken)
+    response = client.put("/api/v1/tournament/hivee-key",
+                          json={"key": HIVEE_KEY})
+    assert response.status_code == 500
+    assert v1._heavy.try_begin("tournament")
+    v1._heavy.end("tournament")
+
+
+def test_a_key_saved_unencrypted_before_is_encrypted_on_restore(
+        tournaments):
+    other = {"origin": "https://other.example.com", "key": "hv_" + "f" * 40}
+    SettingsManager.Set(tournament.HIVEE_KEYS_SETTING, [
+        other, {"origin": HIVEE_ORIGIN, "key": HIVEE_KEY}])
+    SettingsManager.Set(schema.TOURNAMENT_URL_SETTING, HIVEE_PAGE)
+    tournaments.service.Restore()
+    saved = SettingsManager.Get(tournament.HIVEE_KEYS_SETTING)
+    assert [sorted(entry) for entry in saved] == [["origin", "protected"]] * 2
+    assert HIVEE_KEY not in repr(SettingsManager.settings)
+    assert tournament.TournamentService.HiveeKey(HIVEE_ORIGIN) == HIVEE_KEY
+    assert tournament.TournamentService.HiveeKey(other["origin"]) == \
+        other["key"]
+
+
+def test_a_key_another_user_encrypted_reads_as_none(tournaments):
+    SettingsManager.Set(tournament.HIVEE_KEYS_SETTING, [
+        {"origin": HIVEE_ORIGIN, "protected": "bm90IGEgZHBhcGkgYmxvYg=="}])
+    assert tournament.TournamentService.HiveeKey(HIVEE_ORIGIN) is None
+
+
+def test_a_hivee_key_needs_a_hivee_tournament(tournaments, client):
+    _ok(client.post("/api/v1/tournament", json={"url": EVENT_URL}), 202)
+    for response in (
+            client.put("/api/v1/tournament/hivee-key",
+                       json={"key": HIVEE_KEY}),
+            client.delete("/api/v1/tournament/hivee-key")):
+        assert response.status_code == 409
+        assert response.get_json()["error"]["code"] == "NOT_READY"
+    assert SettingsManager.Get(tournament.HIVEE_KEYS_SETTING, []) == []
+
+
+def test_a_refused_key_is_the_load_s_error(tournaments, client):
+    """The provider's payload saying Hivee refused the key (401): the load
+    ends as error key_rejected."""
+    _ok(client.post("/api/v1/tournament", json={"url": HIVEE_PAGE}), 202)
+    tournaments.service.PayloadApplied(
+        {tournament.LOAD_ERROR_KEY: tournament.KEY_REJECTED}, True)
+    data = _ok(client.get("/api/v1/tournament"))["data"]
+    assert (data["status"], data["error"]) == ("error", "key_rejected")
 
 
 @pytest.mark.parametrize("body", [{"url": ""}, {"url": None}, {}])
@@ -463,6 +628,20 @@ def test_a_bad_image_is_rejected_and_nothing_saved(env, client, path, body):
     assert _info() == before
     assert not Path(ICON_PATH).exists()
     assert not Path(BANNER_PATH).exists()
+
+
+def test_a_webp_is_taken_and_the_refusal_names_it(env, client):
+    """WEBP (what Hivee serves) is a tournament medium's format too, and
+    the 400 says so."""
+    _ok(client.put("/api/v1/tournament/media/icon", json={
+        "image": _data_url(fmt="WEBP", mime="image/webp")}))
+    with Image.open(ICON_PATH) as saved:
+        assert saved.format == "PNG"
+    refused = client.put("/api/v1/tournament/media/banner", json={
+        "image": "data:image/png;base64," + base64.b64encode(
+            b"not an image").decode("ascii")})
+    assert refused.status_code == 400
+    assert "WEBP" in refused.get_json()["error"]["message"]
 
 
 def test_an_image_that_cannot_be_saved_is_an_internal_error(

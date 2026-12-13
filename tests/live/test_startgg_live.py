@@ -742,3 +742,72 @@ def test_the_strict_station_list_is_a_list_of_rows(liveEvent):
     assert len(rows) == len(stations)
     assert all(set(row) == {"type", "id", "identifier", "stream"}
                for row in rows)
+
+
+# ── T9: a phase group page by page (the Top 8 import, the match list) ────
+#
+# A second finished event: 28 entrants in one double elimination pool (32
+# slots), 95 sets with the byes. Its phase group queries used to ask for
+# perPage 9999, which start.gg refuses ("query complexity is too high"),
+# and its losers side opens with two rounds of byes alone, so its Losers
+# Quarter-Final (round -8) was named by the raw round as a "Losers Final".
+# About five requests.
+
+BRACKET_URL = ("https://www.start.gg/tournament/shibuya-g-g-smash-weekly-92"
+               "/event/singles")
+BRACKET_GROUP = 3553478
+
+
+@pytest.fixture(scope="module")
+def liveBracket(_autonaRuntime):
+    from tests.live.conftest import LIVE_ENABLED, LIVE_ENV_VAR, _requireStartGG
+    if not LIVE_ENABLED:
+        pytest.skip(f"set {LIVE_ENV_VAR}=1 to run the live tests")
+    _requireStartGG()
+
+    from src.TournamentDataProvider.StartGGDataProvider import (
+        StartGGDataProvider)
+    provider = StartGGDataProvider(BRACKET_URL, None)
+    tournament = provider.GetTournamentData()
+    if tournament.get("numEntrants") != 28:
+        pytest.skip(f"the pinned bracket event answered {tournament!r}")
+    return provider
+
+
+def test_the_top8_import_reads_every_set_of_the_group(liveBracket):
+    from src.core import Top8Model
+    from src.core.Bracket import Bracket
+
+    phases = liveBracket.GetTournamentPhases(strict=True)
+    from src.core.Top8Service import TargetPhaseGroup
+    assert TargetPhaseGroup(phases)["id"] == BRACKET_GROUP
+
+    data = liveBracket.GetTournamentPhaseGroup(BRACKET_GROUP, strict=True)
+    assert len([e for e in data["entrants"] if e]) == 28
+    assert sum(len(sets) for sets in data["sets"].values()) == 95
+    extracted = Top8Model.FromBracket(Bracket(data), data["entrants"])
+    assert extracted is not None, "no Top 8 could be made of the real group"
+    players, _ = extracted
+    assert all(players[slot]["name"] for slot in Top8Model.PLAYER_SLOTS)
+
+
+def test_the_match_list_reads_every_set_of_the_group(liveBracket):
+    data = liveBracket.GetAnalysisPhaseGroup(BRACKET_GROUP, strict=True)
+    assert sum(len(sets) for sets in data["sets"].values()) == 95
+    assert {s["fullRoundText"] for s in data["sets"]["-8"]} \
+        == {"Losers Quarter-Final"}
+
+
+def test_the_named_losers_rounds_are_named_once(liveBracket):
+    from src.Helpers.AutonaLocaleHelper import AutonaLocaleHelper
+    names = AutonaLocaleHelper.matchNames
+    sets = liveBracket.GetMatches(getFinished=True, strict=True)
+    byText = {}
+    for s in sets:
+        byText.setdefault(s["round_name_en"], set()).add(s["round_name"])
+    for text, key in (("Losers Quarter-Final", "losers_quarter_final"),
+                      ("Losers Semi-Final", "losers_semi_final"),
+                      ("Losers Final", "losers_final")):
+        assert byText[text] == {names.get(key)}, text
+    assert [s["round_name"] for s in sets].count(
+        names.get("losers_final")) == 1

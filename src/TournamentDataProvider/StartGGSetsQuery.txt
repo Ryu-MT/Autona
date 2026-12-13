@@ -31,6 +31,7 @@ query EventMatchListQuery($eventSlug: String!, $page: Int = 1, $filters: SetFilt
 					}
 				}
 				phaseGroup {
+					id
 					displayIdentifier
 					phase {
 						name

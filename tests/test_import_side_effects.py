@@ -148,8 +148,8 @@ tournament_media = importlib.import_module(
     "src.core.TournamentMediaService").TournamentMediaService
 tournament_service = importlib.import_module(
     "src.core.TournamentService").TournamentService
-# A Hivee overlay URL (pure functions; its token is a secret): nothing read
-# or remembered on import.
+# A Hivee event's URL (pure functions): nothing read or remembered on
+# import.
 importlib.import_module("src.core.HiveeUrl")
 # The tournament's match list (ADR-005 S4j): a singleton created by
 # bootstrap_core(), never on import.
@@ -432,9 +432,10 @@ assert locale_helper.countryToContinent == {}, \
 # Every GraphQL query attribute, found by name so a newly added query is
 # covered without touching this test.
 queryAttrs = [n for n in vars(startgg) if n.endswith("Query")]
-# 17 since ADR-006 A5 (ArchiveSetsQuery: the archive clipper's results).
-assert len(queryAttrs) == 17, \
-    f"expected 17 StartGG query attributes, found {len(queryAttrs)}"
+# 17 since ADR-006 A5 (ArchiveSetsQuery: the archive clipper's results), 18
+# with PhaseGroupSetsQuery (a phase group's sets past the first page).
+assert len(queryAttrs) == 18, \
+    f"expected 18 StartGG query attributes, found {len(queryAttrs)}"
 for name in queryAttrs:
     assert getattr(startgg, name) is None, \
         f"import loaded StartGGDataProvider.{name}"

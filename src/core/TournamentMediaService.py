@@ -14,7 +14,8 @@ one path whichever end asked (the panel's buttons now; the Web page and
   stream org assets). Each file's mtime is published as its cache-bust
   version: ``tournamentInfo.logoVersion`` (as before) and
   ``tournamentInfo.bannerVersion`` (new);
-- **fetching** the loaded tournament's icon and banner from start.gg, as a
+- **fetching** the loaded tournament's icon and banner from its source
+  (start.gg, or Hivee: the community's icon and the event's cover), as a
   job of the task executor whose progress is the state's
   ``tournamentInfo.media`` (``{status, error, revision}``, shaped like
   ``stream.thumbnail``); one at a time (BUSY), given up once the executor
@@ -143,8 +144,8 @@ class TournamentMediaService:
 
     def ImportMedia(self, kind, data) -> str:
         """Register the tournament's "icon" or "banner" from an image's bytes
-        (PNG, JPEG, MPO -- its first frame -- or BMP, up to
-        ImageImport.MAX_PIXELS): scaled down to fit its longest side (MEDIA),
+        (PNG, JPEG, MPO -- its first frame -- BMP or WEBP -- what Hivee
+        serves --, up to ImageImport.MAX_PIXELS): scaled down to fit its longest side (MEDIA),
         turned upright by its EXIF orientation, saved as PNG at its path and
         its version published; IMPORTED. INVALID_IMAGE when `kind` is
         unknown or `data` is not such an image, SAVE_FAILED when the file
@@ -156,7 +157,8 @@ class TournamentMediaService:
             return INVALID_IMAGE
         path, versionKey, longestSide = spec
         encoded = ImageImport.EncodePng(
-            data, longestSide, label=f"Tournament media: the {kind}")
+            data, longestSide, label=f"Tournament media: the {kind}",
+            formats=ImageImport.MEDIA_FORMATS)
         if encoded is None:
             return INVALID_IMAGE
         with self._mediaLock:
@@ -412,8 +414,8 @@ class TournamentMediaService:
             if stopping.is_set():
                 raise _Stopped()
             logger.opt(exception=True).warning(
-                f"Tournament media: start.gg could not be asked for the "
-                f"{kind}'s URL")
+                f"Tournament media: the tournament's source could not be "
+                f"asked for the {kind}'s URL")
             return FETCH_FAILED
         if not url:
             logger.info(f"Tournament media: the tournament has no {kind}")

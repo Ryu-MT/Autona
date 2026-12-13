@@ -135,6 +135,7 @@ ENDPOINTS = (
     E("settings_hotkeys_update", "PATCH", "/settings/hotkeys", "Set hotkeys (this PC only; a shortcut another action has is 409)", {"keys": {"load_set": "Ctrl+Shift+O"}}, False, True, False),
     E("stop_follow", "POST", "/scoreboards/{n}:stop-follow", "Stop following, forget the station and the followed set", None, False, True, False),
     E("tournament_sets_cancel", "POST", "/tournament/sets:cancel", "Stop the set list's fetch (the rows stay)", None, False, True, False),
+    E("tournament_hivee_key_clear", "DELETE", "/tournament/hivee-key", "Forget the Hivee API key of the tournament's site and load it again (202)", None, False, True, False),
     # ── Destructive (confirm required) ──
     E("clear", "POST", "/scoreboards/{n}:clear", "Clear board (confirm required)", {"confirm": True}, True, True, True),
     E("reset_all", "POST", "/scoreboards/{n}:reset-all", "Reset every input, team names too, keeping the counts (confirm required)", {"confirm": True}, True, True, True),
@@ -147,6 +148,7 @@ ENDPOINTS = (
     E("follow", "POST", "/scoreboards/{n}:follow", "Follow a station or stream: its current set is loaded", {"type": "stream", "identifier": "channel"}, False, True, False),
     # ── Heavy (202 accepted + in-progress flag) ──
     E("tournament_load", "POST", "/tournament", "Load tournament (202, async)", {"url": "https://www.start.gg/tournament/.../event/..."}, False, True, False),
+    E("tournament_hivee_key_set", "PUT", "/tournament/hivee-key", "Save the Hivee community API key of the tournament's site and load it again (202; never shown back)", {"key": "hv_..."}, False, True, False),
     E("game_set", "POST", "/game", "Set game (202, async)", {"codename": "ssbu", "modsActive": False}, False, True, False),
     E("bracket_refresh", "POST", "/bracket:refresh", "Refresh bracket (202, async)", None, False, True, False),
     E("tournament_phases_refresh", "POST", "/tournament/phases:refresh", "Fetch the tournament's phases (202, async)", None, False, True, False),

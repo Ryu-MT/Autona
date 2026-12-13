@@ -13,7 +13,7 @@ import i18n from "../i18n/config";
 import {BASE_URL} from "../env";
 import {useStateField} from "../PanelShell/useStateField";
 import {useStateChoice} from "../PanelShell/useStateChoice";
-import {IMAGE_UPLOAD_ACCEPT} from "../PanelShell/imageUpload";
+import {MEDIA_UPLOAD_ACCEPT} from "../PanelShell/imageUpload";
 import {ColorRow, ColorKind} from "../CommentaryPage/SideCards";
 import {ConfirmDialog} from "../StreamPage/Dialogs";
 
@@ -58,6 +58,47 @@ export interface InfoFields {
 
 export const BUSY_STATUSES = new Set(["resolving", "loading"]);
 
+// GET /api/v1/tournament's hiveeKey: whether a community API key is saved
+// for the tournament URL's Hivee site (null: the URL is no Hivee one). The
+// key itself is never read back.
+export interface HiveeKeyStatus {
+    origin: string;
+    configured: boolean;
+}
+
+// A Hivee community API key's shape (core/TournamentService._HIVEE_KEY).
+export const HIVEE_KEY_PATTERN = /^hv_[0-9a-f]{40}$/;
+
+const HIVEE_EVENT_PATH =
+    /^\/events\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Whether the state's tournament URL is a Hivee event's: the form the
+// server saves and publishes one in ({origin}/events/{id}, core/HiveeUrl
+// .Canonical). Only then is the key's status read.
+export function isHiveeEventUrl(url: string): boolean {
+    try {
+        return HIVEE_EVENT_PATH.test(new URL(url).pathname);
+    } catch {
+        return false;
+    }
+}
+
+// Whether a key saved for `origin` goes to Hivee's own site (hivee.jp and
+// its subdomains) or to this PC (a Hivee run locally, which the server
+// takes over plain http: core/HiveeUrl._IsLocal). Anywhere else the field
+// says to save only a key meant for that site.
+export function isKnownHiveeOrigin(origin: string): boolean {
+    let host: string;
+    try {
+        host = new URL(origin).hostname.toLowerCase();
+    } catch {
+        return false;
+    }
+    return host === "hivee.jp" || host.endsWith(".hivee.jp")
+        || host === "localhost" || host.endsWith(".localhost")
+        || host === "127.0.0.1" || host === "[::1]";
+}
+
 function CardFrame({title, children}: {
     title: string;
     children: React.ReactNode;
@@ -96,8 +137,11 @@ export function statusText(status: TournamentLoad): string {
         case "loaded":
             return i18n.t("event_status_loaded");
         case "error":
-            return status.error === "unresolved"
-                ? i18n.t("event_status_unresolved")
+            if (status.error === "unresolved") {
+                return i18n.t("event_status_unresolved");
+            }
+            return status.error === "key_rejected"
+                ? i18n.t("event_status_key_rejected")
                 : i18n.t("event_status_load_failed");
         default:
             return "";
@@ -124,8 +168,71 @@ export function useUrlField(url: string): [string, (text: string | null) => void
     return [draft ?? url, setDraft];
 }
 
+// The Hivee API key under the URL, for a Hivee tournament: typed (never
+// shown back once saved: the field says whether one is), saved or deleted.
+// Saving or deleting loads the tournament again with it.
+export function HiveeKeyField({status, busy, save, remove}: {
+    status: HiveeKeyStatus;
+    busy: boolean;
+    // Whether the key was saved: the field is emptied then only, so a
+    // refused save keeps what was typed.
+    save: (key: string) => Promise<boolean>;
+    remove: () => void;
+}) {
+    const [typed, setTyped] = React.useState("");
+    const key = typed.trim();
+    const shaped = HIVEE_KEY_PATTERN.test(key);
+    return (
+        <Stack spacing={1}>
+            <TextField
+                size="small"
+                type="password"
+                // Not the browser's saved password for the page.
+                autoComplete="new-password"
+                label={i18n.t("event_hivee_key")}
+                placeholder={status.configured ? "hv_••••••••" : "hv_…"}
+                value={typed}
+                error={key !== "" && !shaped}
+                helperText={key !== "" && !shaped
+                    ? i18n.t("event_hivee_key_invalid")
+                    : (status.configured
+                        ? i18n.t("event_hivee_key_saved",
+                                 {origin: status.origin})
+                        : i18n.t("event_hivee_key_none",
+                                 {origin: status.origin}))}
+                onChange={(event) => setTyped(event.target.value)}
+            />
+            {!isKnownHiveeOrigin(status.origin) && (
+                <Typography variant="caption" color="warning.main">
+                    {i18n.t("event_hivee_key_foreign",
+                            {origin: status.origin})}
+                </Typography>
+            )}
+            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                <Button variant="outlined" size="small"
+                        disabled={busy || !shaped}
+                        onClick={() => {
+                            void save(key).then((saved) => {
+                                if (saved) {
+                                    setTyped("");
+                                }
+                            });
+                        }}>
+                    {i18n.t("event_hivee_key_save")}
+                </Button>
+                <Button variant="outlined" color="error" size="small"
+                        disabled={busy || !status.configured}
+                        onClick={remove}>
+                    {i18n.t("event_hivee_key_delete")}
+                </Button>
+            </Stack>
+        </Stack>
+    );
+}
+
 export function TournamentCard({url, load, waiting, sent, setTournament,
-                                clear}: {
+                                clear, hiveeKey = null, saveHiveeKey,
+                                clearHiveeKey}: {
     // tournamentInfo.url: the URL last set ("" none).
     url: string;
     load: TournamentLoad;
@@ -138,6 +245,11 @@ export function TournamentCard({url, load, waiting, sent, setTournament,
     setTournament: (url: string, flags: {force?: boolean;
                                          fetchMedia?: boolean}) => void;
     clear: () => void;
+    // The tournament URL's Hivee API key status (null: no Hivee URL, or not
+    // read yet): the key's field shows for a Hivee tournament only.
+    hiveeKey?: HiveeKeyStatus | null;
+    saveHiveeKey?: (key: string) => Promise<boolean>;
+    clearHiveeKey?: () => void;
 }) {
     const [shown, type] = useUrlField(url);
     const [confirming, setConfirming] = React.useState(false);
@@ -156,6 +268,10 @@ export function TournamentCard({url, load, waiting, sent, setTournament,
                 value={shown}
                 onChange={(event) => type(event.target.value)}
             />
+            {hiveeKey && saveHiveeKey && clearHiveeKey && (
+                <HiveeKeyField status={hiveeKey} busy={busy}
+                               save={saveHiveeKey} remove={clearHiveeKey}/>
+            )}
             <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
                 <Button variant="contained" size="small"
                         disabled={busy || !typed}
@@ -403,14 +519,20 @@ export function bannerUrl(version: number): string {
 
 const MEDIA_ERRORS = new Set(["no_media", "fetch_failed", "save_failed",
                               "superseded", "cancelled"]);
+// The errors that name where the media came from: a Hivee event's are worded
+// for Hivee (its community icon / event cover), any other for start.gg.
+const SOURCE_ERRORS = new Set(["no_media", "fetch_failed"]);
 
-function mediaText(media: TournamentMedia): string {
+function mediaText(media: TournamentMedia, hivee: boolean): string {
     switch (media.status) {
         case "running":
             return i18n.t("event_media_running");
         case "done":
             return i18n.t("event_media_done");
         case "error":
+            if (hivee && SOURCE_ERRORS.has(media.error)) {
+                return i18n.t(`event_media_${media.error}_hivee`);
+            }
             return MEDIA_ERRORS.has(media.error)
                 ? i18n.t(`event_media_${media.error}`)
                 : i18n.t("event_media_error", {error: media.error});
@@ -457,7 +579,7 @@ function MediaRow({kind, label, src, caption, width, height, upload}: {
                 <input
                     ref={input}
                     type="file"
-                    accept={IMAGE_UPLOAD_ACCEPT}
+                    accept={MEDIA_UPLOAD_ACCEPT}
                     hidden
                     data-testid={`event-media-${kind}-file`}
                     onChange={(event) => {
@@ -474,18 +596,19 @@ function MediaRow({kind, label, src, caption, width, height, upload}: {
     );
 }
 
-export function MediaCard({logoVersion, bannerVersion, media, upload, fetch,
-                           reset}: {
+export function MediaCard({logoVersion, bannerVersion, media, hivee = false,
+                           upload, fetch, reset}: {
     logoVersion: number;
     bannerVersion: number;
     media: TournamentMedia;
+    hivee?: boolean;
     upload: (kind: MediaKind, file: File) => void;
     fetch: () => void;
     reset: () => void;
 }) {
     const [confirming, setConfirming] = React.useState(false);
     const running = media.status === "running";
-    const text = mediaText(media);
+    const text = mediaText(media, hivee);
     return (
         <CardFrame title={i18n.t("event_media")}>
             <Note>{i18n.t("event_media_note")}</Note>

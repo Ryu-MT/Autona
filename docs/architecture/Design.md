@@ -171,6 +171,7 @@ Autona は格闘ゲーム大会の配信支援ツール。利用シーンは 2 �
 | `stream` | 配信先・タイトル・団体素材の版・サムネ生成の状態 | `StreamService` | ○ |
 | `thumbnail.render` / `result_*` | 画像生成の状態（`status` / `path` / `error` / `revision`）とリザルトの行（`result_players` / `result_teams`）・`result_layout` | `ThumbnailService`・`ResultService` | 行は ○、状態は起動で idle |
 | `top8` | Top 8 の選手・試合 | `Top8Service`（トポロジーは `Top8Model`） | ○ |
+| `top8_import` | Top 8 の取り込みの進み具合（`status` / `error`（`fetch_failed` / `no_bracket` / `no_top8` / `failed`）/ `revision`） | `Top8Service` | 起動で idle |
 | `commentary.{1..12}` | 実況者 12 スロット固定 | `CommentaryService`（形は `CommentaryModel`） | ○ |
 | `analysis` / `set_selection` | 試合一覧・セット選択の取得の進み具合 | `AnalysisService`・`SetSelectionService` | 起動で idle |
 | `display_options` | 表示トグル | `AutonaActions` | ○ |
@@ -644,7 +645,19 @@ OBS の標準ホットキーと被ると配信中に意図しない操作が走�
 
 ### 7.9 新外部サービス（tournament provider）
 
-provider 実装（`src/TournamentDataProvider/` 配下、例: `HiveeDataProvider.py`）と `AutonaTournamentDataProvider.py` のアダプタ（`LoadTournament` / `UnloadTournament`）・URL 判定（`core/TournamentService.UrlKind`）に繋ぐ。外部 API のレスポンス構造を UI に漏らさず、state には Autona 共通のモデルに正規化して入れる。認証情報は `SettingsManager` に置き、state・ログ・READ の API に出さない（Hivee の URL のトークンは `HiveeUrl.Mask` / `TournamentService.PublishedUrl` で伏せる）。provider に紐づくメモリは、provider の差し替えの**直後に** `Forget()` で捨てる。provider の取得は strict（失敗と空を区別）で頼む。実例は `src/TournamentDataProvider/HiveeDataProvider.py` と `tests/test_hivee_provider.py`。
+provider 実装（`src/TournamentDataProvider/` 配下、例: `HiveeDataProvider.py`）と `AutonaTournamentDataProvider.py` のアダプタ（`LoadTournament` / `UnloadTournament`）・URL 判定（`core/TournamentService.UrlKind`）に繋ぐ。外部 API のレスポンス構造を UI に漏らさず、state には Autona 共通のモデルに正規化して入れる。認証情報は `SettingsManager` に置き、state・ログ・READ の API に出さない（Hivee の API キーは「設定済みか」だけを出す）。provider に紐づくメモリは、provider の差し替えの**直後に** `Forget()` で捨てる。provider の取得は strict（失敗と空を区別）で頼む。実例は `src/TournamentDataProvider/HiveeDataProvider.py` と `tests/test_hivee_provider.py`。
+
+**Hivee（公開 API v1。2026-12 にオーバーレイ JSON から移行）**: 詳細は `HiveeDataProvider` / `core/HiveeUrl.py` の docstring が正本。
+
+- **取得元**: Hivee の公開 API v1（`{origin}/api/v1` の `events/{id}`・`entrants`・`matches`・`stations`・`stream-queue`・`programs/{id}/standings`）。以前のトークン必須の配信オーバーレイ JSON（`/api/events/{id}/overlay?token=`）は使わない。それに合わせたオーバーレイ固有の処理（表示の入れ替えの打ち消し・配信から外れた試合の最後の値の記憶・`view=bracket` の無い Hivee の扱い）は消した。更新の規則（キャラは変わったときだけ書く・シード等は埋まったときだけ書く）は残す
+- **URL**: 受け付けるのはイベントページ `{origin}/events/{uuid}` と主催者の管理画面 `{origin}/admin/events/{uuid}/…`（以降のパス・クエリは無視、`?p={programId}` だけ Top 8 と順位の対象の program として残す）。以前のオーバーレイ URL も受け付けるが、イベント ID と origin だけを取りトークンは捨てる。保存・state・表示は正規形 `{origin}/events/{uuid}`（`HiveeUrl.Canonical`）。settings.json に古い形で残る URL は起動時の復元で正規形に書き換える。https はどのホストでも、http はこの PC だけ。origin は scheme の既定のポートを落とす（`https://host:443` → `https://host`、`http://host:80` → `http://host`。同じサイトに保存するキーは 1 つ）。slug の URL（`/events/<slug>`）は受け付けない（解決にネットワークが要るため）
+- **API キー（任意）**: コミュニティの API キー（`hv_…`）を settings.json の `HIVEE_API_KEYS`（`[{origin, protected}]`）に origin ごとに保存し、その origin への要求にだけ `Authorization: Bearer` で付ける。`protected` はプラグインの secret（`core/PluginSecrets.py`）と同じ DPAPI（CurrentUser・専用の entropy）で暗号化した base64 で、別の Windows ユーザー・別の PC では読めず「未設定」扱い（入れ直す）。平文で保存済みの `{origin, key}` は起動時の復元で暗号化に移す。DPAPI の無い OS（macOS のヘッドレス試験版）では平文のまま保存するので、その settings.json は共有しない。リダイレクトは追わない（3xx は「URL のホストを確認」という失敗。キーが別ホストへ行かない）。state・READ の API・`out/`・ログには出さない（GET `/api/v1/tournament` の `hiveeKey` は `{origin, configured}` だけ。PUT の操作ログは本文のキー名だけ）。キーがあると限定公開・非公開のイベントと配信用の表示名（stream_name）が読め、選手名は stream_name を使う。キーを送った要求の 401 だけを「キーが断られた」とし、警告を 1 回出し、読み込みの状態を `error` / `key_rejected` にし、その provider ではそのキーを送らない（キーなしで読み直さない）。キーを送っていない 401 は普通の失敗。保存・削除は Event ページと `PUT` / `DELETE /api/v1/tournament/hivee-key`（`POST /tournament` と同じ実行中フラグ）
+- **要求の予算**: キーなしは IP あたり 60 回/分（キーありは 300 回/分）。資源ごとにキャッシュ（試合・台・配信キューは 4 秒、イベント・参加者は 60 秒）し、同じ資源の読み込みが重なれば 1 本の要求の答えを共有し、ETag を `If-None-Match` で送る。`GetMatch` は配信キュー → 台 → 試合一覧のキャッシュから答え、試合ごとの要求はしない。5 秒の追従（3 ボード）でも最悪 47 回/分。上限（キーなし 50 回/分）を超える読み込みと 429 の `Retry-After` の間は要求せず、手元の値で答える。予算と 429 の待ちは（origin, キーの有無）ごと、取得した値と ETag はイベントごとに provider の外（クラス側）に持つので、「再取得」やキーの保存 / 削除で provider を作り直しても予算は戻らず、429 の待ち中は叩かない（作り直した provider の最初の読み込みは ETag 付きで聞き直す）。同じ NAT の配下の複数台は互いを知らずに Hivee の IP あたりの枠を分け合う（3 台が同時に追従するとキーなしの 60 回/分に近づく）。タイムアウト・5xx の失敗中は、strict でない読み込みは前回の値で答える（追従の state がちらつかない）。試合のキャラは、その試合の部門の content が `smash_sp` のときだけ読む
+- **鍵ごとの分離**: 予算と 429 の待ちは（origin, キーの有無）ごとに持つ。取得した値（payload）と ETag には読んだときの鍵の fingerprint（キーの SHA-256 の先頭 16 桁。ログには出さない）を付け、同じ fingerprint の読み込みにだけ答える（新しい値としても、`maxAge=None` の「何か読めていればよい」読み込みでも、一時的な失敗・予算超過のときの手元の値でも同じ）。キーを消した provider は、キー付きで読んだ値を使わない。逆に、キーなしで読んだ値をキー付きの読み込みに使うこともせず、その ETag も送らない
+- **相乗りの条件**: 同じ資源の読み込みが重なったとき、相乗りしてよいのは「同じ鍵（fingerprint）で、その provider の世代以降に始まった読み込み」だけ。世代は provider を作るたびに 1 つ上がる。それ以外（作り直す前の provider が始めた読み込み・別の鍵の読み込み）は自分で要求する。古い世代の答えは、新しい世代が記録した値を上書きしない。キーを保存した直後に、キーなしで出た古い読み込みの 404 / 401 を受け取って `load_failed` になることがない
+- **key_rejected のとき**: `_loadError` の payload は適用しない。状態だけを `error` / `key_rejected` にし（`TournamentService.PayloadApplied`）、大会情報（大会名・会場ほか）は置き換えも消去もしない。キーの保存 / 削除による強制リロードでも、Refresh（`RefreshTournamentData`）でも同じ（`AutonaTournamentDataProvider`）
+- **アイコン / バナー**: コミュニティのアイコン（`community.icon_url`）とイベントのカバー画像（`cover_image_url`）。Hivee は WEBP で返すので、大会メディアの取り込み（`ImageImport.MEDIA_FORMATS`）は WEBP も受け付け、PNG に縮小して保存する。配信者ロゴ（`StreamService`）は従来の形式のまま
+- **リザルト**: `GetStandings` が `programs/{id}/standings` を start.gg の standings と同じ形で返すので、`ResultService` の「大会結果を読み込む」は Hivee でも動く（対象は `?p=` の program、無ければ上位から送られる最後の順位付きの program）
 
 ### 7.10 新統計指標
 

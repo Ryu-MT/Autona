@@ -1349,6 +1349,10 @@ class ResultService(RenderLane):
                 key=lambda item: _RankKey(item[1], item[0]))
             stream = StateManager.Get(f"{schema.STREAM_ROOT}.url", "") or ""
         tournamentUrl = SettingsManager.Get(schema.TOURNAMENT_URL_SETTING, "") or ""
+        # A Hivee URL saved in an older form: its event page's (the token of
+        # an old overlay URL never goes in a post).
+        tournamentUrl = HiveeUrl.Canonical(tournamentUrl) \
+            if isinstance(tournamentUrl, str) else ""
 
         lines = []
         if tournament:
@@ -1372,10 +1376,9 @@ class ResultService(RenderLane):
             lines.append(f"{rank}/ {line}")
             emitted += 1
 
-        # A Hivee overlay URL carries its secret token (core/HiveeUrl.py):
-        # never in a post.
-        if tournamentUrl and not HiveeUrl.IsHiveeUrl(tournamentUrl):
-            lines += ["", "■Startgg", tournamentUrl]
+        if tournamentUrl:
+            site = "Hivee" if HiveeUrl.IsHiveeUrl(tournamentUrl) else "Startgg"
+            lines += ["", f"■{site}", tournamentUrl]
         if stream:
             lines += ["", "■Stream", stream]
         return "\n".join(lines).strip("\n")

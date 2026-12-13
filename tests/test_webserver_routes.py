@@ -310,6 +310,8 @@ EXPECTED_API_V1_ROUTES = [
     ('/api/v1/tournament', 'api_v1.get_tournament', 'GET,HEAD,OPTIONS'),
     ('/api/v1/tournament', 'api_v1.tournament_clear', 'DELETE,OPTIONS'),
     ('/api/v1/tournament', 'api_v1.tournament_load', 'OPTIONS,POST'),
+    ('/api/v1/tournament/hivee-key', 'api_v1.tournament_hivee_key_clear', 'DELETE,OPTIONS'),
+    ('/api/v1/tournament/hivee-key', 'api_v1.tournament_hivee_key_set', 'OPTIONS,PUT'),
     ('/api/v1/tournament/info', 'api_v1.tournament_info_update', 'OPTIONS,PATCH'),
     ('/api/v1/tournament/media', 'api_v1.tournament_media_reset', 'DELETE,OPTIONS'),
     ('/api/v1/tournament/media/<kind>', 'api_v1.tournament_media_import', 'OPTIONS,PUT'),
@@ -885,7 +887,8 @@ def test_the_classification_follows_the_rules():
     # 76 of 160), and the layout kit's creation, AI text and folder reveal,
     # the shell's (ADR-008 L2: v1 76 of 163), and the thumbnail's live
     # preview payload, a read guarded as the pending board (ADR-008 D7 R2:
-    # v1 76 of 164), and the stream's chapters, this PC's (v1 76 of 166).
+    # v1 76 of 164), and the stream's chapters, this PC's (v1 76 of 166),
+    # and the Hivee API key's save and removal (v1 78 of 168).
     # A change here is a change of the policy.
     # (The render's held images, ADR-007 D4, are a class of their own.)
     legacy = [e for _r, e, _m in EXPECTED_ROUTES
@@ -896,8 +899,8 @@ def test_the_classification_follows_the_rules():
     assert sum(k == WebAccess.WRITE
                for k in WebAccess.EVENT_ACCESS.values()) == 26
     assert sum(access[e] == WebAccess.WRITE
-               for _r, e, _m in EXPECTED_API_V1_ROUTES) == 76
-    assert len(EXPECTED_API_V1_ROUTES) == 167
+               for _r, e, _m in EXPECTED_API_V1_ROUTES) == 78
+    assert len(EXPECTED_API_V1_ROUTES) == 169
 
 
 def test_an_unknown_endpoint_or_event_is_guarded():

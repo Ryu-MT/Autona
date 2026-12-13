@@ -54,9 +54,10 @@ class SecretValueError(ValueError):
     value."""
 
 
-def _Dpapi(data: bytes, protect: bool) -> bytes:
-    """CryptProtectData / CryptUnprotectData (CurrentUser). OSError when it
-    fails or off Windows."""
+def _Dpapi(data: bytes, protect: bool,
+           entropy: bytes = _ENTROPY) -> bytes:
+    """CryptProtectData / CryptUnprotectData (CurrentUser) with
+    `entropy`. OSError when it fails or off Windows."""
     if sys.platform != "win32":
         raise OSError("DPAPI is only available on Windows")
     import ctypes
@@ -83,10 +84,10 @@ def _Dpapi(data: bytes, protect: bool) -> bytes:
             buffer, ctypes.POINTER(ctypes.c_ubyte))), buffer
 
     blobIn, bufferIn = blob(data)
-    entropy, _entropyBuffer = blob(_ENTROPY)
+    entropyIn, _entropyBuffer = blob(entropy)
     blobOut = Blob()
     try:
-        ok = function(ctypes.byref(blobIn), None, ctypes.byref(entropy),
+        ok = function(ctypes.byref(blobIn), None, ctypes.byref(entropyIn),
                       None, None, _CRYPTPROTECT_UI_FORBIDDEN,
                       ctypes.byref(blobOut))
     finally:
@@ -105,12 +106,15 @@ def _Dpapi(data: bytes, protect: bool) -> bytes:
         kernel32.LocalFree(blobOut.pbData)
 
 
-def Protect(data: bytes) -> bytes:
-    return _Dpapi(data, True)
+def Protect(data: bytes, entropy: bytes = _ENTROPY) -> bytes:
+    """`data` encrypted for this Windows user. `entropy`: another use's
+    own (TournamentService's Hivee API keys), so a blob of one never reads
+    as the other's."""
+    return _Dpapi(data, True, entropy)
 
 
-def Unprotect(data: bytes) -> bytes:
-    return _Dpapi(data, False)
+def Unprotect(data: bytes, entropy: bytes = _ENTROPY) -> bytes:
+    return _Dpapi(data, False, entropy)
 
 
 def EnvironmentName(key: str) -> str:

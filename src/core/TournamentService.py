@@ -21,7 +21,8 @@ are arguments: ``SetTournament(url, force, fetchMedia)`` and
    is resolved to its event URL by a job of the task executor (a start.gg
    request), never on the caller's thread; an event URL is normalised
    (``/events/`` -> ``/event/``, anything after the event slug dropped),
-   and so is a Hivee overlay URL (to its API URL, core/HiveeUrl.py);
+   and so is a Hivee URL (to its event page's, core/HiveeUrl.py: an older
+   overlay URL's token dropped);
 2. on the main thread (the injected ``onMain``): the URL is saved
    (settings.json ``TOURNAMENT_URL``), the provider adapter loads it -- and
    a tournament newly loaded (a re-fetch with ``force`` too) turns the
@@ -43,14 +44,14 @@ How the newest set / clear is going is published in the state (ADR-005
 S4g; S4g review M1), so that every client sees it without asking:
 ``tournamentInfo.load`` -- ``{status, error, revision}``, shaped like
 ``tournamentInfo.media`` -- with ``tournamentInfo.url``, the URL set last,
-beside it (a Hivee URL's token masked: core/HiveeUrl.py; only settings.json
-and the provider hold the real URL, and a masked URL sent back is taken for
-the saved one it masks -- ``UnmaskUrl``). status: ``idle`` (none set), ``resolving`` (an admin URL),
+beside it. status: ``idle`` (none set), ``resolving`` (an admin URL),
 ``loading`` (the tournament's data being fetched), ``loaded``, or ``error``
 with what went wrong -- ``unresolved`` (the admin URL stood for no event:
-nothing changed) or ``load_failed`` (the data did not come: start.gg did not
-answer, there is no such event, the adapter's load raised, or the payload
-did not apply). Every set / clear takes the next revision, published by the
+nothing changed), ``key_rejected`` (Hivee answered 401 to the community's
+API key saved for its origin: the provider's payload says so,
+``LOAD_ERROR_KEY``) or ``load_failed`` (the data did not come: start.gg or
+Hivee did not answer, there is no such event, the adapter's load raised, or
+the payload did not apply). Every set / clear takes the next revision, published by the
 call itself on the caller's thread, so a request answered (/api/v1's 202)
 is in the state already; its progress keeps that revision. The data's
 arrival is the shell's to report (``PayloadApplied``, from
@@ -69,12 +70,14 @@ shell's game loader, asked and not waited for). ``TournamentService
 .instance`` is built by ``bootstrap_core()``. Import side effects: none
 (pitfalls #1).
 """
+import base64
 import re
 import threading
 
 from loguru import logger
 
 from . import HiveeUrl
+from . import PluginSecrets
 from . import StateSchema as schema
 from .GameAssetCatalog import GameAssetCatalog
 from .SettingsManager import SettingsManager
@@ -95,10 +98,74 @@ _URL_FORMS = (
     (ADMIN, re.compile(r"start.gg/admin/tournament/[^/]+/brackets/[^/]+")),
 )
 _EVENT_PREFIX = re.compile(r"(.*start.gg/tournament/[^/]*/event[s]?/[^/]*)")
-# A Hivee event's stream overlay URL (core/HiveeUrl.py): loaded as it is,
-# like an event URL, by the Hivee provider. Its token is a secret: every
-# log line here that shows a URL masks it (HiveeUrl.Mask).
+# A Hivee event's URL (core/HiveeUrl.py): loaded like an event URL, by the
+# Hivee provider. A log line here shows a URL as it was asked for through
+# HiveeUrl.Mask (an old overlay URL pasted again carries its token).
 HIVEE = "hivee"
+
+# The community API keys of Hivee sites (settings.json): a list of
+# {"origin", "protected"}, one per origin -- the key encrypted for this
+# Windows user (DPAPI, PluginSecrets' mechanism with an entropy of its own;
+# base64): another user or another PC reads it as no key, and the operator
+# enters it again. {"origin", "key"} is the key as it is: what was saved
+# before (moved to the protected form at the next launch, Restore), and
+# what is saved where DPAPI is not there (not Windows) -- settings.json is
+# then not to be shared. A key is sent to its own origin only
+# (HiveeDataProvider), and never published: the state, the READ APIs, out/
+# and the log lines carry whether one is saved, not its value.
+HIVEE_KEYS_SETTING = schema.HIVEE_KEYS_SETTING
+_HIVEE_KEY_ENTROPY = b"Autona.HiveeKeys.1"
+# {protected text: key} of the keys decrypted so far (each request asks
+# for its key), and the protected texts that could not be decrypted
+# (warned about once each); under _sealLock.
+_unsealed = {}
+_unreadable = set()
+_sealLock = threading.Lock()
+
+
+def _Seal(key):
+    """`key` encrypted for this Windows user, as base64 text; None when
+    DPAPI is not there or fails (logged by its kind only)."""
+    try:
+        blob = PluginSecrets.Protect(key.encode("utf-8"),
+                                     entropy=_HIVEE_KEY_ENTROPY)
+    except Exception as error:
+        logger.warning("Tournament: the Hivee API key could not be "
+                       f"encrypted ({type(error).__name__})")
+        return None
+    text = base64.b64encode(blob).decode("ascii")
+    with _sealLock:
+        _unsealed[text] = key
+    return text
+
+
+def _Unseal(text):
+    """The key `text` (_Seal's) holds; None when it cannot be decrypted
+    (another user's or PC's, damaged), warned about once."""
+    with _sealLock:
+        if text in _unsealed:
+            return _unsealed[text]
+        if text in _unreadable:
+            return None
+    try:
+        key = PluginSecrets.Unprotect(base64.b64decode(text, validate=True),
+                                      entropy=_HIVEE_KEY_ENTROPY
+                                      ).decode("utf-8")
+    except Exception as error:
+        with _sealLock:
+            first = text not in _unreadable
+            _unreadable.add(text)
+        if first:
+            logger.warning(
+                "Tournament: a saved Hivee API key could not be decrypted "
+                f"({type(error).__name__}; saved by another Windows user or "
+                "on another PC?): enter it again on the Event page")
+        return None
+    with _sealLock:
+        _unsealed[text] = key
+    return key
+# What a community API key looks like (Hivee's src/lib/public-api/auth.ts).
+_HIVEE_KEY = re.compile(r"^hv_[0-9a-f]{40}$")
 
 # What SetTournament answers.
 STARTED = "started"
@@ -114,11 +181,22 @@ ERROR = "error"
 # What went wrong, with ERROR ("" otherwise).
 UNRESOLVED = "unresolved"
 LOAD_FAILED = "load_failed"
+KEY_REJECTED = "key_rejected"
+
+# A provider payload's key that says why its load failed (KEY_REJECTED):
+# read here, never published (TournamentInfoService skips the payload's
+# "_" keys).
+LOAD_ERROR_KEY = "_loadError"
+
+# What SetHiveeKey / ClearHiveeKey answer when the tournament URL is no
+# Hivee one, and SetHiveeKey when the key is not a key's shape.
+NOT_HIVEE = "not_hivee"
+INVALID_KEY = "invalid_key"
 
 
 def UrlKind(url):
     """EVENT or ADMIN when `url` is a start.gg URL of that form, HIVEE when
-    it is a Hivee overlay URL, else None."""
+    it is a Hivee event's URL (core/HiveeUrl.py), else None."""
     if not isinstance(url, str):
         return None
     for kind, pattern in _URL_FORMS:
@@ -132,7 +210,7 @@ def UrlKind(url):
 def NormalizeEventUrl(url):
     """An event URL up to its event slug, with start.gg's "/events/" made
     "/event/" (the API does not take the plural) -- what the dialog and the
-    web operation each did. A Hivee overlay URL becomes its API URL
+    web operation each did. A Hivee URL becomes its event page's URL
     (HiveeUrl.Normalize). Anything else is returned as it is."""
     if UrlKind(url) == HIVEE:
         return HiveeUrl.Normalize(url)
@@ -177,23 +255,137 @@ class TournamentService:
     @staticmethod
     def TournamentUrl() -> str:
         """The tournament URL last set ("" when none): settings.json's
-        TOURNAMENT_URL, which survives a restart (Restore loads it)."""
+        TOURNAMENT_URL, which survives a restart (Restore loads it) -- a
+        Hivee URL saved in an older form in its event page's
+        (HiveeUrl.Canonical: an old overlay URL's token is never handed
+        on). Also what the state, the READ APIs and out/ show."""
         url = SettingsManager.Get(URL_SETTING, "")
-        return url if isinstance(url, str) else ""
+        return HiveeUrl.Canonical(url) if isinstance(url, str) else ""
+
+    # ── the Hivee API keys ───────────────────────────────────────────────
 
     @staticmethod
-    def PublishedUrl() -> str:
-        """The tournament URL as the state, the READ APIs and out/ show it:
-        TournamentUrl() with a Hivee URL's token masked (HiveeUrl.Mask)."""
-        return HiveeUrl.Mask(TournamentService.TournamentUrl())
+    def _SavedHiveeKeys() -> list:
+        """The saved entries as they are, {"origin", "protected"} or
+        {"origin", "key"} (entries of another shape left out)."""
+        keys = SettingsManager.Get(HIVEE_KEYS_SETTING, [])
+        return [entry for entry in (keys if isinstance(keys, list) else [])
+                if isinstance(entry, dict)
+                and isinstance(entry.get("origin"), str)
+                and (isinstance(entry.get("protected"), str)
+                     or isinstance(entry.get("key"), str))]
 
     @staticmethod
-    def UnmaskUrl(url):
-        """`url`, or the saved tournament URL when `url` is what
-        PublishedUrl() shows of it (the Event page sends back the URL it
-        shows): a masked URL that is not the saved one's stays masked, and
-        is refused as no tournament URL."""
-        return HiveeUrl.Unmask(url, TournamentService.TournamentUrl())
+    def _HiveeKeys() -> list:
+        """The saved keys, [{"origin", "key"}] (decrypted; one that cannot
+        be is left out)."""
+        keys = []
+        for entry in TournamentService._SavedHiveeKeys():
+            protected = entry.get("protected")
+            key = _Unseal(protected) if isinstance(protected, str) \
+                else entry["key"]
+            if key is not None:
+                keys.append({"origin": entry["origin"], "key": key})
+        return keys
+
+    @staticmethod
+    def _Sealed(origin, key) -> dict:
+        """The entry `key` is saved as for `origin`: protected, else (no
+        DPAPI) as it is."""
+        text = _Seal(key)
+        if text is not None:
+            return {"origin": origin, "protected": text}
+        logger.warning(f"Tournament: the Hivee API key of {origin} is saved "
+                       "unencrypted in settings.json (do not share the file)")
+        return {"origin": origin, "key": key}
+
+    @staticmethod
+    def ProtectSavedHiveeKeys():
+        """Move the keys saved as they are (before they were encrypted) to
+        the protected form. Nothing when there is none, or DPAPI is not
+        there (they stay as they are). Any thread."""
+        if not any("protected" not in entry
+                   for entry in TournamentService._SavedHiveeKeys()):
+            return
+        moved = 0
+        try:
+            with SettingsManager.lock:
+                SettingsManager.PrepareWrite()
+                keys = []
+                for entry in TournamentService._SavedHiveeKeys():
+                    if "protected" not in entry:
+                        text = _Seal(entry["key"])
+                        if text is None:
+                            return
+                        entry = {"origin": entry["origin"], "protected": text}
+                        moved += 1
+                    keys.append(entry)
+                SettingsManager.SetMany([(HIVEE_KEYS_SETTING, keys)])
+        except Exception as error:
+            logger.warning("Tournament: the saved Hivee API keys could not "
+                           f"be encrypted ({type(error).__name__})")
+            return
+        logger.info(f"Tournament: {moved} saved Hivee API key(s) encrypted")
+
+    @staticmethod
+    def HiveeKey(origin):
+        """The community API key saved for the Hivee site at `origin`, or
+        None. The provider's, for its requests to that origin only; never
+        published or logged. Any thread."""
+        for entry in TournamentService._HiveeKeys():
+            if entry["origin"] == origin:
+                return entry["key"]
+        return None
+
+    @staticmethod
+    def HiveeKeyStatus():
+        """Whether a key is saved for the tournament URL's Hivee site:
+        {"origin", "configured"}; None when the tournament URL is no Hivee
+        one. What the READ API shows of the keys (GET /api/v1/tournament)."""
+        target = HiveeUrl.Parse(TournamentService.TournamentUrl())
+        if target is None:
+            return None
+        return {"origin": target.origin,
+                "configured": TournamentService.HiveeKey(target.origin)
+                is not None}
+
+    def SetHiveeKey(self, key) -> str:
+        """Save `key` as the community API key of the tournament URL's Hivee
+        site (one per origin: it replaces the one saved), and load the
+        tournament again with it (force: the provider's reads so far were
+        made without it). STARTED; NOT_HIVEE (nothing saved) when the URL is
+        no Hivee one; INVALID_KEY when `key` is not a key's shape. Raises
+        SettingsUnreadable while settings.json cannot be read (nothing
+        saved). Any thread."""
+        if not isinstance(key, str) or not _HIVEE_KEY.match(key.strip()):
+            return INVALID_KEY
+        return self._WriteHiveeKey(key.strip())
+
+    def ClearHiveeKey(self) -> str:
+        """Forget the key of the tournament URL's Hivee site (nothing when
+        none is saved) and load the tournament again without it. STARTED, or
+        NOT_HIVEE; raises as SetHiveeKey."""
+        return self._WriteHiveeKey(None)
+
+    def _WriteHiveeKey(self, key) -> str:
+        url = self.TournamentUrl()
+        target = HiveeUrl.Parse(url)
+        if target is None:
+            return NOT_HIVEE
+        # The list written is made from the saved one (PrepareWrite under the
+        # lock: never from the stand-in of a file that could not be read).
+        sealed = None if key is None else self._Sealed(target.origin, key)
+        with SettingsManager.lock:
+            SettingsManager.PrepareWrite()
+            keys = [entry for entry in self._SavedHiveeKeys()
+                    if entry["origin"] != target.origin]
+            if sealed is not None:
+                keys.append(sealed)
+            SettingsManager.SetMany([(HIVEE_KEYS_SETTING, keys)])
+        logger.info(f"Tournament: the Hivee API key of {target.origin} was "
+                    f"{'saved' if key is not None else 'removed'}")
+        self.SetTournament(url, force=True)
+        return STARTED
 
     @staticmethod
     def Load() -> dict:
@@ -207,16 +399,14 @@ class TournamentService:
     def SetTournament(self, url, force=False, fetchMedia=False,
                       initialLoading=False) -> str:
         """Load the tournament at `url`, a start.gg event or admin/brackets
-        URL or a Hivee overlay URL; STARTED. The loaded URL again is not
+        URL or a Hivee event's URL; STARTED. The loaded URL again is not
         re-fetched unless `force`.
         With `fetchMedia`, the tournament's icon and banner are fetched once
         it is loaded. INVALID_URL (nothing changes) when `url` is none of
         these. Any thread; the load itself runs on the main thread (right
         away when called there with an event or Hivee URL). Started, its
         status (resolving / loading) is published at the next revision
-        before this returns. The masked form of the saved URL (what the
-        state shows of it) stands for the saved URL (UnmaskUrl)."""
-        url = self.UnmaskUrl(url)
+        before this returns."""
         kind = UrlKind(url)
         if kind is None:
             logger.warning(
@@ -243,7 +433,7 @@ class TournamentService:
             # Told to whoever asked through the status, not only logged
             # (S4f review L14).
             logger.error(
-                f"Tournament: {HiveeUrl.Mask(url)} could not be resolved "
+                f"Tournament: {url} could not be resolved "
                 "to an event")
             self._SetStatus(generation, ERROR, UNRESOLVED)
 
@@ -263,8 +453,17 @@ class TournamentService:
     def Restore(self):
         """Load the tournament URL saved by the last session, as the launch's
         restore (the payload keeps the fields the operator edited). Nothing
-        when there is none."""
+        when there is none. A Hivee URL saved in an older form (an overlay
+        URL and its token) is saved in its event page's first: the token
+        does not stay in settings.json; so are Hivee API keys saved
+        unencrypted (ProtectSavedHiveeKeys)."""
+        self.ProtectSavedHiveeKeys()
         url = self.TournamentUrl()
+        saved = SettingsManager.Get(URL_SETTING, "")
+        if url and saved != url:
+            logger.info("Tournament: the saved Hivee URL is moved to its "
+                        "event page's form")
+            SettingsManager.Set(URL_SETTING, url)
         if url:
             self.SetTournament(url, initialLoading=True)
 
@@ -274,7 +473,9 @@ class TournamentService:
         (TournamentInfoService.ApplyProviderPayload). It settles the load
         the status is waiting for: LOADED, or ERROR / LOAD_FAILED when the
         payload failed or carries no tournament name (what the provider
-        answers when start.gg did not answer or has no such event). Ignored
+        answers when start.gg did not answer or has no such event) --
+        ERROR / KEY_REJECTED when the payload says so (LOAD_ERROR_KEY: Hivee
+        refused the API key saved for its origin). Ignored
         when no load is waiting (the empty payload of a clear, a late one).
         The URL is published again whatever it was: a payload that failed
         dropped it (TournamentInfoService.ApplyTournamentData). Main
@@ -286,7 +487,10 @@ class TournamentService:
             with self._lock:
                 if self._data[0] != LOADING:
                     return
-                self._data = (LOADED, "") if loaded else (ERROR, LOAD_FAILED)
+                rejected = isinstance(data, dict) and data.get(
+                    LOAD_ERROR_KEY) == KEY_REJECTED
+                self._data = (LOADED, "") if loaded else (
+                    ERROR, KEY_REJECTED if rejected else LOAD_FAILED)
                 status, error = self._data
                 # Published only while the set that loaded it is the newest
                 # one: a later set still queued says LOADING for its own.
@@ -304,7 +508,7 @@ class TournamentService:
             "status": status, "error": error, "revision": revision})
 
     def _PublishUrl(self):
-        StateManager.SetIfChanged(URL_PATH, self.PublishedUrl())
+        StateManager.SetIfChanged(URL_PATH, self.TournamentUrl())
 
     def _NextGeneration(self, status):
         """The next generation, its status published at the next revision
@@ -333,7 +537,7 @@ class TournamentService:
 
     def _Apply(self, generation, url, force, fetchMedia, initialLoading):
         if not self._IsCurrent(generation):
-            logger.info(f"Tournament: {HiveeUrl.Mask(url)} was superseded "
+            logger.info(f"Tournament: {url} was superseded "
                         "before it loaded")
             return
         SettingsManager.Set(URL_SETTING, url)
@@ -351,7 +555,7 @@ class TournamentService:
             # No payload is coming for it (S4g review L2): a failed load,
             # not one left loading.
             logger.opt(exception=True).error(
-                f"Tournament: {HiveeUrl.Mask(url)} could not be loaded")
+                f"Tournament: {url} could not be loaded")
             with self._lock:
                 if self._dataGeneration == generation:
                     self._data = (ERROR, LOAD_FAILED)

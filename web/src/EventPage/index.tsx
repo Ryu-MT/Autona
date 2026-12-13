@@ -36,7 +36,9 @@ import {ColorKind} from "../CommentaryPage/SideCards";
 import {
     ColorsCard,
     GameEntry,
+    HiveeKeyStatus,
     InfoCard,
+    isHiveeEventUrl,
     InfoFields,
     MediaCard,
     MediaKind,
@@ -55,7 +57,9 @@ import {
 // S4g review M1), whoever set it -- the page, the sidebar, another client,
 // the launch's restore. Only the game list is read (GET /api/v1/games):
 // when the page opens, when the state's game changes (a game loaded) and
-// when the page is on screen again.
+// when the page is on screen again -- and, for a Hivee tournament, whether
+// an API key is saved for its site (GET /api/v1/tournament's hiveeKey; the
+// key is never read back), when the tournament's URL or load changes.
 
 interface Envelope<T> {
     ok: boolean;
@@ -137,6 +141,9 @@ function EventContent() {
     const toldToken = React.useRef(false);
     const serial = useSerialRequests();
     const mounted = React.useRef(true);
+    // GET /api/v1/tournament's hiveeKey (null: no Hivee URL, or not read).
+    const [hiveeKey, setHiveeKey] = React.useState<HiveeKeyStatus | null>(
+        null);
 
     React.useEffect(() => {
         mounted.current = true;
@@ -189,6 +196,30 @@ function EventContent() {
             live = false;
         };
     }, [loads, game]);
+
+    // Whether a Hivee API key is saved for the tournament's site: read for a
+    // Hivee tournament only (a start.gg one's page reads nothing but the
+    // games), again whenever the URL or its load changes (a save / delete
+    // loads the tournament again). The newest read wins.
+    React.useEffect(() => {
+        let live = true;
+        if (!isHiveeEventUrl(url)) {
+            setHiveeKey(null);
+            return undefined;
+        }
+        getWithRetry<Envelope<{hiveeKey?: HiveeKeyStatus | null}>>(
+            "/api/v1/tournament", () => live)
+            .then((body) => {
+                if (live) {
+                    setHiveeKey(body.data?.hiveeKey ?? null);
+                }
+            }, (error) => {
+                console.error(error);
+            });
+        return () => {
+            live = false;
+        };
+    }, [url, load.revision]);
 
     const reload = React.useCallback(() => {
         setLoadFailed(false);
@@ -249,33 +280,59 @@ function EventContent() {
         return () => clearTimeout(timer);
     }, [awaiting, load.revision]);
 
-    // Accepted (202): how it goes is the state's tournamentInfo.load.
-    const run = React.useCallback((request: () => Promise<string>) => {
+    // Accepted (202): how it goes is the state's tournamentInfo.load. A
+    // Hivee API key's save / delete answers its status too.
+    // Whether the request was accepted.
+    const run = React.useCallback((request: () => Promise<string>,
+                                   refusal: Refusal = tournamentRefusal,
+    ): Promise<boolean> => {
         setRequesting(true);
-        write(request, tournamentRefusal).then((text) => {
+        return write(request, refusal).then((text) => {
             if (!mounted.current) {
-                return;
+                return true;
             }
-            const revision = (JSON.parse(text) as
-                Envelope<{loadRevision?: unknown}>).data?.loadRevision;
+            const data = (JSON.parse(text) as Envelope<{
+                loadRevision?: unknown;
+                hiveeKey?: HiveeKeyStatus | null;
+            }>).data;
+            if (data && data.hiveeKey !== undefined) {
+                setHiveeKey(data.hiveeKey);
+            }
+            const revision = data?.loadRevision;
             setAwaiting(typeof revision === "number" ? revision : null);
             setSent(typeof revision === "number" ? revision : null);
             setRequesting(false);
+            return true;
         }, () => {
             if (mounted.current) {
                 setRequesting(false);
             }
+            return false;
         });
     }, [write, tournamentRefusal]);
 
     const setTournament = React.useCallback(
         (target: string, flags: {force?: boolean; fetchMedia?: boolean}) => {
-            run(() => apiPost("/api/v1/tournament", {url: target, ...flags},
-                              WRITE_OPTIONS));
+            void run(() => apiPost("/api/v1/tournament",
+                                   {url: target, ...flags}, WRITE_OPTIONS));
         }, [run]);
-    const clearTournament = React.useCallback(
-        () => run(() => apiDelete("/api/v1/tournament", WRITE_OPTIONS)),
-        [run]);
+    const clearTournament = React.useCallback(() => {
+        void run(() => apiDelete("/api/v1/tournament", WRITE_OPTIONS));
+    }, [run]);
+
+    // 400: no key's shape; 409: the tournament is no Hivee one any more,
+    // settings.json cannot be written, or a load is being handed over.
+    const keyRefusal: Refusal = React.useCallback((status) => (
+        status === 400 ? i18n.t("event_hivee_key_invalid")
+            : i18n.t("request_failed")), []);
+    const saveHiveeKey = React.useCallback(
+        (key: string) => run(() => apiPut("/api/v1/tournament/hivee-key",
+                                          {key}, WRITE_OPTIONS), keyRefusal),
+        [run, keyRefusal]);
+    const clearHiveeKey = React.useCallback(() => {
+        void run(() => apiDelete("/api/v1/tournament/hivee-key",
+                                 WRITE_OPTIONS), keyRefusal);
+    }, [run, keyRefusal]);
 
     // ── the details ──
 
@@ -409,6 +466,9 @@ function EventContent() {
                     sent={sent}
                     setTournament={setTournament}
                     clear={clearTournament}
+                    hiveeKey={hiveeKey}
+                    saveHiveeKey={saveHiveeKey}
+                    clearHiveeKey={clearHiveeKey}
                 />
                 <InfoCard
                     info={info}
@@ -431,6 +491,7 @@ function EventContent() {
                     logoVersion={version(info.logoVersion)}
                     bannerVersion={version(info.bannerVersion)}
                     media={media}
+                    hivee={isHiveeEventUrl(url)}
                     upload={upload}
                     fetch={fetchMedia}
                     reset={resetMedia}

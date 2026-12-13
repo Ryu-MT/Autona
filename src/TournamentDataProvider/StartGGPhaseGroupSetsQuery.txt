@@ -1,0 +1,26 @@
+query PhaseGroupSetsQuery($id: ID!, $page: Int = 1, $perPage: Int!) {
+	phaseGroup(id: $id) {
+		sets(page: $page, perPage: $perPage, filters: {showByes: true, hideEmpty: false}, sortType: CALL_ORDER) {
+			pageInfo {
+				totalPages
+			}
+			nodes {
+				id
+				round
+				identifier
+				fullRoundText
+				entrant1Score
+				entrant2Score
+				state
+				slots {
+					prereqType
+					prereqId
+					prereqPlacement
+					seed {
+						seedNum
+					}
+				}
+			}
+		}
+	}
+}

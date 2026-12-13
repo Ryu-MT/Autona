@@ -10,6 +10,10 @@
 export const IMAGE_UPLOAD_MAX_BYTES = 20 * 1024 * 1024;
 export const IMAGE_UPLOAD_ACCEPT =
     "image/png,image/jpeg,image/bmp,.png,.jpg,.jpeg,.bmp";
+// The tournament's icon / banner take WEBP too (core/ImageImport.py
+// MEDIA_FORMATS: what Hivee serves); the other uploads do not.
+export const MEDIA_UPLOAD_ACCEPT =
+    `${IMAGE_UPLOAD_ACCEPT},image/webp,.webp`;
 
 // An upload of up to 20 MB (27 MB of base64) over the LAN may take longer
 // than a write. Not one of the page's queued writes: the page's other

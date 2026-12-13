@@ -27,7 +27,8 @@ from .core.StateManager import StateManager
 from .core.StatusService import StatusService
 from .core.StreamService import StreamService
 from .core.TaskExecutor import TaskExecutor
-from .core.TournamentService import HIVEE, TournamentService, UrlKind
+from .core.TournamentService import (
+    HIVEE, LOAD_ERROR_KEY, TournamentService, UrlKind)
 from .AutonaPlayerDB import AutonaPlayerDB
 from .Helpers import AutonaQtHelper
 from .TournamentDataProvider.TournamentDataProvider import TournamentDataProvider
@@ -152,7 +153,7 @@ class AutonaTournamentDataProvider(QObject):
     def LoadTournament(self, url, initialLoading=False, force=False):
         """Load the start.gg event at `url` (already resolved and saved by
         TournamentService) -- or the Hivee event, when `url` is a Hivee
-        overlay URL (HiveeDataProvider) -- its data, phases and entrants are
+        event's URL (HiveeDataProvider) -- its data, phases and entrants are
         fetched, and tournament_changed is emitted. The loaded URL again
         does nothing unless `force` (a re-fetch on demand). True when it
         (re)loaded. Main thread."""
@@ -343,7 +344,11 @@ class AutonaTournamentDataProvider(QObject):
 
         def applied(tournamentData):
             try:
-                if tournamentData:
+                # A payload that only says why the data could not be read
+                # (LOAD_ERROR_KEY: no tournament name) is not applied: the
+                # tournament's information stays (a refresh is no load:
+                # there is no status for it to settle).
+                if tournamentData and not tournamentData.get(LOAD_ERROR_KEY):
                     self._onTournamentDataResult(tournamentData, False,
                                                  provider)
                 if provider is self.provider and provider.videogame \
@@ -371,6 +376,17 @@ class AutonaTournamentDataProvider(QObject):
         if provider is not self.provider:
             logger.info("Tournament data of a tournament no longer loaded: "
                         "dropped")
+            return
+        if tournamentData.get(LOAD_ERROR_KEY):
+            # Only why the data could not be read (Hivee refused the API
+            # key: the load forced by a key saved or removed): not applied,
+            # so the tournament's information is neither replaced nor
+            # cleared; the load's status settles on it (key_rejected).
+            logger.warning("Tournament data not applied: "
+                           f"{tournamentData[LOAD_ERROR_KEY]}")
+            if TournamentService.instance is not None:
+                TournamentService.instance.PayloadApplied(tournamentData,
+                                                          False)
             return
         # Emit game_changed here (main thread) instead of from worker thread
         videogame = tournamentData.pop("_videogame", None)

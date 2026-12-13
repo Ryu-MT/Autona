@@ -251,6 +251,7 @@ def _make_provider(**kwargs):
     p.tshTdp = None
     p.player_seeds = kwargs.get("player_seeds", {})
     p.numEntrants = kwargs.get("numEntrants", 0)
+    p._losersOffsets = {}
     return p
 
 
@@ -1546,6 +1547,40 @@ class TestGetMatchesPagination:
         result = provider.GetMatches()
         assert [s["id"] for s in result] == [11, 12, 13, 14]
 
+    def test_the_list_looks_up_a_few_groups_cancellably(self):
+        """Named losers rounds of groups the list's numbered rounds do not
+        tell: _OffsetLookups.LIMIT lookups, each with the list's cancel
+        event; the rest keep their names."""
+        provider = self._provider()
+        provider.numEntrants = 28
+        cancel = threading.Event()
+        lookups = []
+        nodes = []
+        for group in range(20, 26):
+            node = _new_api_set_basic()
+            node["id"] = group
+            node["round"] = -8
+            node["fullRoundText"] = "Losers Quarter-Final"
+            node["phaseGroup"]["id"] = group
+            node["phaseGroup"]["phase"]["numSeeds"] = 28
+            nodes.append(node)
+
+        def fake(*a, **kw):
+            params = kw["jsonParams"]
+            if params["operationName"] == "PhaseGroupSetsQuery":
+                lookups.append((params["variables"]["id"],
+                                kw.get("cancel_event")))
+                return _PagedPhaseGroup(_fixture_sets(), [])(*a, **kw)
+            return {"data": {"event": {"sets": {
+                "pageInfo": {"totalPages": 1},
+                "nodes": copy.deepcopy(nodes)}}}}
+
+        provider.QueryRequests = fake
+        result = provider.GetMatches(cancel_event=cancel)
+        assert lookups == [(20, cancel), (21, cancel), (22, cancel)]
+        assert [s["round_name"] for s in result] \
+            == ["Losers Quarter-Final"] * 6
+
     def test_failed_page_gets_second_chance(self):
         """A page whose query exhausted its retries ({}) is re-fetched once
         after the burst instead of silently dropping its sets."""
@@ -2346,3 +2381,455 @@ class TestNullTolerantParsing:
 
         assert len(result["entrants"]) == 2
         assert result["sets"]
+
+
+# ===========================================================================
+# Tests: a phase group's sets page by page, and start.gg's refusals
+# (the Top 8 import and the match list asked for perPage 9999, which start.gg
+# refuses with "query complexity is too high": no sets at all)
+# ===========================================================================
+
+PHASE_GROUP_FIXTURE = (PROJECT_ROOT / "tests" / "fixtures"
+                       / "startgg_phase_group" / "double_elim_28_sets.json")
+COMPLEXITY_REFUSAL = {
+    "data": {"phaseGroup": {"seeds": {"nodes": []}, "sets": None,
+                            "progressionsOut": []}},
+    "errors": [{"message": "Your query complexity is too high. A maximum of "
+                           "5000 objects may be returned by each request. "
+                           "(actual: 9999)",
+                "path": ["phaseGroup", "sets"]}]}
+
+
+def _fixture_sets():
+    return json.loads(PHASE_GROUP_FIXTURE.read_text(encoding="utf-8"))["nodes"]
+
+
+def _fixture_seeds(count=28):
+    # Made-up entrants, one per seed of the fixture's group.
+    return [{"seedNum": num, "entrant": {
+        "name": f"Player {num:02d}", "participants": [
+            {"player": {"id": 500 + num, "gamerTag": f"Player {num:02d}"}}]}}
+        for num in range(1, count + 1)]
+
+
+class _PagedPhaseGroup:
+    """QueryRequests answering a phase group the way start.gg pages it:
+    the group's query is page 1 (with the seeds), PhaseGroupSetsQuery the
+    others, `perPage` sets a page with pageInfo.totalPages. `refuse`:
+    {page: answer} given instead. Records what was asked."""
+
+    def __init__(self, sets, seeds, refuse=None, pageInfo=True):
+        self.sets = sets
+        self.seeds = seeds
+        self.refuse = refuse or {}
+        self.pageInfo = pageInfo
+        self.asked = []
+
+    def __call__(self, *args, **kwargs):
+        params = kwargs["jsonParams"]
+        variables = params["variables"]
+        page = variables.get("page", 1)
+        perPage = variables["perPage"]
+        self.asked.append((params["operationName"], page, perPage))
+        if page in self.refuse:
+            return copy.deepcopy(self.refuse[page])
+        nodes = self.sets[(page - 1) * perPage:page * perPage]
+        sets = {"nodes": copy.deepcopy(nodes)}
+        if self.pageInfo:
+            sets["pageInfo"] = {
+                "totalPages": -(-len(self.sets) // perPage)}
+        group = {"sets": sets}
+        if page == 1 and params["operationName"] != "PhaseGroupSetsQuery":
+            group.update({"seeds": {"nodes": copy.deepcopy(self.seeds)},
+                          "seedMap": None, "progressionsOut": []})
+        return {"data": {"phaseGroup": group}}
+
+
+class TestPhaseGroupPages:
+
+    def test_the_real_group_needs_one_request(self):
+        provider = _make_provider()
+        provider.QueryRequests = _PagedPhaseGroup(
+            _fixture_sets(), _fixture_seeds())
+        result = provider.GetTournamentPhaseGroup(3)
+
+        assert provider.QueryRequests.asked == [
+            ("TournamentPhaseGroupQuery", 1,
+             StartGGDataProvider.PHASE_GROUP_SETS_PER_PAGE)]
+        assert sum(len(s) for s in result["sets"].values()) == 95
+        assert len(result["entrants"]) == 28
+        # The page size stays under start.gg's limit (5000 objects).
+        assert StartGGDataProvider.PHASE_GROUP_SETS_PER_PAGE < 5000
+
+    @pytest.mark.parametrize("pageInfo", [True, False],
+                             ids=["totalPages", "no pageInfo"])
+    def test_every_page_is_fetched(self, monkeypatch, pageInfo):
+        """Pages until totalPages, or -- without it -- until one comes back
+        short; a set moved across a page boundary counted once."""
+        monkeypatch.setattr(StartGGDataProvider, "PHASE_GROUP_SETS_PER_PAGE",
+                            40)
+        sets = _fixture_sets()
+        provider = _make_provider()
+        provider.QueryRequests = _PagedPhaseGroup(
+            sets + [sets[0]], _fixture_seeds(), pageInfo=pageInfo)
+        result = provider.GetTournamentPhaseGroup(3)
+
+        assert provider.QueryRequests.asked == [
+            ("TournamentPhaseGroupQuery", 1, 40),
+            ("PhaseGroupSetsQuery", 2, 40),
+            ("PhaseGroupSetsQuery", 3, 40)]
+        ids = [s["id"] for rnd in result["sets"].values() for s in rnd]
+        assert sorted(ids) == sorted(s["id"] for s in sets)
+
+    def test_the_analysis_group_pages_too(self, monkeypatch):
+        monkeypatch.setattr(StartGGDataProvider, "PHASE_GROUP_SETS_PER_PAGE",
+                            50)
+        provider = _make_provider()
+        provider.QueryRequests = _PagedPhaseGroup(
+            _fixture_sets(), _fixture_seeds())
+        result = provider.GetAnalysisPhaseGroup(3, strict=True)
+
+        assert [a[0] for a in provider.QueryRequests.asked] == [
+            "AnalysisPhaseGroupQuery", "PhaseGroupSetsQuery"]
+        assert sum(len(s) for s in result["sets"].values()) == 95
+        assert result["sets"]["-8"][0]["fullRoundText"] \
+            == "Losers Quarter-Final"
+
+    @pytest.mark.parametrize("page", [1, 2], ids=["first", "second"])
+    def test_a_refused_page_is_a_failure_not_fewer_sets(self, monkeypatch,
+                                                         page):
+        """start.gg's errors (a 200 whose sets are null) used to read as a
+        group with no sets: rounds=0, "too small", nothing said."""
+        monkeypatch.setattr(StartGGDataProvider, "PHASE_GROUP_SETS_PER_PAGE",
+                            50)
+        errors = []
+        sink = _startgg_mod.logger.add(
+            lambda message: errors.append(str(message)), level="ERROR")
+        try:
+            provider = _make_provider()
+            provider.QueryRequests = _PagedPhaseGroup(
+                _fixture_sets(), _fixture_seeds(),
+                refuse={page: COMPLEXITY_REFUSAL})
+            assert provider.GetTournamentPhaseGroup(3) == {}
+            assert provider.GetAnalysisPhaseGroup(3) == {
+                "entrants": [], "sets": {}, "progressionsOut": []}
+            with pytest.raises(LookupError, match="complexity is too high"):
+                provider.GetTournamentPhaseGroup(3, strict=True)
+            with pytest.raises(LookupError, match="complexity is too high"):
+                provider.GetAnalysisPhaseGroup(3, strict=True)
+        finally:
+            _startgg_mod.logger.remove(sink)
+        assert any("complexity is too high" in line for line in errors)
+
+    @pytest.mark.parametrize("page", [1, 2], ids=["first", "second"])
+    def test_null_sets_without_errors_are_a_failure(self, monkeypatch, page):
+        """A page whose sets are null is no page, `errors` or not."""
+        monkeypatch.setattr(StartGGDataProvider, "PHASE_GROUP_SETS_PER_PAGE",
+                            50)
+        nullSets = {"data": {"phaseGroup": {
+            "seeds": {"nodes": []}, "sets": None, "progressionsOut": []}}}
+        provider = _make_provider()
+        provider.QueryRequests = _PagedPhaseGroup(
+            _fixture_sets(), _fixture_seeds(), refuse={page: nullSets})
+        assert provider.GetTournamentPhaseGroup(3) == {}
+        with pytest.raises(LookupError, match="no sets"):
+            provider.GetTournamentPhaseGroup(3, strict=True)
+        with pytest.raises(LookupError, match="no sets"):
+            provider.GetAnalysisPhaseGroup(3, strict=True)
+        assert provider._losersOffsets == {}
+
+    @pytest.mark.parametrize("answer", [{}, {"data": {"phaseGroup": None}}],
+                             ids=["no answer", "no phase group"])
+    def test_no_answer_is_a_failure(self, answer):
+        provider = _make_provider()
+        provider.QueryRequests = lambda *a, **k: copy.deepcopy(answer)
+        assert provider.GetTournamentPhaseGroup(3) == {}
+        with pytest.raises(LookupError):
+            provider.GetTournamentPhaseGroup(3, strict=True)
+
+    def test_the_real_group_makes_a_top8(self):
+        """The scenario's symptom end to end: the fetched group wires into a
+        bracket with its rounds, and a Top 8 is made of it."""
+        from src.core import Top8Model
+        from src.core.Bracket import Bracket
+        provider = _make_provider()
+        provider.QueryRequests = _PagedPhaseGroup(
+            _fixture_sets(), _fixture_seeds())
+        data = provider.GetTournamentPhaseGroup(3)
+        bracket = Bracket(data)
+        assert len(bracket.rounds) >= 16
+        extracted = Top8Model.FromBracket(bracket, data["entrants"])
+        assert extracted is not None
+        players, _matches = extracted
+        assert all(players[slot]["name"].startswith("Player ")
+                   for slot in Top8Model.PLAYER_SLOTS)
+
+
+# ===========================================================================
+# Tests: the losers side's offset (named losers rounds, TOP-N)
+# ===========================================================================
+
+def _node(round_, text, group=None):
+    node = {"round": round_, "fullRoundText": text}
+    if group is not None:
+        node["phaseGroup"] = {"id": group}
+    return node
+
+
+# start.gg's round shapes seen on real groups (ids made up): the losers
+# side opens with rounds of byes alone, each also named "Losers Round 1".
+# An 18-entrant pool of a 1215-entrant event (progressing 4): -1 .. -3 byes
+# only, -4 partly; LR1 is -4.
+POOL_18 = [_node(-1, "Losers Round 1"), _node(-2, "Losers Round 1"),
+           _node(-3, "Losers Round 1"), _node(-4, "Losers Round 1"),
+           _node(-5, "Losers Round 2"), _node(-6, "Losers Round 3"),
+           _node(-7, "Losers Round 4"), _node(-8, "Losers Quarter-Final"),
+           _node(1, "Winners Round 1"), _node(4, "Winners Semi-Final")]
+# The Top 8 phase of the same event (8 seeds, pre-split 4W / 4L).
+TOP8_PHASE = [_node(-1, "Losers Round 1"), _node(-2, "Losers Round 1"),
+              _node(-3, "Losers Round 1"), _node(-4, "Losers Quarter-Final"),
+              _node(-5, "Losers Semi-Final"), _node(-6, "Losers Final"),
+              _node(1, "Winners Semi-Final"), _node(2, "Winners Final"),
+              _node(3, "Grand Final")]
+
+
+class TestLosersRoundOffset:
+
+    def test_offsets_of_the_real_shapes(self):
+        assert StartGGDataProvider.LosersRoundOffset(_fixture_sets()) == 2
+        assert StartGGDataProvider.LosersRoundOffset(POOL_18) == 3
+        assert StartGGDataProvider.LosersRoundOffset(TOP8_PHASE) == 2
+
+    def test_no_numbered_losers_round_is_no_offset(self):
+        assert StartGGDataProvider.LosersRoundOffset(
+            [_node(-3, "Losers Final"), _node(1, "Winners Round 1")]) is None
+        assert StartGGDataProvider.LosersRoundOffset([]) is None
+
+    def _set(self, round_, text, group=3, numSeeds=28):
+        data = _new_api_set_basic()
+        data["round"] = round_
+        data["fullRoundText"] = text
+        data["phaseGroup"]["id"] = group
+        data["phaseGroup"]["phase"]["numSeeds"] = numSeeds
+        return data
+
+    def test_the_real_groups_names_have_no_duplicate_losers_final(self):
+        """Every set of the 28-entrant group through the set list's parse:
+        the numbered rounds by their number, the named ones by their round
+        less the offset (2) -- the Losers Quarter-Final is no longer a
+        third "Losers Final"."""
+        provider = _make_provider(numEntrants=28)
+        provider.QueryRequests = _PagedPhaseGroup(_fixture_sets(), [])
+        names = {}
+        for node in _fixture_sets():
+            if any(slot.get("prereqType") == "bye"
+                   for slot in node["slots"]):
+                continue
+            data = self._set(node["round"], node["fullRoundText"])
+            names.setdefault(node["round"], set()).add(
+                provider.ParseMatchDataNewApi(
+                    data, _startgg_mod._OffsetLookups())["round_name"])
+        assert names == {
+            1: {"Winners TOP28"}, 2: {"Winners TOP24"},
+            3: {"Winners Quarter-Final"}, 4: {"Winners Semi-Final"},
+            5: {"Winners Final"}, 6: {"Grand Final", "Grand Final Reset"},
+            -3: {"Losers TOP28"}, -4: {"Losers TOP24"}, -5: {"Losers TOP16"},
+            -6: {"Losers TOP12"}, -7: {"Losers TOP8"},
+            -8: {"Losers Quarter-Final"}, -9: {"Losers Semi-Final"},
+            -10: {"Losers Final"}}
+        # One lookup for the group, remembered for the rest.
+        assert provider.QueryRequests.asked == [
+            ("PhaseGroupSetsQuery", 1,
+             StartGGDataProvider.PHASE_GROUP_SETS_PER_PAGE)]
+
+    def test_a_set_list_teaches_the_offset_without_a_lookup(self):
+        provider = _make_provider(numEntrants=28)
+        provider.QueryRequests = MagicMock(
+            side_effect=AssertionError("no lookup expected"))
+        provider._LearnLosersOffsets(
+            [self._set(-5, "Losers Round 3"), self._set(-8, "Losers Quarter-Final")])
+        assert provider.ParseMatchDataNewApi(
+            self._set(-8, "Losers Quarter-Final"))["round_name"] \
+            == "Losers Quarter-Final"
+
+    def test_the_stream_queue_names_with_the_offset(self):
+        provider = _make_provider(numEntrants=28)
+        provider._losersOffsets["3"] = 2
+        data = self._set(-10, "Losers Final")
+        data["totalGames"] = 0
+        data["slots"] = []
+        assert provider.ProcessFutureSet(data, "")["match"] == "Losers Final"
+        data = self._set(-8, "Losers Quarter-Final")
+        data["totalGames"] = 0
+        data["slots"] = []
+        assert provider.ProcessFutureSet(data, "")["match"] \
+            == "Losers Quarter-Final"
+
+    def test_an_unknown_offset_keeps_the_name(self):
+        """A failed lookup is not guessed at (the raw round put the Losers
+        Quarter-Final on "Losers Final"), nor remembered: the next list
+        asks again."""
+        provider = _make_provider(numEntrants=28)
+        asked = []
+
+        def fail(*a, **k):
+            asked.append(1)
+            return {}
+        provider.QueryRequests = fail
+        for _ in range(2):
+            assert provider.ParseMatchDataNewApi(
+                self._set(-8, "Losers Quarter-Final"),
+                _startgg_mod._OffsetLookups())["round_name"] \
+                == "Losers Quarter-Final"
+        assert provider._losersOffsets == {}
+        assert len(asked) == 2
+        # No phase group id (an older answer): no lookup at all.
+        data = self._set(-9, "Losers Semi-Final")
+        del data["phaseGroup"]["id"]
+        provider.QueryRequests = MagicMock(
+            side_effect=AssertionError("no lookup expected"))
+        assert provider.ParseMatchDataNewApi(
+            data, _startgg_mod._OffsetLookups())["round_name"] \
+            == "Losers Semi-Final"
+
+    def test_a_sets_own_fetch_never_looks_the_offset_up(self):
+        """The set load and the follow's polling (GetMatch, no lookups):
+        the offset remembered, else the name as start.gg gives it -- no
+        request beside the set's own."""
+        provider = _make_provider(numEntrants=28)
+        provider.QueryRequests = MagicMock(
+            side_effect=AssertionError("no lookup expected"))
+        assert provider.ParseMatchDataNewApi(
+            self._set(-8, "Losers Quarter-Final"))["round_name"] \
+            == "Losers Quarter-Final"
+        data = self._set(-10, "Losers Final")
+        data["totalGames"] = 0
+        data["slots"] = []
+        assert provider.ProcessFutureSet(data, "")["match"] == "Losers Final"
+        assert provider._losersOffsets == {}
+        provider._losersOffsets["3"] = 2
+        assert provider.ParseMatchDataNewApi(
+            self._set(-7, "Losers Round 5"))["round_name"] == "Losers TOP8"
+
+    def test_a_set_list_looks_up_a_few_groups_at_most(self):
+        """One list looks up _OffsetLookups.LIMIT groups; the others keep
+        their names until a later list."""
+        provider = _make_provider(numEntrants=28)
+        provider.QueryRequests = _PagedPhaseGroup(_fixture_sets(), [])
+        lookups = _startgg_mod._OffsetLookups()
+        names = [provider.ParseMatchDataNewApi(
+            self._set(-8, "Losers Quarter-Final", group=group),
+            lookups)["round_name"] for group in range(10, 15)]
+        limit = _startgg_mod._OffsetLookups.LIMIT
+        assert len(provider.QueryRequests.asked) == limit == 3
+        assert sorted(provider._losersOffsets) == ["10", "11", "12"]
+        assert names == ["Losers Quarter-Final"] * 5
+        # A later list carries on with the rest.
+        provider.ParseMatchDataNewApi(
+            self._set(-8, "Losers Quarter-Final", group=13),
+            _startgg_mod._OffsetLookups())
+        assert "13" in provider._losersOffsets
+
+    def test_a_cancelled_list_looks_nothing_up_and_cancels_the_lookup(self):
+        provider = _make_provider(numEntrants=28)
+        cancel = threading.Event()
+        seen = []
+
+        def ask(*a, **k):
+            seen.append(k.get("cancel_event"))
+            return _PagedPhaseGroup(_fixture_sets(), [])(*a, **k)
+        provider.QueryRequests = ask
+        provider.ParseMatchDataNewApi(
+            self._set(-8, "Losers Quarter-Final", group=10),
+            _startgg_mod._OffsetLookups(cancel))
+        assert seen == [cancel]
+        cancel.set()
+        provider.ParseMatchDataNewApi(
+            self._set(-8, "Losers Quarter-Final", group=11),
+            _startgg_mod._OffsetLookups(cancel))
+        assert seen == [cancel]
+
+    def test_no_numbered_losers_round_is_remembered_as_the_answer(self):
+        """A group whose sets (all of them) have no numbered losers round
+        answers None: remembered, not asked again. A set list's None (some
+        of the sets) is not an answer."""
+        provider = _make_provider(numEntrants=28)
+        provider._LearnLosersOffsets([self._set(-3, "Losers Final")])
+        assert provider._losersOffsets == {}
+        onlyNamed = [{**_node(-3, "Losers Final"), "id": 1, "slots": []},
+                     {**_node(1, "Winners Final"), "id": 2, "slots": []}]
+        provider.QueryRequests = _PagedPhaseGroup(onlyNamed, [])
+        for _ in range(3):
+            assert provider.ParseMatchDataNewApi(
+                self._set(-3, "Losers Final"),
+                _startgg_mod._OffsetLookups())["round_name"] == "Losers Final"
+        assert len(provider.QueryRequests.asked) == 1
+        assert provider._losersOffsets == {"3": None}
+        # A set list that later shows a numbered round still teaches it.
+        provider._LearnLosersOffsets([self._set(-5, "Losers Round 3")])
+        assert provider._losersOffsets == {"3": 2}
+
+    def test_the_top8_phase_round_trips(self):
+        """The pre-split Top 8 phase (anchor 8): its LQF / LSF / LF at -4 /
+        -5 / -6 with offset 2 land on 6 / 4 / 3 alive -- their own names."""
+        provider = _make_provider(numEntrants=1215)
+        provider._losersOffsets["9"] = StartGGDataProvider.LosersRoundOffset(
+            TOP8_PHASE)
+        for round_, text in ((-3, "Losers Round 1"),
+                             (-4, "Losers Quarter-Final"),
+                             (-5, "Losers Semi-Final"), (-6, "Losers Final"),
+                             (1, "Winners Semi-Final"), (2, "Winners Final")):
+            data = self._set(round_, text, group=9, numSeeds=8)
+            expected = "Losers TOP8" if round_ == -3 else text
+            assert provider.ParseMatchDataNewApi(data)["round_name"] \
+                == expected, text
+
+    def test_an_earlier_pools_named_round_converts_from_its_real_round(self):
+        """The 18-entrant pool's Losers Quarter-Final (-8, offset 3) is its
+        5th real losers round: the phase's (1215) TOP-N there, as a
+        "Losers Round 5" would be."""
+        provider = _make_provider(numEntrants=1215)
+        provider._losersOffsets["7"] = StartGGDataProvider.LosersRoundOffset(
+            POOL_18)
+        named = provider.ParseMatchDataNewApi(self._set(
+            -8, "Losers Quarter-Final", group=7, numSeeds=1215))["round_name"]
+        numbered = provider.ParseMatchDataNewApi(self._set(
+            -8, "Losers Round 5", group=7, numSeeds=1215))["round_name"]
+        assert named == numbered == "Losers TOP384"
+
+
+def _losers_ladder(entrants):
+    return [entrants] + [v for v in StartGGDataProvider.LosersTopLadder
+                         if v < entrants]
+
+
+@pytest.mark.parametrize("offset", [0, 2, 3])
+@pytest.mark.parametrize("entrants",
+                         [8, 12, 16, 24, 28, 32, 48, 64, 96, 100, 128, 192,
+                          256, 300])
+def test_a_final_brackets_losers_side_names_each_round_once(entrants, offset):
+    """A final double elimination of `entrants` (2^n and not), its losers
+    side as start.gg numbers it: `offset` rounds of byes alone, then one
+    real round per rung of the alive-count ladder, the last three named
+    LQF / LSF / LF. Every round gets its own name -- the numbered ones
+    their TOP-N, the named ones their own (round trip) -- whatever the
+    offset."""
+    provider = _make_provider(numEntrants=entrants)
+    provider._losersOffsets["5"] = offset
+    real = len(_losers_ladder(entrants))
+    named = {real - 2: "Losers Quarter-Final", real - 1: "Losers Semi-Final",
+             real: "Losers Final"}
+    names = []
+    for index in range(1, real + 1):
+        data = _new_api_set_basic()
+        data["round"] = -(index + offset)
+        data["fullRoundText"] = named.get(index, f"Losers Round {index}")
+        data["phaseGroup"]["id"] = 5
+        data["phaseGroup"]["phase"]["numSeeds"] = entrants
+        names.append(provider.ParseMatchDataNewApi(data)["round_name"])
+    assert names[-3:] == ["Losers Quarter-Final", "Losers Semi-Final",
+                          "Losers Final"]
+    assert len(set(names)) == len(names), names
+    for index, name in enumerate(names[:-3], start=1):
+        assert name == StartGGDataProvider.TranslateRoundName(
+            f"Losers Round {index}", entrants)

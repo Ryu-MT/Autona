@@ -13,6 +13,7 @@
 | L5 Web UI | Jest + RTL（`cd web && npm test`） | redux・各ページ・Designer |
 | L6 ブラウザ E2E | Playwright（Chromium）+ `python main.py --headless` の実起動 | `/web` と OBS オーバーレイ（文言・DOM・state で確認。スクリーンショット比較はしない） |
 | L-live | `tests/live/`（`AUTONA_LIVE_TESTS=1` でオプトイン） | Start.gg 実大会の API 形状。疎通不能・大会消失は skip、データ形状の変化は fail |
+| シナリオ（手動・受け入れ） | `scenario-run` skill（隔離ヘッドレス + 内蔵ブラウザ。CI には入れない） | 配信オペの通し。リリース前に回す → [docs/qa/scenarios/README.md](../qa/scenarios/README.md) |
 
 - L1〜L5 は `pytest` と `npm test` の 2 コマンドで自走できる。L6 は先に `npm run build` が要る
 - 全量は並列ランナー `scripts/run_tests_parallel.py`（test ファイルを前回の実測時間で 4 つ前後に分け、各々を普通の pytest プロセスで走らせる。pytest-xdist は Qt が壊れるので使わない）。CI は PR で同じ並列ランナー、直列の `Python tests (serial)` は main 上の週次 schedule と手動実行で走る（main への push では CI を回さない）

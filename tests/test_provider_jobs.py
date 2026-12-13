@@ -222,6 +222,31 @@ def test_the_data_of_a_tournament_no_longer_loaded_is_dropped(
         else [({"tournamentName": "New Cup", "initial_load": False},)])
 
 
+def test_a_load_whose_key_was_refused_keeps_the_tournament_s_information(
+        adapter, monkeypatch):
+    """The load forced by a Hivee API key saved or removed, refused
+    (key_rejected): not applied -- tournamentInfo.* is neither replaced
+    nor cleared -- but the load's status settles on it."""
+    from src.core.TournamentService import TournamentService
+    settled = []
+    monkeypatch.setattr(TournamentService, "instance", SimpleNamespace(
+        PayloadApplied=lambda data, applied: settled.append(
+            (dict(data), applied, _onMain()))))
+    answers = []
+    undo = _connect(adapter.signals.tournament_data_updated, answers, "data")
+    try:
+        adapter.provider = SimpleNamespace(
+            GetTournamentData=lambda **_kwargs: {"_loadError":
+                                                 "key_rejected"})
+        adapter.GetTournamentData()
+        assert TaskExecutor.instance.drain(WAIT)
+        _pump(lambda: settled)
+    finally:
+        undo()
+    assert answers == []
+    assert settled == [({"_loadError": "key_rejected"}, False, True)]
+
+
 @pytest.mark.parametrize("then", ["another tournament", "no tournament"])
 def test_the_phases_of_a_tournament_no_longer_loaded_are_dropped(
         adapter, executor, then):
@@ -440,6 +465,9 @@ def test_the_refresh_is_over_once_the_game_it_names_is_loaded(
 @pytest.mark.parametrize("fetch", [
     lambda **_kwargs: {},          # an answer that says nothing
     lambda **_kwargs: 1 / 0,
+    # Only why it could not be read (Hivee refused the API key): the
+    # tournament's information is not emptied.
+    lambda **_kwargs: {"_loadError": "key_rejected"},
 ])
 def test_a_refresh_whose_data_did_not_come_goes_on_to_the_game(
         adapter, selections, fetch):

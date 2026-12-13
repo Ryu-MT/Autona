@@ -1,0 +1,2450 @@
+{
+ "_about": "The sets of a finished 28-entrant double elimination phase group on start.gg (a single pool, 32 slots), as PhaseGroupSetsQuery answers them with byes included: the shape of the real API (rounds, fullRoundText, byes, prereqs), with the set and seed ids renumbered. The losers side runs -1 .. -10: -1 and -2 hold byes alone, Losers Round 1 is -3, the Losers Quarter-Final -8.",
+ "nodes": [
+  {
+   "id": 90001,
+   "round": 6,
+   "identifier": "AB",
+   "fullRoundText": "Grand Final",
+   "entrant1Score": 1,
+   "entrant2Score": 2,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90003",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 2
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90004",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 3
+     }
+    }
+   ]
+  },
+  {
+   "id": 90002,
+   "round": 6,
+   "identifier": "AC",
+   "fullRoundText": "Grand Final Reset",
+   "entrant1Score": 2,
+   "entrant2Score": 0,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90001",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 3
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90001",
+     "prereqPlacement": 2,
+     "seed": {
+      "seedNum": 2
+     }
+    }
+   ]
+  },
+  {
+   "id": 90003,
+   "round": 5,
+   "identifier": "AA",
+   "fullRoundText": "Winners Final",
+   "entrant1Score": 0,
+   "entrant2Score": 3,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90006",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 5
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90007",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 2
+     }
+    }
+   ]
+  },
+  {
+   "id": 90004,
+   "round": -10,
+   "identifier": "BC",
+   "fullRoundText": "Losers Final",
+   "entrant1Score": 1,
+   "entrant2Score": 2,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90003",
+     "prereqPlacement": 2,
+     "seed": {
+      "seedNum": 5
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90005",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 3
+     }
+    }
+   ]
+  },
+  {
+   "id": 90005,
+   "round": -9,
+   "identifier": "BB",
+   "fullRoundText": "Losers Semi-Final",
+   "entrant1Score": 2,
+   "entrant2Score": 0,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90008",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 3
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90009",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": 90006,
+   "round": 4,
+   "identifier": "Y",
+   "fullRoundText": "Winners Semi-Final",
+   "entrant1Score": 1,
+   "entrant2Score": 2,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90012",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 9
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90013",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 5
+     }
+    }
+   ]
+  },
+  {
+   "id": 90007,
+   "round": 4,
+   "identifier": "Z",
+   "fullRoundText": "Winners Semi-Final",
+   "entrant1Score": 2,
+   "entrant2Score": 1,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90014",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 2
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90015",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 3
+     }
+    }
+   ]
+  },
+  {
+   "id": 90008,
+   "round": -8,
+   "identifier": "AZ",
+   "fullRoundText": "Losers Quarter-Final",
+   "entrant1Score": 2,
+   "entrant2Score": 1,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90007",
+     "prereqPlacement": 2,
+     "seed": {
+      "seedNum": 3
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90010",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 6
+     }
+    }
+   ]
+  },
+  {
+   "id": 90009,
+   "round": -8,
+   "identifier": "BA",
+   "fullRoundText": "Losers Quarter-Final",
+   "entrant1Score": 0,
+   "entrant2Score": 2,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90006",
+     "prereqPlacement": 2,
+     "seed": {
+      "seedNum": 9
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90011",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": 90010,
+   "round": -7,
+   "identifier": "AX",
+   "fullRoundText": "Losers Round 5",
+   "entrant1Score": 2,
+   "entrant2Score": 1,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90016",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 6
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90017",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 17
+     }
+    }
+   ]
+  },
+  {
+   "id": 90011,
+   "round": -7,
+   "identifier": "AY",
+   "fullRoundText": "Losers Round 5",
+   "entrant1Score": 1,
+   "entrant2Score": 2,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90018",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 12
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90019",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": 90012,
+   "round": 3,
+   "identifier": "U",
+   "fullRoundText": "Winners Quarter-Final",
+   "entrant1Score": 0,
+   "entrant2Score": 2,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90024",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 17
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90025",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 9
+     }
+    }
+   ]
+  },
+  {
+   "id": 90013,
+   "round": 3,
+   "identifier": "V",
+   "fullRoundText": "Winners Quarter-Final",
+   "entrant1Score": 1,
+   "entrant2Score": 2,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90026",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 4
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90027",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 5
+     }
+    }
+   ]
+  },
+  {
+   "id": 90014,
+   "round": 3,
+   "identifier": "W",
+   "fullRoundText": "Winners Quarter-Final",
+   "entrant1Score": 2,
+   "entrant2Score": 1,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90028",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 2
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90029",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 7
+     }
+    }
+   ]
+  },
+  {
+   "id": 90015,
+   "round": 3,
+   "identifier": "X",
+   "fullRoundText": "Winners Quarter-Final",
+   "entrant1Score": 2,
+   "entrant2Score": 1,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90030",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 3
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90031",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 11
+     }
+    }
+   ]
+  },
+  {
+   "id": 90016,
+   "round": -6,
+   "identifier": "AT",
+   "fullRoundText": "Losers Round 4",
+   "entrant1Score": 0,
+   "entrant2Score": 2,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90013",
+     "prereqPlacement": 2,
+     "seed": {
+      "seedNum": 4
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90020",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 6
+     }
+    }
+   ]
+  },
+  {
+   "id": 90017,
+   "round": -6,
+   "identifier": "AU",
+   "fullRoundText": "Losers Round 4",
+   "entrant1Score": 2,
+   "entrant2Score": 0,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90012",
+     "prereqPlacement": 2,
+     "seed": {
+      "seedNum": 17
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90021",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 10
+     }
+    }
+   ]
+  },
+  {
+   "id": 90018,
+   "round": -6,
+   "identifier": "AV",
+   "fullRoundText": "Losers Round 4",
+   "entrant1Score": 0,
+   "entrant2Score": 2,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90015",
+     "prereqPlacement": 2,
+     "seed": {
+      "seedNum": 11
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90022",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 12
+     }
+    }
+   ]
+  },
+  {
+   "id": 90019,
+   "round": -6,
+   "identifier": "AW",
+   "fullRoundText": "Losers Round 4",
+   "entrant1Score": 1,
+   "entrant2Score": 2,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90014",
+     "prereqPlacement": 2,
+     "seed": {
+      "seedNum": 7
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90023",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": 90020,
+   "round": -5,
+   "identifier": "AP",
+   "fullRoundText": "Losers Round 3",
+   "entrant1Score": 2,
+   "entrant2Score": 1,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90032",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 6
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90033",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 19
+     }
+    }
+   ]
+  },
+  {
+   "id": 90021,
+   "round": -5,
+   "identifier": "AQ",
+   "fullRoundText": "Losers Round 3",
+   "entrant1Score": 2,
+   "entrant2Score": 1,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90034",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 10
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90035",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 18
+     }
+    }
+   ]
+  },
+  {
+   "id": 90022,
+   "round": -5,
+   "identifier": "AR",
+   "fullRoundText": "Losers Round 3",
+   "entrant1Score": 2,
+   "entrant2Score": 1,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90036",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 12
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90037",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 20
+     }
+    }
+   ]
+  },
+  {
+   "id": 90023,
+   "round": -5,
+   "identifier": "AS",
+   "fullRoundText": "Losers Round 3",
+   "entrant1Score": 1,
+   "entrant2Score": 2,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90038",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 8
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90039",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": 90024,
+   "round": 2,
+   "identifier": "M",
+   "fullRoundText": "Winners Round 2",
+   "entrant1Score": 1,
+   "entrant2Score": 2,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90050",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 1
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90048",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 17
+     }
+    }
+   ]
+  },
+  {
+   "id": 90025,
+   "round": 2,
+   "identifier": "N",
+   "fullRoundText": "Winners Round 2",
+   "entrant1Score": 1,
+   "entrant2Score": 2,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90049",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 8
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90054",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 9
+     }
+    }
+   ]
+  },
+  {
+   "id": 90026,
+   "round": 2,
+   "identifier": "O",
+   "fullRoundText": "Winners Round 2",
+   "entrant1Score": 2,
+   "entrant2Score": 0,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90051",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 4
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90055",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 20
+     }
+    }
+   ]
+  },
+  {
+   "id": 90027,
+   "round": 2,
+   "identifier": "P",
+   "fullRoundText": "Winners Round 2",
+   "entrant1Score": 2,
+   "entrant2Score": 0,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90056",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 5
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90057",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 12
+     }
+    }
+   ]
+  },
+  {
+   "id": 90028,
+   "round": 2,
+   "identifier": "Q",
+   "fullRoundText": "Winners Round 2",
+   "entrant1Score": 2,
+   "entrant2Score": 1,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90052",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 2
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90058",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 18
+     }
+    }
+   ]
+  },
+  {
+   "id": 90029,
+   "round": 2,
+   "identifier": "R",
+   "fullRoundText": "Winners Round 2",
+   "entrant1Score": 2,
+   "entrant2Score": 0,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90059",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 7
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90060",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 10
+     }
+    }
+   ]
+  },
+  {
+   "id": 90030,
+   "round": 2,
+   "identifier": "S",
+   "fullRoundText": "Winners Round 2",
+   "entrant1Score": 2,
+   "entrant2Score": 0,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90053",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 3
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90061",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 19
+     }
+    }
+   ]
+  },
+  {
+   "id": 90031,
+   "round": 2,
+   "identifier": "T",
+   "fullRoundText": "Winners Round 2",
+   "entrant1Score": 1,
+   "entrant2Score": 2,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90062",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 6
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90063",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 11
+     }
+    }
+   ]
+  },
+  {
+   "id": 90032,
+   "round": -4,
+   "identifier": "AH",
+   "fullRoundText": "Losers Round 2",
+   "entrant1Score": 2,
+   "entrant2Score": 0,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90031",
+     "prereqPlacement": 2,
+     "seed": {
+      "seedNum": 6
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90044",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 16
+     }
+    }
+   ]
+  },
+  {
+   "id": 90033,
+   "round": -4,
+   "identifier": "AI",
+   "fullRoundText": "Losers Round 2",
+   "entrant1Score": 2,
+   "entrant2Score": 1,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90030",
+     "prereqPlacement": 2,
+     "seed": {
+      "seedNum": 19
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90040",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 25
+     }
+    }
+   ]
+  },
+  {
+   "id": 90034,
+   "round": -4,
+   "identifier": "AJ",
+   "fullRoundText": "Losers Round 2",
+   "entrant1Score": 2,
+   "entrant2Score": 1,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90029",
+     "prereqPlacement": 2,
+     "seed": {
+      "seedNum": 10
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90045",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 13
+     }
+    }
+   ]
+  },
+  {
+   "id": 90035,
+   "round": -4,
+   "identifier": "AK",
+   "fullRoundText": "Losers Round 2",
+   "entrant1Score": 2,
+   "entrant2Score": 0,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90028",
+     "prereqPlacement": 2,
+     "seed": {
+      "seedNum": 18
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90041",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 21
+     }
+    }
+   ]
+  },
+  {
+   "id": 90036,
+   "round": -4,
+   "identifier": "AL",
+   "fullRoundText": "Losers Round 2",
+   "entrant1Score": 2,
+   "entrant2Score": 0,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90027",
+     "prereqPlacement": 2,
+     "seed": {
+      "seedNum": 12
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90046",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 15
+     }
+    }
+   ]
+  },
+  {
+   "id": 90037,
+   "round": -4,
+   "identifier": "AM",
+   "fullRoundText": "Losers Round 2",
+   "entrant1Score": 2,
+   "entrant2Score": 1,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90026",
+     "prereqPlacement": 2,
+     "seed": {
+      "seedNum": 20
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90042",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 23
+     }
+    }
+   ]
+  },
+  {
+   "id": 90038,
+   "round": -4,
+   "identifier": "AN",
+   "fullRoundText": "Losers Round 2",
+   "entrant1Score": 2,
+   "entrant2Score": 1,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90025",
+     "prereqPlacement": 2,
+     "seed": {
+      "seedNum": 8
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90047",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 14
+     }
+    }
+   ]
+  },
+  {
+   "id": 90039,
+   "round": -4,
+   "identifier": "AO",
+   "fullRoundText": "Losers Round 2",
+   "entrant1Score": 2,
+   "entrant2Score": 0,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90024",
+     "prereqPlacement": 2,
+     "seed": {
+      "seedNum": 1
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90043",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 22
+     }
+    }
+   ]
+  },
+  {
+   "id": 90040,
+   "round": -3,
+   "identifier": "AD",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": 2,
+   "entrant2Score": 1,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90065",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 25
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90066",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 24
+     }
+    }
+   ]
+  },
+  {
+   "id": 90041,
+   "round": -3,
+   "identifier": "AE",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": 0,
+   "entrant2Score": 2,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90068",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 28
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90069",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 21
+     }
+    }
+   ]
+  },
+  {
+   "id": 90042,
+   "round": -3,
+   "identifier": "AF",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": 0,
+   "entrant2Score": 2,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90071",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 26
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90072",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 23
+     }
+    }
+   ]
+  },
+  {
+   "id": 90043,
+   "round": -3,
+   "identifier": "AG",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": 0,
+   "entrant2Score": 2,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90074",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 27
+     }
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90075",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 22
+     }
+    }
+   ]
+  },
+  {
+   "id": 90044,
+   "round": -3,
+   "identifier": "CN",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": -1,
+   "entrant2Score": 0,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "bye",
+     "prereqId": "70001",
+     "prereqPlacement": null,
+     "seed": null
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90064",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 16
+     }
+    }
+   ]
+  },
+  {
+   "id": 90045,
+   "round": -3,
+   "identifier": "CO",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": -1,
+   "entrant2Score": 0,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "bye",
+     "prereqId": "70002",
+     "prereqPlacement": null,
+     "seed": null
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90067",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 13
+     }
+    }
+   ]
+  },
+  {
+   "id": 90046,
+   "round": -3,
+   "identifier": "CP",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": -1,
+   "entrant2Score": 0,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "bye",
+     "prereqId": "70003",
+     "prereqPlacement": null,
+     "seed": null
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90070",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 15
+     }
+    }
+   ]
+  },
+  {
+   "id": 90047,
+   "round": -3,
+   "identifier": "CQ",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": -1,
+   "entrant2Score": 0,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "bye",
+     "prereqId": "70004",
+     "prereqPlacement": null,
+     "seed": null
+    },
+    {
+     "prereqType": "set",
+     "prereqId": "90073",
+     "prereqPlacement": 1,
+     "seed": {
+      "seedNum": 14
+     }
+    }
+   ]
+  },
+  {
+   "id": 90048,
+   "round": 1,
+   "identifier": "A",
+   "fullRoundText": "Winners Round 1",
+   "entrant1Score": 1,
+   "entrant2Score": 2,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "seed",
+     "prereqId": "70005",
+     "prereqPlacement": null,
+     "seed": {
+      "seedNum": 16
+     }
+    },
+    {
+     "prereqType": "seed",
+     "prereqId": "70006",
+     "prereqPlacement": null,
+     "seed": {
+      "seedNum": 17
+     }
+    }
+   ]
+  },
+  {
+   "id": 90049,
+   "round": 1,
+   "identifier": "B",
+   "fullRoundText": "Winners Round 1",
+   "entrant1Score": 2,
+   "entrant2Score": 0,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "seed",
+     "prereqId": "70007",
+     "prereqPlacement": null,
+     "seed": {
+      "seedNum": 8
+     }
+    },
+    {
+     "prereqType": "seed",
+     "prereqId": "70008",
+     "prereqPlacement": null,
+     "seed": {
+      "seedNum": 25
+     }
+    }
+   ]
+  },
+  {
+   "id": 90050,
+   "round": 1,
+   "identifier": "BD",
+   "fullRoundText": "Winners Round 1",
+   "entrant1Score": 0,
+   "entrant2Score": -1,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "seed",
+     "prereqId": "70009",
+     "prereqPlacement": null,
+     "seed": {
+      "seedNum": 1
+     }
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90051,
+   "round": 1,
+   "identifier": "BE",
+   "fullRoundText": "Winners Round 1",
+   "entrant1Score": 0,
+   "entrant2Score": -1,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "seed",
+     "prereqId": "70010",
+     "prereqPlacement": null,
+     "seed": {
+      "seedNum": 4
+     }
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90052,
+   "round": 1,
+   "identifier": "BF",
+   "fullRoundText": "Winners Round 1",
+   "entrant1Score": 0,
+   "entrant2Score": -1,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "seed",
+     "prereqId": "70011",
+     "prereqPlacement": null,
+     "seed": {
+      "seedNum": 2
+     }
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90053,
+   "round": 1,
+   "identifier": "BG",
+   "fullRoundText": "Winners Round 1",
+   "entrant1Score": 0,
+   "entrant2Score": -1,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "seed",
+     "prereqId": "70012",
+     "prereqPlacement": null,
+     "seed": {
+      "seedNum": 3
+     }
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90054,
+   "round": 1,
+   "identifier": "C",
+   "fullRoundText": "Winners Round 1",
+   "entrant1Score": 2,
+   "entrant2Score": 0,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "seed",
+     "prereqId": "70013",
+     "prereqPlacement": null,
+     "seed": {
+      "seedNum": 9
+     }
+    },
+    {
+     "prereqType": "seed",
+     "prereqId": "70014",
+     "prereqPlacement": null,
+     "seed": {
+      "seedNum": 24
+     }
+    }
+   ]
+  },
+  {
+   "id": 90055,
+   "round": 1,
+   "identifier": "D",
+   "fullRoundText": "Winners Round 1",
+   "entrant1Score": 1,
+   "entrant2Score": 2,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "seed",
+     "prereqId": "70015",
+     "prereqPlacement": null,
+     "seed": {
+      "seedNum": 13
+     }
+    },
+    {
+     "prereqType": "seed",
+     "prereqId": "70016",
+     "prereqPlacement": null,
+     "seed": {
+      "seedNum": 20
+     }
+    }
+   ]
+  },
+  {
+   "id": 90056,
+   "round": 1,
+   "identifier": "E",
+   "fullRoundText": "Winners Round 1",
+   "entrant1Score": 2,
+   "entrant2Score": 0,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "seed",
+     "prereqId": "70017",
+     "prereqPlacement": null,
+     "seed": {
+      "seedNum": 5
+     }
+    },
+    {
+     "prereqType": "seed",
+     "prereqId": "70018",
+     "prereqPlacement": null,
+     "seed": {
+      "seedNum": 28
+     }
+    }
+   ]
+  },
+  {
+   "id": 90057,
+   "round": 1,
+   "identifier": "F",
+   "fullRoundText": "Winners Round 1",
+   "entrant1Score": 2,
+   "entrant2Score": 0,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "seed",
+     "prereqId": "70019",
+     "prereqPlacement": null,
+     "seed": {
+      "seedNum": 12
+     }
+    },
+    {
+     "prereqType": "seed",
+     "prereqId": "70020",
+     "prereqPlacement": null,
+     "seed": {
+      "seedNum": 21
+     }
+    }
+   ]
+  },
+  {
+   "id": 90058,
+   "round": 1,
+   "identifier": "G",
+   "fullRoundText": "Winners Round 1",
+   "entrant1Score": 1,
+   "entrant2Score": 2,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "seed",
+     "prereqId": "70021",
+     "prereqPlacement": null,
+     "seed": {
+      "seedNum": 15
+     }
+    },
+    {
+     "prereqType": "seed",
+     "prereqId": "70022",
+     "prereqPlacement": null,
+     "seed": {
+      "seedNum": 18
+     }
+    }
+   ]
+  },
+  {
+   "id": 90059,
+   "round": 1,
+   "identifier": "H",
+   "fullRoundText": "Winners Round 1",
+   "entrant1Score": 2,
+   "entrant2Score": 0,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "seed",
+     "prereqId": "70023",
+     "prereqPlacement": null,
+     "seed": {
+      "seedNum": 7
+     }
+    },
+    {
+     "prereqType": "seed",
+     "prereqId": "70024",
+     "prereqPlacement": null,
+     "seed": {
+      "seedNum": 26
+     }
+    }
+   ]
+  },
+  {
+   "id": 90060,
+   "round": 1,
+   "identifier": "I",
+   "fullRoundText": "Winners Round 1",
+   "entrant1Score": 2,
+   "entrant2Score": 0,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "seed",
+     "prereqId": "70025",
+     "prereqPlacement": null,
+     "seed": {
+      "seedNum": 10
+     }
+    },
+    {
+     "prereqType": "seed",
+     "prereqId": "70026",
+     "prereqPlacement": null,
+     "seed": {
+      "seedNum": 23
+     }
+    }
+   ]
+  },
+  {
+   "id": 90061,
+   "round": 1,
+   "identifier": "J",
+   "fullRoundText": "Winners Round 1",
+   "entrant1Score": 0,
+   "entrant2Score": 2,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "seed",
+     "prereqId": "70027",
+     "prereqPlacement": null,
+     "seed": {
+      "seedNum": 14
+     }
+    },
+    {
+     "prereqType": "seed",
+     "prereqId": "70028",
+     "prereqPlacement": null,
+     "seed": {
+      "seedNum": 19
+     }
+    }
+   ]
+  },
+  {
+   "id": 90062,
+   "round": 1,
+   "identifier": "K",
+   "fullRoundText": "Winners Round 1",
+   "entrant1Score": 2,
+   "entrant2Score": 0,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "seed",
+     "prereqId": "70029",
+     "prereqPlacement": null,
+     "seed": {
+      "seedNum": 6
+     }
+    },
+    {
+     "prereqType": "seed",
+     "prereqId": "70030",
+     "prereqPlacement": null,
+     "seed": {
+      "seedNum": 27
+     }
+    }
+   ]
+  },
+  {
+   "id": 90063,
+   "round": 1,
+   "identifier": "L",
+   "fullRoundText": "Winners Round 1",
+   "entrant1Score": 2,
+   "entrant2Score": 1,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "seed",
+     "prereqId": "70031",
+     "prereqPlacement": null,
+     "seed": {
+      "seedNum": 11
+     }
+    },
+    {
+     "prereqType": "seed",
+     "prereqId": "70032",
+     "prereqPlacement": null,
+     "seed": {
+      "seedNum": 22
+     }
+    }
+   ]
+  },
+  {
+   "id": 90064,
+   "round": -2,
+   "identifier": "BY",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": 0,
+   "entrant2Score": -1,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90048",
+     "prereqPlacement": 2,
+     "seed": {
+      "seedNum": 16
+     }
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": "70033",
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90065,
+   "round": -2,
+   "identifier": "BZ",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": 0,
+   "entrant2Score": -1,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90049",
+     "prereqPlacement": 2,
+     "seed": {
+      "seedNum": 25
+     }
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": "70034",
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90066,
+   "round": -2,
+   "identifier": "CA",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": 0,
+   "entrant2Score": -1,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90054",
+     "prereqPlacement": 2,
+     "seed": {
+      "seedNum": 24
+     }
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": "70035",
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90067,
+   "round": -2,
+   "identifier": "CC",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": 0,
+   "entrant2Score": -1,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90055",
+     "prereqPlacement": 2,
+     "seed": {
+      "seedNum": 13
+     }
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": "70036",
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90068,
+   "round": -2,
+   "identifier": "CD",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": 0,
+   "entrant2Score": -1,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90056",
+     "prereqPlacement": 2,
+     "seed": {
+      "seedNum": 28
+     }
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": "70037",
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90069,
+   "round": -2,
+   "identifier": "CE",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": 0,
+   "entrant2Score": -1,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90057",
+     "prereqPlacement": 2,
+     "seed": {
+      "seedNum": 21
+     }
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": "70038",
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90070,
+   "round": -2,
+   "identifier": "CG",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": 0,
+   "entrant2Score": -1,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90058",
+     "prereqPlacement": 2,
+     "seed": {
+      "seedNum": 15
+     }
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": "70039",
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90071,
+   "round": -2,
+   "identifier": "CH",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": 0,
+   "entrant2Score": -1,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90059",
+     "prereqPlacement": 2,
+     "seed": {
+      "seedNum": 26
+     }
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": "70040",
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90072,
+   "round": -2,
+   "identifier": "CI",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": 0,
+   "entrant2Score": -1,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90060",
+     "prereqPlacement": 2,
+     "seed": {
+      "seedNum": 23
+     }
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": "70041",
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90073,
+   "round": -2,
+   "identifier": "CK",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": 0,
+   "entrant2Score": -1,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90061",
+     "prereqPlacement": 2,
+     "seed": {
+      "seedNum": 14
+     }
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": "70042",
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90074,
+   "round": -2,
+   "identifier": "CL",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": 0,
+   "entrant2Score": -1,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90062",
+     "prereqPlacement": 2,
+     "seed": {
+      "seedNum": 27
+     }
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": "70043",
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90075,
+   "round": -2,
+   "identifier": "CM",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": 0,
+   "entrant2Score": -1,
+   "state": 3,
+   "slots": [
+    {
+     "prereqType": "set",
+     "prereqId": "90063",
+     "prereqPlacement": 2,
+     "seed": {
+      "seedNum": 22
+     }
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": "70044",
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90076,
+   "round": -1,
+   "identifier": "BH",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": null,
+   "entrant2Score": null,
+   "state": 1,
+   "slots": [
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90077,
+   "round": -1,
+   "identifier": "BI",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": null,
+   "entrant2Score": null,
+   "state": 1,
+   "slots": [
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90078,
+   "round": -1,
+   "identifier": "BJ",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": null,
+   "entrant2Score": null,
+   "state": 1,
+   "slots": [
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90079,
+   "round": -1,
+   "identifier": "BK",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": null,
+   "entrant2Score": null,
+   "state": 1,
+   "slots": [
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90080,
+   "round": -1,
+   "identifier": "BL",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": null,
+   "entrant2Score": null,
+   "state": 1,
+   "slots": [
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90081,
+   "round": -1,
+   "identifier": "BM",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": null,
+   "entrant2Score": null,
+   "state": 1,
+   "slots": [
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90082,
+   "round": -1,
+   "identifier": "BN",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": null,
+   "entrant2Score": null,
+   "state": 1,
+   "slots": [
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90083,
+   "round": -1,
+   "identifier": "BO",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": null,
+   "entrant2Score": null,
+   "state": 1,
+   "slots": [
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90084,
+   "round": -1,
+   "identifier": "BP",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": null,
+   "entrant2Score": null,
+   "state": 1,
+   "slots": [
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90085,
+   "round": -1,
+   "identifier": "BQ",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": null,
+   "entrant2Score": null,
+   "state": 1,
+   "slots": [
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90086,
+   "round": -1,
+   "identifier": "BR",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": null,
+   "entrant2Score": null,
+   "state": 1,
+   "slots": [
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90087,
+   "round": -1,
+   "identifier": "BS",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": null,
+   "entrant2Score": null,
+   "state": 1,
+   "slots": [
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90088,
+   "round": -1,
+   "identifier": "BT",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": null,
+   "entrant2Score": null,
+   "state": 1,
+   "slots": [
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90089,
+   "round": -1,
+   "identifier": "BU",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": null,
+   "entrant2Score": null,
+   "state": 1,
+   "slots": [
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90090,
+   "round": -1,
+   "identifier": "BV",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": null,
+   "entrant2Score": null,
+   "state": 1,
+   "slots": [
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90091,
+   "round": -1,
+   "identifier": "BW",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": null,
+   "entrant2Score": null,
+   "state": 1,
+   "slots": [
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": null,
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90092,
+   "round": -2,
+   "identifier": "BX",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": null,
+   "entrant2Score": null,
+   "state": 1,
+   "slots": [
+    {
+     "prereqType": "bye",
+     "prereqId": "70045",
+     "prereqPlacement": null,
+     "seed": null
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": "70046",
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90093,
+   "round": -2,
+   "identifier": "CB",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": null,
+   "entrant2Score": null,
+   "state": 1,
+   "slots": [
+    {
+     "prereqType": "bye",
+     "prereqId": "70047",
+     "prereqPlacement": null,
+     "seed": null
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": "70048",
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90094,
+   "round": -2,
+   "identifier": "CF",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": null,
+   "entrant2Score": null,
+   "state": 1,
+   "slots": [
+    {
+     "prereqType": "bye",
+     "prereqId": "70049",
+     "prereqPlacement": null,
+     "seed": null
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": "70050",
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  },
+  {
+   "id": 90095,
+   "round": -2,
+   "identifier": "CJ",
+   "fullRoundText": "Losers Round 1",
+   "entrant1Score": null,
+   "entrant2Score": null,
+   "state": 1,
+   "slots": [
+    {
+     "prereqType": "bye",
+     "prereqId": "70051",
+     "prereqPlacement": null,
+     "seed": null
+    },
+    {
+     "prereqType": "bye",
+     "prereqId": "70052",
+     "prereqPlacement": null,
+     "seed": null
+    }
+   ]
+  }
+ ]
+}

@@ -4,8 +4,9 @@ What the stream org assets (core/StreamService.py, S4d) and the tournament
 icon / banner (core/TournamentMediaService.py, S4f) do with an image the
 operator picked or a tournament provided, in one place:
 
-- **checked**: a PNG, JPEG, MPO (its first frame) or BMP, up to MAX_PIXELS
-  by its header (refused before anything is decoded);
+- **checked**: a PNG, JPEG, MPO (its first frame) or BMP -- and WEBP for a
+  tournament's icon / banner (MEDIA_FORMATS) --, up to MAX_PIXELS by its
+  header (refused before anything is decoded);
 - **scaled down** to fit a longest side (never enlarged), turned upright by
   its EXIF orientation (a phone's portrait photo), transparency kept (RGBA),
   and encoded as PNG -- ``EncodePng``;
@@ -38,6 +39,11 @@ SAVE_FAILED = "save_failed"       # the file could not be written
 # MPO is a JPEG with more frames after the first (what many phones and
 # cameras save as .jpg); its first frame is the picture.
 FORMATS = ("PNG", "JPEG", "MPO", "BMP")
+# What a tournament's icon / banner may also come in (TournamentMediaService):
+# Hivee serves its community icon and cover image as WEBP. An animated one is
+# taken by its first frame. Pillow's own WEBP codec (PIL._webp, built into
+# the Pillow wheel and collected by PyInstaller's PIL hook) decodes it.
+MEDIA_FORMATS = FORMATS + ("WEBP",)
 # The largest image taken in, by its header's width x height: 50 megapixels
 # -- above the photos phones commonly take (48 MP) and an 8K frame (33 MP),
 # while a PNG / BMP of that size decodes to about 200 MB as RGBA, before it
@@ -74,18 +80,19 @@ def PngReady(image):
     return image.convert("RGBA" if transparent else "RGB")
 
 
-def EncodePng(data, longestSide, label="image", maxPixels=None):
+def EncodePng(data, longestSide, label="image", maxPixels=None,
+              formats=FORMATS):
     """`data` (an image's bytes) scaled down to fit `longestSide` and
     encoded as PNG; None when it is not an image taken in (not bytes, empty,
-    not one of FORMATS, over `maxPixels` -- MAX_PIXELS when None -- or
-    broken). `label` names it in the log."""
+    not one of `formats` -- FORMATS unless given --, over `maxPixels` --
+    MAX_PIXELS when None -- or broken). `label` names it in the log."""
     if not isinstance(data, (bytes, bytearray)) or not data:
         logger.warning(f"refusing {label}: no image data")
         return None
     limit = MAX_PIXELS if maxPixels is None else maxPixels
     try:
         image = Image.open(BytesIO(data))
-        if image.format not in FORMATS:
+        if image.format not in formats:
             logger.warning(f"refusing {label} in {image.format}")
             return None
         # The header's size: checked before anything is decoded.

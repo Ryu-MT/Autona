@@ -67,13 +67,75 @@ interface Envelope<T> {
 // (ADR-008 D3).
 type LayoutList = Envelope<LayoutEntry[]> & {unlisted?: UnlistedFolder[]};
 
+// top8_import (core Top8Service): how the newest import of the tournament's
+// results went, whoever asked for it.
+interface Top8Import {
+    status: "idle" | "running" | "done" | "error";
+    error: string;
+    revision: number;
+}
+
 interface Top8State {
     top8?: {
         phaseLabel?: unknown;
         players?: Record<string, Top8Player>;
         matches?: Record<string, Top8Match>;
     };
+    top8_import?: Partial<Top8Import>;
     game?: {codename?: unknown} | null;
+}
+
+const IMPORT_ERRORS = ["fetch_failed", "no_bracket", "no_top8", "failed"];
+
+// top8_import.error as words.
+export function importErrorText(code: string): string {
+    return i18n.t(`top8_import_error_${IMPORT_ERRORS.includes(code)
+        ? code : "failed"}`);
+}
+
+const NO_IMPORT: Top8Import = {status: "idle", error: "", revision: 0};
+
+// null: the state has no top8_import yet (the page came up before the
+// state's first push) -- nothing is known of the imports then.
+function readImport(raw: Partial<Top8Import> | undefined): Top8Import | null {
+    if (!raw || typeof raw !== "object") {
+        return null;
+    }
+    return {
+        status: raw.status ?? "idle",
+        error: typeof raw.error === "string" ? raw.error : "",
+        revision: typeof raw.revision === "number" ? raw.revision : 0,
+    };
+}
+
+function useTop8Import(): Top8Import | null {
+    const raw = useSelector((state: ReduxState) =>
+        (state.autonaState.autonaState as unknown as Top8State).top8_import);
+    return readImport(raw);
+}
+
+// The failure notice the operator closed, by its revision, for the
+// browser tab's session: closed stays closed when the page is opened again
+// (the shared view keeps one tab), and the next failure shows. Only that
+// revision is hidden, so a state whose revisions began again hides nothing.
+const DISMISSED_IMPORT_KEY = "autona.top8.dismissedImport";
+
+function readDismissedImport(): number | null {
+    try {
+        const value = Number(window.sessionStorage.getItem(
+            DISMISSED_IMPORT_KEY));
+        return Number.isInteger(value) && value > 0 ? value : null;
+    } catch {
+        return null;
+    }
+}
+
+function saveDismissedImport(revision: number) {
+    try {
+        window.sessionStorage.setItem(DISMISSED_IMPORT_KEY, String(revision));
+    } catch {
+        // No storage (a private window's quota): closed for this page only.
+    }
 }
 
 // What a refused write says; null: nothing (the caller tells it). `code`
@@ -189,6 +251,16 @@ function Top8Content() {
     // Bumped by the reload button: loads the page's lists again.
     const [loads, setLoads] = React.useState(0);
     const [importing, setImporting] = React.useState(false);
+    const importState = useTop8Import();
+    const importSeen = importState !== null;
+    const imported = importState ?? NO_IMPORT;
+    // The revision of the newest import this page has told the end of. The
+    // first top8_import the page sees is known already -- one that had
+    // ended is not told again -- except a running one, whose end is told.
+    const toldImport = React.useRef<number | null>(null);
+    // The failure notice the operator closed (by its revision).
+    const [dismissedImport, setDismissedImport] = React.useState(
+        readDismissedImport);
     // A refusal for want of the access token (another computer opened the
     // page without it) is told once: every write after it is refused too.
     const toldToken = React.useRef(false);
@@ -344,9 +416,9 @@ function Top8Content() {
                   return code === "NOT_READY"
                       ? i18n.t("top8_import_no_tournament") : null;
               })
-            .then(() => {
-                showSnackbar(i18n.t("top8_import_started"), "info");
-            }, (error: unknown) => {
+            // Accepted: the running notice under the button says it, then
+            // its end (below).
+            .catch((error: unknown) => {
                 if (apiErrorStatus(error) === 409
                         && apiErrorCode(error) !== "NOT_READY") {
                     showSnackbar(i18n.t("top8_import_running"), "info");
@@ -358,6 +430,27 @@ function Top8Content() {
                 }
             });
     }, [write]);
+
+    // An import that lands while the page is up (this page's or another
+    // client's) is told once. A failure is the notice under the button
+    // instead, kept until the next import (or closed): the import wrote
+    // nothing, and the button alone looked as if it had done nothing.
+    React.useEffect(() => {
+        if (!importSeen) {
+            return;
+        }
+        if (toldImport.current === null) {
+            toldImport.current = imported.status === "running"
+                ? imported.revision - 1 : imported.revision;
+            return;
+        }
+        if (imported.status !== "done"
+                || imported.revision <= toldImport.current) {
+            return;
+        }
+        toldImport.current = imported.revision;
+        showSnackbar(i18n.t("top8_import_done"), "success");
+    }, [importSeen, imported.status, imported.revision]);
 
     // ── the colours and the design ──
 
@@ -487,11 +580,27 @@ function Top8Content() {
                 <Stack spacing={2}>
                     <Button
                         variant="contained"
-                        disabled={importing}
+                        disabled={importing || imported.status === "running"}
                         onClick={importResults}
                     >
                         {i18n.t("top8_import")}
                     </Button>
+                    {imported.status === "running" && (
+                        <Alert severity="info"
+                               icon={<CircularProgress size={18}/>}>
+                            {i18n.t("top8_importing")}
+                        </Alert>
+                    )}
+                    {imported.status === "error"
+                        && imported.revision !== dismissedImport && (
+                        <Alert severity="error"
+                               onClose={() => {
+                                   saveDismissedImport(imported.revision);
+                                   setDismissedImport(imported.revision);
+                               }}>
+                            {importErrorText(imported.error)}
+                        </Alert>
+                    )}
                     <PlayersCard
                         players={top8?.players}
                         countries={countries}
