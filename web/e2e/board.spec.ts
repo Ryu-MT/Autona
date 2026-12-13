@@ -3,8 +3,8 @@ import {keepLocal, serverUrl} from "./server";
 
 // The Board panel in React (ADR-005 S4s): /web/board on the headless app keeps
 // the chosen design through PUT /api/v1/layouts/selected/board, previews it from
-// /layout/<design>/<entry> with the winner popup optionally on top, and gives
-// the design's http URL for OBS (never a local file path). "Show in Explorer"
+// /layout/<design>/<entry>, and gives the design's http URL for OBS (never a
+// local file path). "Show in Explorer"
 // is taken off the wire before the server: this PC's request would really open
 // a window (the unknown target's refusal starts nothing, and goes to the
 // server). Checked through text, the DOM and the API, never screenshots.
@@ -28,10 +28,6 @@ async function choose(request: APIRequestContext, id: string) {
 
 function designSelect(page: Page) {
     return page.getByRole("combobox", {name: "Choose the scoreboard design"});
-}
-
-function popupSelect(page: Page) {
-    return page.getByRole("combobox", {name: "Show the winner popup on the preview"});
 }
 
 function preview(page: Page) {
@@ -118,42 +114,6 @@ test("the list follows the server when the window has the focus again", async ({
     await choose(request, "scoreboard_simple");
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await expect(designSelect(page)).toHaveText("Simple");
-});
-
-test("the winner popup lies on the preview and stays the page's own", async ({page, request}) => {
-    await page.goto(serverUrl("/web/board"));
-    await expect(designSelect(page)).toHaveText("Crew Battle");
-    const popup = page.getByTitle("Winner popup preview");
-    await expect(popup).toHaveCount(0);
-    await expect(popupSelect(page)).toHaveText("Hidden");
-
-    await pick(page, popupSelect(page), "WINNER");
-
-    await expect(popup).toHaveAttribute(
-        "src", /\/layout\/winner_popup\/index\.html#preview=winner$/);
-    const shown = page.frameLocator('iframe[title="Winner popup preview"]');
-    await expect(shown.locator(".winner_popup")).toContainText("WINNER");
-    await shown.locator("body").evaluate((body) => {
-        (body.ownerDocument.defaultView as Window & {__same?: boolean}).__same = true;
-    });
-
-    // The fragment, not a new document: re-rendered by the page's hashchange.
-    await pick(page, popupSelect(page), "CHAMPION");
-    await expect(shown.locator(".winner_popup")).toContainText("CHAMPION");
-    expect(await shown.locator("body").evaluate(
-        (body) => (body.ownerDocument.defaultView as Window & {__same?: boolean}).__same))
-        .toBe(true);
-
-    // Another design keeps it.
-    await pick(page, designSelect(page), "Simple");
-    await expect(popup).toHaveAttribute("src", /#preview=champion$/);
-
-    await pick(page, popupSelect(page), "Hidden");
-    await expect(popup).toHaveCount(0);
-
-    // Never in the state, never in the settings the page reads.
-    const state = await (await request.get(serverUrl("/api/v1/state"))).text();
-    expect(state).not.toContain("preview=");
 });
 
 test("the OBS card has no Explorer button and asks for no file path", async ({page}) => {

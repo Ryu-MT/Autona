@@ -18,14 +18,14 @@ LoadEverything().then(() => {
   }
 
   // Seconds between the score reaching first_to and the fade-in starting, so
-  // the final point can land on stream first. Preview skips it.
+  // the final point can land on stream first.
   const SHOW_DELAY_S = 1;
 
   // Fades in (mirror of hide). The delay lives in the tween itself, so the
   // killTweensOf() in hide() also cancels a show still waiting: if the score
   // is taken back within the delay the popup never appears. The fromTo keeps
   // it invisible (opacity 0) while waiting; visibility flips when it starts.
-  function show(delay) {
+  function show() {
     gsap.killTweensOf(popup);
     gsap.fromTo(
       popup,
@@ -35,7 +35,7 @@ LoadEverything().then(() => {
         y: 0,
         duration: 0.4,
         ease: "power2.out",
-        delay,
+        delay: SHOW_DELAY_S,
         onStart: () => gsap.set(popup, { visibility: "visible" }),
       }
     );
@@ -65,15 +65,6 @@ LoadEverything().then(() => {
     return { sponsor, name: await Transcript(p.name) };
   }
 
-  // Desktop preview only: the BOARD tab stacks this page over its scoreboard
-  // preview as index.html#preview=winner|champion, and the popup is then shown
-  // whatever the score so its look can be checked. The OBS browser source
-  // loads the file without a fragment, so none of this applies there.
-  function previewMode() {
-    const mode = new URLSearchParams(location.hash.slice(1)).get("preview");
-    return mode === "winner" || mode === "champion" ? mode : null;
-  }
-
   // The side that reached first_to (the higher score if both did), or 0.
   function winnerSide(sb) {
     const bestOf = Number(sb.best_of) || 0;
@@ -88,7 +79,7 @@ LoadEverything().then(() => {
   }
 
   // Render the popup (and show it if it was hidden); no-op when unchanged.
-  function present(side, sponsor, name, isChampion, delay = SHOW_DELAY_S) {
+  function present(side, sponsor, name, isChampion) {
     const key = `${side}:${sponsor}|${name}|${isChampion}`;
     if (key === shownKey) return;
 
@@ -98,22 +89,7 @@ LoadEverything().then(() => {
       (sponsor ? `<span class="sponsor">${sponsor}</span>` : "") + `<span>${name}</span>`;
     const first = shownKey === null;
     shownKey = key;
-    if (first) show(delay);
-  }
-
-  // Preview: the decided winner if any, else the side ahead, else team 1,
-  // with a placeholder while the board has no name yet.
-  async function presentPreview(sb, mode) {
-    const teams = sb && sb.team && sb.team["1"] && sb.team["2"] ? sb.team : null;
-    let side = 1;
-    if (teams) {
-      side = winnerSide(sb) ||
-        ((Number(teams["2"].score) || 0) > (Number(teams["1"].score) || 0) ? 2 : 1);
-    }
-    const { sponsor, name } = teams
-      ? await nameOf(teams[String(side)])
-      : { sponsor: "", name: "" };
-    present(side, sponsor, name || `PLAYER ${side}`, mode === "champion", 0);
+    if (first) show();
   }
 
   Start = async () => {};
@@ -134,9 +110,6 @@ LoadEverything().then(() => {
 
     const sb = event.data.score && event.data.score[window.scoreboardNumber];
 
-    const mode = previewMode();
-    if (mode) return presentPreview(sb, mode);
-
     if (!sb || !sb.team || !sb.team["1"] || !sb.team["2"]) return;
 
     const side = winnerSide(sb);
@@ -155,10 +128,4 @@ LoadEverything().then(() => {
     const { sponsor, name } = await nameOf(sb.team[String(side)]);
     present(side, sponsor, name, isChampion);
   };
-
-  // The BOARD tab switches WINNER <-> CHAMPION by rewriting the fragment
-  // only (a same-document navigation): re-render from the last state.
-  window.addEventListener("hashchange", () => {
-    Update({ data }).catch((e) => console.error("Update() failed:", e));
-  });
 });

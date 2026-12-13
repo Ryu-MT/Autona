@@ -50,7 +50,7 @@ export interface LayoutMessage {
 }
 
 export interface LayoutError extends LayoutMessage {
-    // Which frame said it (the Board's design or its popup).
+    // Where it came from: the design's frame ("design") or a render ("render").
     frame: string;
     count: number;
 }

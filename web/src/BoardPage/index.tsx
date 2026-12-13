@@ -5,9 +5,7 @@ import {
     Box,
     Button,
     CircularProgress,
-    MenuItem,
     Stack,
-    TextField,
     Typography,
 } from "@mui/material";
 import i18n from "../i18n/config";
@@ -33,9 +31,9 @@ import {DesignerCard, ObsFilesCard} from "./Cards";
 import {useBattleFormat} from "../PanelShell/useBattleFormat";
 
 // The Board panel as a React page (ADR-005 S4s), /web/board: the scoreboard
-// design OBS shows, previewed on the picture of a game with the winner popup
-// optionally on top, the scoreboard's colours, the Designer and how to add it
-// all to OBS. Shown in the desktop app's shared web view and in a browser alike.
+// design OBS shows, previewed on the picture of a game, the scoreboard's
+// colours, the Designer and how to add it all to OBS. Shown in the desktop
+// app's shared web view and in a browser alike.
 // The design is read and kept through /api/v1/layouts (the selection "board":
 // scoreboards and Designer projects) and the colours are the state's.
 //
@@ -50,19 +48,12 @@ const FEATURE = "board";
 const SELECTED = "/api/v1/layouts/selected/board";
 // Behind the preview, as the Qt panel had it: what the overlay sits on in OBS.
 const BACKGROUND = "/layout/videoframe_1659973.png";
-const WINNER_POPUP = "/layout/winner_popup/index.html";
 // A format / game the layout does not declare.
 const UNKNOWN_META = "—";
 // How long after the focus came back the folder is read: the Qt panel's. The
 // Designer may still be saving as its window closes, and flipping to OBS and back
 // is one read.
 const FOCUS_READ_DELAY_MS = 750;
-
-// The winner popup on the preview, with the page's own "#preview=" fragment
-// (layout/winner_popup/index.js). Only this page's: never kept, never in the
-// state, nothing to do with the popup OBS shows.
-const POPUP_MODES = ["", "winner", "champion"] as const;
-type PopupMode = typeof POPUP_MODES[number];
 
 interface Envelope<T> {
     ok: boolean;
@@ -123,7 +114,6 @@ function BoardContent() {
     // The format in force: team and crew are other boards, with their own URL.
     const battleFormat = useBattleFormat();
     const [unlisted, setUnlisted] = React.useState<UnlistedFolder[]>([]);
-    const [popup, setPopup] = React.useState<PopupMode>("");
     // Bumped by the reload buttons: the page's reads, and the preview's frames.
     const [loads, setLoads] = React.useState(0);
     const [previews, setPreviews] = React.useState(0);
@@ -292,7 +282,6 @@ function BoardContent() {
     const tournamentAccent = colors.tournament?.accentColor;
     const tournament = tournamentTheme && tournamentAccent
         ? {theme: tournamentTheme, accent: tournamentAccent} : null;
-    const popupLabel = i18n.t("board_popup_label");
 
     return (
         <Box
@@ -333,10 +322,6 @@ function BoardContent() {
                                                onCreated={designCreated}
                                                onRelist={relistDesigns}/>}
                     background={BACKGROUND}
-                    overlay={popup ? {
-                        src: `${WINNER_POPUP}#preview=${popup}`,
-                        title: i18n.t("board_popup_preview"),
-                    } : null}
                     reloadKey={previews}
                     unlisted={unlisted}
                     controls={
@@ -357,30 +342,6 @@ function BoardContent() {
                                     </Typography>
                                 </Box>
                             )}
-                            <Typography variant="subtitle1" component="h2">
-                                {popupLabel}
-                            </Typography>
-                            <TextField
-                                select
-                                size="small"
-                                // "" is the "hidden" choice: a select shows no
-                                // label for an empty value unless told to.
-                                slotProps={{
-                                    htmlInput: {"aria-label": popupLabel},
-                                    select: {displayEmpty: true},
-                                }}
-                                value={popup}
-                                helperText={i18n.t("board_popup_note")}
-                                onChange={(event) => setPopup(
-                                    event.target.value as PopupMode)}
-                                fullWidth
-                            >
-                                {POPUP_MODES.map((mode) => (
-                                    <MenuItem key={mode} value={mode}>
-                                        {i18n.t(`board_popup_${mode || "hidden"}`)}
-                                    </MenuItem>
-                                ))}
-                            </TextField>
                             <Box>
                                 <Button
                                     variant="outlined"

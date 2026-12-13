@@ -54,8 +54,6 @@ const PLAIN = {id: "scoreboard_plain", kind: "scoreboard", displayName: "Plain",
 // A design made from the layout kit: its settings.json declares the contract.
 const KIT = {id: "scoreboard_mine", kind: "scoreboard", displayName: "Mine",
              entry: "index.html", contract: 1};
-const POPUP = {src: "/layout/winner_popup/index.html#preview=winner",
-               title: "Popup preview"};
 
 // What GET /api/v1/health answers: [status, body], or a promise.
 let health;
@@ -80,12 +78,12 @@ async function settle(ms = 0) {
     });
 }
 
-function Pane({design = SIMPLE, overlay = null, reloadKey, ...rest}) {
+function Pane({design = SIMPLE, reloadKey, ...rest}) {
     return (
         <div>
             <input aria-label="typed into"/>
             <DesignPane designs={[SIMPLE, PLAIN, KIT]} design={design}
-                        onSelect={() => undefined} overlay={overlay}
+                        onSelect={() => undefined}
                         reloadKey={reloadKey} {...rest}/>
         </div>
     );
@@ -125,16 +123,14 @@ afterEach(() => {
 });
 
 test("the frames load from the preview origin, sandboxed with it kept", async () => {
-    render(<Pane overlay={POPUP}/>);
+    render(<Pane/>);
     await settle();
 
     expect(PREVIEW_SANDBOX).toBe("allow-scripts allow-same-origin");
-    expect(frames()).toHaveLength(2);
-    const [design, popup] = frames();
+    expect(frames()).toHaveLength(1);
+    const [design] = frames();
     expect(design.getAttribute("src")).toBe(
         `http://localhost:${PREVIEW_PORT}/layout/scoreboard_simple/index.html`);
-    expect(popup.getAttribute("src")).toBe(
-        `http://localhost:${PREVIEW_PORT}/layout/winner_popup/index.html#preview=winner`);
     frames().forEach((frame) => {
         // Another origin than the page's and the server's own.
         const port = new URL(frame.getAttribute("src")).port;
@@ -153,7 +149,7 @@ test.each([
     ["a refused health", () => [404, {ok: false}]],
 ])("%s: no frame, and the note", async (_, reply) => {
     health = reply();
-    render(<Pane overlay={POPUP}/>);
+    render(<Pane/>);
     await settle();
 
     expect(frames()).toEqual([]);
@@ -163,7 +159,7 @@ test.each([
 
 test("no frame while the server is asked, none on this origin", async () => {
     health = new Promise(() => {});
-    render(<Pane overlay={POPUP}/>);
+    render(<Pane/>);
     await settle();
 
     expect(frames()).toEqual([]);
@@ -171,7 +167,7 @@ test("no frame while the server is asked, none on this origin", async () => {
 });
 
 test("a frame holding the focus as the window loses it is taken out", async () => {
-    render(<Pane overlay={POPUP}/>);
+    render(<Pane/>);
     await settle();
     const typed = screen.getByRole("textbox", {name: "typed into"});
     typed.focus();
@@ -203,14 +199,14 @@ test("the poll takes out a frame that took the focus unseen", async () => {
 });
 
 test("the window losing the focus elsewhere takes nothing out", async () => {
-    render(<Pane overlay={POPUP}/>);
+    render(<Pane/>);
     await settle();
     screen.getByRole("textbox", {name: "typed into"}).focus();
 
     fireEvent.blur(window);
     await settle(QUARANTINE_POLL_MS * 4);
 
-    expect(frames()).toHaveLength(2);
+    expect(frames()).toHaveLength(1);
     expect(screen.queryByRole("status")).toBeNull();
 });
 
@@ -255,7 +251,7 @@ test("coming back to a design taken out shows it again (A, B, A)", async () => {
 });
 
 test("the preview port is asked again on a reconnect", async () => {
-    render(<Pane overlay={POPUP}/>);
+    render(<Pane/>);
     await settle();
     expect(preview().getAttribute("src")).toContain(`:${PREVIEW_PORT}/`);
 
@@ -265,7 +261,7 @@ test("the preview port is asked again on a reconnect", async () => {
     await settle();
 
     expect(frames().map((frame) => new URL(frame.getAttribute("src")).port))
-        .toEqual(["52346", "52346"]);
+        .toEqual(["52346"]);
 });
 
 test("a health that failed is asked again on a reconnect", async () => {
@@ -336,14 +332,14 @@ test("the page listens to messages only while it shows a preview", async () => {
     const listen = jest.spyOn(window, "addEventListener");
     const unlisten = jest.spyOn(window, "removeEventListener");
     health = new Promise(() => {});
-    const {unmount} = render(<Pane overlay={POPUP}/>);
+    const {unmount} = render(<Pane/>);
     await settle();
     // No preview origin yet: no frame, no listener.
     expect(listen.mock.calls.map(([type]) => type)).not.toContain("message");
     unmount();
 
     health = [200, {ok: true, data: {status: "ok", previewPort: PREVIEW_PORT}}];
-    const view = render(<Pane overlay={POPUP}/>);
+    const view = render(<Pane/>);
     await settle();
     const added = listen.mock.calls.filter(([type]) => type === "message");
     expect(added).toHaveLength(1);
@@ -399,18 +395,6 @@ test("an error the design's frame posts is shown as text, with a hint", async ()
     expect(shown).toHaveTextContent(i18n.t("layout_check_hint_not_defined"));
     expect(within(panel()).queryByRole("img")).toBeNull();
     expect(panel()).toHaveTextContent("Simple (overlay contract 1)");
-});
-
-test("the Board's popup frame is heard too, but its ready is not the design's", async () => {
-    render(<Pane overlay={POPUP}/>);
-    await settle();
-    const popup = screen.getByTitle(POPUP.title).contentWindow;
-
-    post(popup, READY);
-    expect(panel()).toBeNull();
-    post(popup, failure({message: "popup broke"}));
-    expect(shownErrors()).toHaveLength(1);
-    expect(shownErrors()[0]).toHaveTextContent("popup broke");
 });
 
 test("messages from another frame, a nested one, another origin or of another shape are dropped", async () => {
@@ -632,17 +616,16 @@ test("no reload button unless asked for", async () => {
 
 test("the reload asks the page to read the catalog and loads the frames again", async () => {
     const onReload = jest.fn();
-    render(<Pane onReload={onReload} overlay={POPUP}/>);
+    render(<Pane onReload={onReload}/>);
     await settle();
-    const [before, popupBefore] = frames();
+    const [before] = frames();
     post(before.contentWindow, failure());
 
     fireEvent.click(screen.getByRole("button", {name: i18n.t("layout_reload")}));
 
     expect(onReload).toHaveBeenCalledTimes(1);
-    const [after, popupAfter] = frames();
+    const [after] = frames();
     expect(after).not.toBe(before);
-    expect(popupAfter).not.toBe(popupBefore);
     expect(after.getAttribute("src")).toBe(before.getAttribute("src"));
     expect(panel()).toBeNull();
 });
