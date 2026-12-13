@@ -381,15 +381,16 @@ class StartGGDataProvider(TournamentDataProvider):
         return phases
 
     @staticmethod
-    def _parse_sets_to_rounds(sets, include_full_round_text=False):
+    def _parse_sets_to_rounds(sets, round_name=None):
         """Group Start.gg sets by round key into the bracket's column structure.
 
         Shared by GetTournamentPhaseGroup and GetAnalysisPhaseGroup. The round
         key is the authoritative column assignment (positive = winners, negative
         = losers, max = grand final, max+1 = reset). Raw slot prereq info is
         preserved so the Bracket can wire winNext/loseNext without re-deriving
-        topology. include_full_round_text adds the fullRoundText field (Analysis
-        dock needs it; the scoreboard Bracket does not).
+        topology. round_name (set node -> text) adds the fullRoundText field
+        with what it answers: the match list's round name (RoundNameOf, the
+        scoreboard's); the Top 8 import's Bracket needs none.
         """
         sets = sets or []
 
@@ -430,8 +431,8 @@ class StartGGDataProvider(TournamentDataProvider):
                 "finished": s.get("state", 0) == 3,
                 "slots": slots,
             }
-            if include_full_round_text:
-                entry["fullRoundText"] = s.get("fullRoundText")
+            if round_name is not None:
+                entry["fullRoundText"] = round_name(s)
 
             finalSets[str(round)].append(entry)
 
@@ -623,6 +624,8 @@ class StartGGDataProvider(TournamentDataProvider):
         Output shape is a subset of GetTournamentPhaseGroup's return value
         so Bracket() can consume it directly:
             {"entrants": [...], "sets": {...}, "progressionsOut": [...]}
+        Each set's ``fullRoundText`` is the round's name on the board
+        (RoundNameOf: the TOP-N notation of the set list), not start.gg's.
 
         A request that failed (no answer, no phase group, a page start.gg
         refused, an answer that could not be read): that shape, empty -- or,
@@ -665,9 +668,18 @@ class StartGGDataProvider(TournamentDataProvider):
 
             finalData["entrants"] = teams
 
+            # The rounds named as the set list names them (RoundNameOf): the
+            # sets carry no phase of their own here, the group's is theirs.
+            # The group's losers offset is known (_FetchPhaseGroup read all
+            # of its sets), so nothing more is asked. No name (a matchmaking
+            # group's): start.gg's text, as before -- an empty one would make
+            # Bracket.GetRoundName work out a name of its own.
+            phaseGroup = {"id": id, "phase": group.get("phase") or {}}
             finalData["sets"] = StartGGDataProvider._parse_sets_to_rounds(
                 deep_get(group, "sets.nodes", []) or [],
-                include_full_round_text=True)
+                round_name=lambda node: self.RoundNameOf(
+                    {**node, "phaseGroup": phaseGroup})
+                or node.get("fullRoundText"))
             finalData["progressionsOut"] = deep_get(
                 group, "progressionsOut") or []
 
@@ -1310,12 +1322,16 @@ class StartGGDataProvider(TournamentDataProvider):
             return None
         return raw + offset
 
-    def _build_set_metadata(self, _set, p1, p2, lookups=None):
-        """Extract set-level metadata from a new API response. `lookups`:
+    def RoundNameOf(self, _set, lookups=None):
+        """The board's round name for set node `_set` of the loaded event
+        (``fullRoundText``, ``round``, ``phaseGroup.id`` and
+        ``phaseGroup.phase.{bracketType, numSeeds}``): the set list's, the
+        set load's, the match list's and the last sets' one rule. `lookups`:
         RoundForTopName's (the set list's; a set's own fetch -- the load,
         the follow's polling -- passes none and asks nothing more)."""
-        phase_name = deep_get(_set, "phaseGroup.phase.name")
         bracket_type = deep_get(_set, "phaseGroup.phase.bracketType", "")
+        if bracket_type == "MATCHMAKING":
+            return ""
 
         # TOP-N anchor: the headcount of this set's own phase when the query
         # provides it (correct after pools), else the whole event. Only
@@ -1329,12 +1345,17 @@ class StartGGDataProvider(TournamentDataProvider):
             topAnchor = phaseSeeds or self.numEntrants
             presplit = 0 < phaseSeeds < self.numEntrants
 
-        round_name = StartGGDataProvider.TranslateRoundName(
+        return StartGGDataProvider.TranslateRoundName(
             _set.get("fullRoundText"), topAnchor, presplit=presplit,
             roundNumber=self.RoundForTopName(_set, topAnchor, lookups))
 
-        if bracket_type == "MATCHMAKING":
-            round_name = ""
+    def _build_set_metadata(self, _set, p1, p2, lookups=None):
+        """Extract set-level metadata from a new API response. `lookups`:
+        RoundForTopName's (the set list's; a set's own fetch -- the load,
+        the follow's polling -- passes none and asks nothing more)."""
+        phase_name = deep_get(_set, "phaseGroup.phase.name")
+        bracket_type = deep_get(_set, "phaseGroup.phase.bracketType", "")
+        round_name = self.RoundNameOf(_set, lookups)
 
         # Pool (phase group) name is kept SEPARATE from the phase name:
         # `tournament_phase` is the phase only and `tournament_pool` the
@@ -2149,7 +2170,9 @@ class StartGGDataProvider(TournamentDataProvider):
                 player_set = {
                     "phase_id": phaseIdentifier,
                     "phase_name": phaseName,
-                    "round_name": StartGGDataProvider.TranslateRoundName(set.get("fullRoundText")),
+                    # The board's name for the round (the set list's TOP-N),
+                    # as a set's own fetch names it: no offset lookup.
+                    "round_name": self.RoundNameOf(set),
                     f"player{players[0]}_score": set.get("entrant1Score") if set.get("entrant1Score") is not None else "0",
                     f"player{players[0]}_seed": player1Seed,
                     f"player{players[0]}_team": player1Info.get("prefix"),

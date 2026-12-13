@@ -792,10 +792,17 @@ def test_the_top8_import_reads_every_set_of_the_group(liveBracket):
 
 
 def test_the_match_list_reads_every_set_of_the_group(liveBracket):
+    from src.Helpers.AutonaLocaleHelper import AutonaLocaleHelper
+    names = AutonaLocaleHelper.matchNames
     data = liveBracket.GetAnalysisPhaseGroup(BRACKET_GROUP, strict=True)
     assert sum(len(sets) for sets in data["sets"].values()) == 95
+    # The rounds named as the set list names them (the TOP-N notation).
     assert {s["fullRoundText"] for s in data["sets"]["-8"]} \
-        == {"Losers Quarter-Final"}
+        == {names.get("losers_quarter_final")}
+    assert {s["fullRoundText"] for s in data["sets"]["-6"]} \
+        == {names.get("losers_top_n", "Losers TOP{0}").format(12)}
+    assert {s["fullRoundText"] for s in data["sets"]["2"]} \
+        == {names.get("winners_top_n", "Winners TOP{0}").format(24)}
 
 
 def test_the_named_losers_rounds_are_named_once(liveBracket):

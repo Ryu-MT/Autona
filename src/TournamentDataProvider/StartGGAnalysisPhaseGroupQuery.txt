@@ -1,5 +1,9 @@
 query AnalysisPhaseGroupQuery($id: ID!, $perPage: Int!) {
 	phaseGroup(id: $id) {
+		phase {
+			numSeeds
+			bracketType
+		}
 		seeds(query: {page: 1, perPage: 500}) {
 			nodes {
 				seedNum
