@@ -31,8 +31,8 @@ import {
 // are not here: dropped for the Web version, owner's call 2026-10-31.)
 // The Top 8 page's too (S4i), with its own heading and empty text. The Board
 // page's too (S4s), with what only it has: controls above the preview, a picture
-// behind the overlay, a second overlay page on top, a way to load them again and
-// a preview that also keeps to the height left for it.
+// behind the overlay, a way to load it again and a preview that also keeps to
+// the height left for it.
 //
 // The frames load from the server's preview listener (ADR-005 S-final SF-8a):
 // this host at the port /api/v1/health names, another origin than this page's,
@@ -50,9 +50,9 @@ import {
 //
 // The check of a layout (ADR-008 D3 / L3): a layout on autona.js posts its
 // errors and "autona:ready" to the page around its frame. The pane takes a
-// `message` only from its own frames (the event's source is one of their
-// windows: the design's, and on the Board the popup's) and from the preview
-// origin, of the one shape autona.js sends (LayoutCheck.parseLayoutMessage),
+// `message` only from its own frame (the event's source is the design's
+// window) and from the preview origin, of the one shape autona.js sends
+// (LayoutCheck.parseLayoutMessage),
 // and it moves only the check panel: the errors of the document shown, as text,
 // emptied when another document is shown (a design, a reload, the sample). A
 // layout expected to use autona.js -- its settings.json declares the contract,
@@ -244,8 +244,7 @@ function useQuarantine(
     return taken;
 }
 
-// The overlay pages lie on one another: one 1920x1080 frame each (a
-// template's at its size), scaled.
+// The design's frame: 1920x1080 (a template's at its size), scaled.
 function frameSx(scale: number, width: number, height: number) {
     return {
         position: "absolute",
@@ -271,7 +270,6 @@ function useLayoutCheck(
     designKey: string | null,
     frames: {
         design: React.RefObject<HTMLIFrameElement | null>;
-        overlay: React.RefObject<HTMLIFrameElement | null>;
     },
     setKnown: KnownSetter,
 ): [LayoutReport, () => void] {
@@ -290,20 +288,13 @@ function useLayoutCheck(
                 return;
             }
             const designWindow = frames.design.current?.contentWindow ?? null;
-            const overlayWindow = frames.overlay.current?.contentWindow ?? null;
-            let frame: string;
-            if (designWindow !== null && event.source === designWindow) {
-                frame = "design";
-            } else if (overlayWindow !== null && event.source === overlayWindow) {
-                frame = "overlay";
-            } else {
+            if (designWindow === null || event.source !== designWindow) {
                 return;
             }
             const message = parseLayoutMessage(event.data);
             if (message === null) {
                 // A template's frame said it drew a render (ADR-008 D7 R2).
-                const drawn = frame === "design"
-                    ? parseRenderedMessage(event.data) : null;
+                const drawn = parseRenderedMessage(event.data);
                 if (drawn !== null) {
                     setState((current) => {
                         const before = current.key === key
@@ -317,14 +308,10 @@ function useLayoutCheck(
                 }
                 return;
             }
-            // The popup's "ready" says nothing about the design.
-            if (message.type === "autona:ready" && frame !== "design") {
-                return;
-            }
             setState((current) => {
                 const before = current.key === key
                     ? current.report : EMPTY_REPORT;
-                const after = addMessage(before, message, frame);
+                const after = addMessage(before, message, "design");
                 // Past the caps nothing changes: no render either.
                 return after === before && current.key === key
                     ? current : {key, report: after};
@@ -387,7 +374,7 @@ export interface RenderPayload {
 
 export default function DesignPane({
     designs, design, onSelect, label, empty, actions, controls, background,
-    overlay, reloadKey, fit = false, unlisted, onReload,
+    reloadKey, fit = false, unlisted, onReload,
     renderPayload, size, selectable = true, frameMaxWidth,
 }: {
     designs: LayoutEntry[];
@@ -406,9 +393,6 @@ export default function DesignPane({
     // A picture of the server's behind the design (a path): what shows through
     // the overlay's transparent page.
     background?: string;
-    // A page of the server's on top of the design (a path), with its frame's
-    // name. Its fragment changing is no new document.
-    overlay?: {src: string; title: string} | null;
     // A new value loads the frames again: a page the server has changed.
     reloadKey?: number;
     // Scale to the smaller of the width and the height the pane has left (the
@@ -436,9 +420,7 @@ export default function DesignPane({
 }) {
     const frame = React.useRef<HTMLDivElement>(null);
     const designFrame = React.useRef<HTMLIFrameElement>(null);
-    const overlayFrame = React.useRef<HTMLIFrameElement>(null);
-    const frames = React.useMemo(
-        () => ({design: designFrame, overlay: overlayFrame}), []);
+    const frames = React.useMemo(() => ({design: designFrame}), []);
     const [width, height] = size ?? [OVERLAY_WIDTH, OVERLAY_HEIGHT];
     const scale = usePreviewScale(frame, design !== null, fit, width, height);
     const renders = renderPayload !== undefined;
@@ -560,18 +542,6 @@ export default function DesignPane({
                     key={shownDocument}
                     title={i18n.t("commentary_preview")}
                     src={`${origin}${page}`}
-                    sandbox={PREVIEW_SANDBOX}
-                    tabIndex={-1}
-                    sx={frameSx(scale, width, height)}
-                />
-            )}
-            {origin && !quarantined && overlay && (
-                <Box
-                    component="iframe"
-                    ref={overlayFrame}
-                    key={`overlay#${reloadKey ?? 0}.${previews}`}
-                    title={overlay.title}
-                    src={`${origin}${overlay.src}`}
                     sandbox={PREVIEW_SANDBOX}
                     tabIndex={-1}
                     sx={frameSx(scale, width, height)}

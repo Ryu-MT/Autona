@@ -12,9 +12,9 @@ the thumbnail already (tests/test_bootstrap_split.py's SHIPPED_TEMPLATE_LINKS,
 ADR-007 T1). On top of it the E2E needs what the browser loads: the
 built Web UI (web/build) and the overlays it opens (layout/OVERLAY, the
 commentators overlay of the Commentary panel, ADR-005 S4b, the Top 8
-bracket of the Top 8 panel, S4i, and the Board panel's default design, winner
-popup and picture, S4s, with the shared layout/include and the two
-layout-level files they read). They are linked or
+bracket of the Top 8 panel, S4i, and the Board panel's default design and
+picture, S4s, with the shared layout/include and the two layout-level files
+they read). They are linked or
 copied in read-only; nothing in the headless shell writes to them. A Designer
 project is written into the working directory (the repository has none), with
 the runtime every project loads linked in.
@@ -65,8 +65,8 @@ OVERLAY = "scoreboard_simple"
 COMMENTARY_OVERLAY = "commentators"
 # The Top 8 panel's overlay (ADR-005 S4i; likewise).
 TOP8_OVERLAY = "bracket_top8"
-# The Board panel's default design and its winner popup (ADR-005 S4s).
-BOARD_OVERLAYS = ["scoreboard_crewbattle", "winner_popup"]
+# The Board panel's default design (ADR-005 S4s).
+BOARD_OVERLAYS = ["scoreboard_crewbattle"]
 # Linked (directory junctions), on top of _runtime()'s own links.
 EXTRA_LINKS = ["web/build", "layout/include", f"layout/{OVERLAY}",
                f"layout/{COMMENTARY_OVERLAY}", f"layout/{TOP8_OVERLAY}",

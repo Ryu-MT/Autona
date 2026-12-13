@@ -12,9 +12,9 @@ import BoardPage from "./index";
 import socketConnection from "../websocketConnection";
 
 // The Board panel in React (ADR-005 S4s): the design from the scoreboards and
-// the Designer projects (GET / PUT /api/v1/layouts/selected/board), the winner
-// popup on the preview (the page's own), the feature's colours, the Designer's
-// new window and the OBS card (the design's URL, which follows the format).
+// the Designer projects (GET / PUT /api/v1/layouts/selected/board), the
+// feature's colours, the Designer's new window and the OBS card (the design's
+// URL, which follows the format).
 
 jest.setTimeout(20000);
 
@@ -111,10 +111,6 @@ function designSelect() {
     return screen.getByRole("combobox", {name: i18n.t("board_design")});
 }
 
-function popupSelect() {
-    return screen.getByRole("combobox", {name: i18n.t("board_popup_label")});
-}
-
 function pick(select, name) {
     fireEvent.mouseDown(select);
     fireEvent.click(screen.getByRole("option", {name}));
@@ -122,10 +118,6 @@ function pick(select, name) {
 
 function preview() {
     return screen.getByTitle(i18n.t("commentary_preview"));
-}
-
-function popupFrame() {
-    return screen.queryByTitle(i18n.t("board_popup_preview"));
 }
 
 async function comeBack(how) {
@@ -586,69 +578,16 @@ test("without fit the pane is by width, as the other pages have it", async () =>
     spies.forEach((spy) => spy.mockRestore());
 });
 
-// ── the winner popup on the preview ──────────────────────────────────────
+// ── the preview's frame and picture ──────────────────────────────────────
 
-test("hidden is what the popup's select says, not a blank", async () => {
-    // The bug: "" is its value, and a select draws no label for an empty value
-    // unless told to (displayEmpty). Found on the real app.
+test("the frame does not take the operator's tab or click", async () => {
     await renderPage();
 
-    expect(popupSelect()).toHaveTextContent(i18n.t("board_popup_hidden"));
-
-    pick(popupSelect(), i18n.t("board_popup_winner"));
-    await settle();
-    expect(popupSelect()).toHaveTextContent(i18n.t("board_popup_winner"));
-
-    pick(popupSelect(), i18n.t("board_popup_hidden"));
-    await settle();
-    expect(popupSelect()).toHaveTextContent(i18n.t("board_popup_hidden"));
+    expect(preview()).toHaveAttribute("tabindex", "-1");
+    expect(window.getComputedStyle(preview()).pointerEvents).toBe("none");
 });
 
-test("the popup is the page's own: on top, across designs, and never written", async () => {
-    await renderPage();
-    const writes = () => global.fetch.mock.calls.filter(
-        ([url, init]) => (init?.method ?? "GET") !== "GET"
-            && !new URL(url).pathname.endsWith("/layouts/selected/board")).length;
-    expect(popupFrame()).toBeNull();
-
-    pick(popupSelect(), i18n.t("board_popup_winner"));
-    await settle();
-    expect(popupFrame()).toHaveAttribute(
-        "src", expect.stringMatching(/\/layout\/winner_popup\/index\.html#preview=winner$/));
-    // After the design's frame: on top of it.
-    expect(preview().compareDocumentPosition(popupFrame())
-           & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const frame = popupFrame();
-
-    // WINNER <-> CHAMPION: the fragment, not a new document.
-    pick(popupSelect(), i18n.t("board_popup_champion"));
-    await settle();
-    expect(popupFrame()).toBe(frame);
-    expect(frame.getAttribute("src")).toMatch(/#preview=champion$/);
-
-    // Another design keeps it, as the same document.
-    pick(designSelect(), "Plain");
-    await settle();
-    expect(popupFrame()).toBe(frame);
-
-    pick(popupSelect(), i18n.t("board_popup_hidden"));
-    await settle();
-    expect(popupFrame()).toBeNull();
-    expect(writes()).toBe(0);
-});
-
-test("neither the frames nor the select take the operator's tab or click", async () => {
-    await renderPage();
-    pick(popupSelect(), i18n.t("board_popup_winner"));
-    await settle();
-
-    for (const frame of [preview(), popupFrame()]) {
-        expect(frame).toHaveAttribute("tabindex", "-1");
-        expect(window.getComputedStyle(frame).pointerEvents).toBe("none");
-    }
-});
-
-test("the picture is behind the frames, sized to the preview", async () => {
+test("the picture is behind the frame, sized to the preview", async () => {
     await renderPage();
 
     const style = window.getComputedStyle(preview().parentElement);

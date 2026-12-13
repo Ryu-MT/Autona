@@ -527,7 +527,7 @@ Help & Settings メニュー。
 ### BOARD パネル
 [web/src/BoardPage/](../../web/src/BoardPage/)（`/web/board`。ADR-005 S4s で React 化）。
 - スコアボードのデザイン選択（`layout/` の組込み + Designer 製 `layout/custom/{slug}`。一覧と選択は `core/LayoutCatalog`）
-- ライブプレビュー（OBS と同じページの iframe。ゲーム画面の絵の上に重ね、勝者ポップアップ WINNER / CHAMPION も重ねられる）
+- ライブプレビュー（OBS と同じページの iframe。ゲーム画面の絵の上に重ねる）
 - 機能別カラー（`FeatureColorCard`、feature `board`）
 - Designer 起動ボタン（デスクトップではホストが Designer のウィンドウを開く）
 - OBS の手順と URL（スコアボードの URL。対戦形式が Team / Crew のときは `?scoreboardNumber=2` / `3` 付き）のコピー。OBS には http の URL を入れる（ローカルファイルは使わない）
