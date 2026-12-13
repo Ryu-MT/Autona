@@ -1,6 +1,6 @@
 # シナリオテスト
 
-配信オペレーションの流れを通しで、実運用に近い形で確かめるテスト（受け入れテスト）。隔離したヘッドレスの Autona を起動し、Claude がデスクトップアプリの内蔵ブラウザ（`mcp__Claude_Browser__*`）で `{url}/web` を配信オペレーターとして操作する。CI には入れず、**リリース前の受け入れ確認として回す**。実行手順は `scenario-run` skill（[.claude/skills/scenario-run/SKILL.md](../../../.claude/skills/scenario-run/SKILL.md)）。
+配信オペレーションの流れを通しで、実運用に近い形で確かめるテスト（受け入れテスト）。隔離したヘッドレスの Autona を起動し、Claude がデスクトップアプリの内蔵ブラウザ（`mcp__Claude_Browser__*`）で `{url}/web/app/<ページ>`（AppShell）を配信オペレーターとして操作する。CI には入れず、**リリース前の受け入れ確認として回す**。実行手順は `scenario-run` skill（[.claude/skills/scenario-run/SKILL.md](../../../.claude/skills/scenario-run/SKILL.md)）。
 
 自動テストとの違いと層の位置づけは [docs/changes/test-automation-strategy.md](../../changes/test-automation-strategy.md)。Playwright の E2E（L6）はページ単位の契約を確かめ、シナリオは「大会を設定してから配信が終わるまで」の通しを確かめる。
 
@@ -8,7 +8,7 @@
 
 | 操作する人 | 手段 |
 | --- | --- |
-| 配信オペレーター | Claude が内蔵ブラウザで `{url}/web` を操作する。`web/e2e/headless_server.py` が tmp の作業ディレクトリ・空きポート・専用の `AUTONA_INSTANCE_TAG` で起動する（先に `cd web && npm run build`。ゲームのパックが要るので `--game ssbu` を付け、開発者の `user_data/games/ssbu` を読み取り専用で繋ぐ）。開発者の `user_data/` `out/` と起動中の Autona には触れない |
+| 配信オペレーター | Claude が内蔵ブラウザで `{url}/web/app/<ページ>` を操作する。`web/e2e/headless_server.py` が tmp の作業ディレクトリ・空きポート・専用の `AUTONA_INSTANCE_TAG` で起動する（先に `cd web && npm run build`。ゲームのパックが要るので `--game ssbu` を付け、開発者の `user_data/games/ssbu` を読み取り専用で繋ぐ）。開発者の `user_data/` `out/` と起動中の Autona には触れない |
 | 視聴者側（OBS）の見え方 | オーバーレイのページ（`{url}/layout/<デザイン>/index.html`。Board・Top 8 などのページが案内する OBS 用 URL）を別タブで開いて文字で読む。または隔離ディレクトリの `out/`（`program_state.json` など）を読む |
 | 大会データ | start.gg / Hivee の公開 API（実運用と同じ取得元）。キーやアカウントは使わない |
 

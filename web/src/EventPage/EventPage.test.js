@@ -546,6 +546,32 @@ test("the entrant count is a whole number up to what start.gg reports", () => {
     expect(parseEntrants("1.5")).toBeNull();
 });
 
+test("an entrant count of 0 (no count) shows the field empty", async () => {
+    // A cleared tournament leaves numEntrants 0: the field reads as it did
+    // before any tournament was loaded, not "0".
+    setState({numEntrants: 64});
+    await renderPage();
+    expect(textbox("event_entrants")).toHaveValue("64");
+
+    setState({numEntrants: 0});
+    await settle();
+    expect(textbox("event_entrants")).toHaveValue("");
+});
+
+test("a typed 0 is still sent: it clears the count", async () => {
+    // Showing 0 as empty must not stop the operator from writing it.
+    setState({numEntrants: 64});
+    await renderPage();
+
+    await type(textbox("event_entrants"), "0");
+
+    expect(writes("PATCH", "/api/v1/tournament/info")).toEqual([
+        {numEntrants: 0},
+    ]);
+    expect(screen.queryByText(i18n.t("event_entrants_invalid")))
+        .not.toBeInTheDocument();
+});
+
 test("an emptied entrant count is not sent, nor refused", async () => {
     setState({numEntrants: 64});
     await renderPage();
