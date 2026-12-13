@@ -276,7 +276,8 @@ def test_every_icon_is_served():
     icons = {item["icon"] for section in _nav_table()
              for item in section["items"]}
     # The header's and the footer's (the Qt sidebar's too).
-    icons |= {"menu.svg", "tournament.svg", "settings.svg",
+    icons |= {"sidebar_hide.svg", "sidebar_show.svg", "tournament.svg",
+              "settings.svg",
               "chevron_down.svg", "update_circle.svg"}
     for icon in sorted(icons):
         assert (ROOT / "assets" / "icons" / icon).is_file(), icon

@@ -52,8 +52,19 @@ export function Header({go, onCollapse, collapseRef}: {
     const {name} = useTournamentInfo();
     const game = useGameName();
     return (
-        <Box sx={{display: "flex", alignItems: "flex-start", gap: "4px",
-                  px: 1, py: "10px"}}>
+        <Box sx={{display: "flex", flexDirection: "column", gap: "4px",
+                  px: 1, pt: "6px", pb: "10px"}}>
+            {/* Above the tournament, where the button that shows the
+                sidebar again sits once it is hidden (6 px from the corner,
+                the same size): the toggle stays in one place. */}
+            <IconButton onClick={onCollapse} ref={collapseRef}
+                        aria-label={i18n.t("app_hide_sidebar")}
+                        title={i18n.t("app_hide_sidebar")}
+                        sx={{width: 34, height: 34, ml: "-2px",
+                             alignSelf: "flex-start", borderRadius: "6px"}}>
+                <Box component="img" src={iconUrl("sidebar_hide.svg")} alt=""
+                     sx={{width: 20, height: 20}}/>
+            </IconButton>
             <ButtonBase
                 data-testid="app-tournament"
                 aria-label={i18n.t("app_open_setup")}
@@ -66,13 +77,6 @@ export function Header({go, onCollapse, collapseRef}: {
                 <Line text={name} empty={i18n.t("app_no_tournament")}/>
                 <Line text={game} empty={i18n.t("app_no_game")} small/>
             </ButtonBase>
-            <IconButton size="small" onClick={onCollapse} ref={collapseRef}
-                        aria-label={i18n.t("app_hide_sidebar")}
-                        title={i18n.t("app_hide_sidebar")}
-                        sx={{p: "5px", borderRadius: "6px", flexShrink: 0}}>
-                <Box component="img" src={iconUrl("menu.svg")} alt=""
-                     sx={{width: 16, height: 16}}/>
-            </IconButton>
         </Box>
     );
 }

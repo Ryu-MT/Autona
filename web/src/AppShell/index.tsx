@@ -111,10 +111,12 @@ function Sidebar({panel, go, tell, shellAccess, onCollapse,
     );
 }
 
-function MenuGlyph() {
+// Shows the sidebar (the drawer's, the hidden one's): the header's hide
+// button's panel, its arrow the other way.
+function ShowSidebarGlyph() {
     return (
-        <Box component="img" src={iconUrl("menu.svg")} alt=""
-             sx={{width: 22, height: 22}}/>
+        <Box component="img" src={iconUrl("sidebar_show.svg")} alt=""
+             sx={{width: 20, height: 20}}/>
     );
 }
 
@@ -259,7 +261,7 @@ export default function AppShell() {
                                 title={i18n.t("app_show_sidebar")}
                                 sx={{width: 34, height: 34, borderRadius: "6px"}}
                             >
-                                <MenuGlyph/>
+                                <ShowSidebarGlyph/>
                             </IconButton>
                         </Box>
                     )}
@@ -292,7 +294,7 @@ export default function AppShell() {
                             "&:hover": {bgcolor: DARK_TOKENS.bgQuaternary},
                         })}
                     >
-                        <MenuGlyph/>
+                        <ShowSidebarGlyph/>
                     </IconButton>
                     <StatusLine place="corner"/>
                 </>
