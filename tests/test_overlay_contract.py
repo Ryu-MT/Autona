@@ -449,6 +449,33 @@ def singles():
 
 
 @needs_node
+def test_commentary_mute_only_changes_the_view_and_can_hide_the_name(tmp_path):
+    caster = {"name": "Aya", "team": "Team", "twitter": "@aya", "display": 1,
+              "role": "Host", "icon": "mic", "note": "Final"}
+    muted = dict.fromkeys(("name", "team", "role", "icon", "note", "twitter"), True)
+    state = {"commentary": {"1": caster, "2": {"display": 1, "name": "Bee"}},
+             "commentary_display": {"muted": {}}}
+    steps = [{"state": state, "revision": 1}]
+    for revision, mask in enumerate((
+            {"team": True, "icon": True}, dict(muted, icon=False),
+            muted, {}), start=2):
+        steps.append({"delta": {"revision": revision, "delta": [{
+            "path": ["commentary_display", "muted"], "action": "values_changed",
+            "value": mask}]}})
+    [result] = run_scenarios(tmp_path, [{"kind": "commentary", "steps": steps}])
+    assert result["errors"] == []
+    before, partial, icon, empty, after = [
+        call["view"]["commentary"] for call in result["calls"]]
+    assert len(before) == len(partial) == 2
+    assert partial[0] == dict(before[0], sponsor="", iconName="")
+    assert icon == [{"name": "", "sponsor": "", "role": "", "note": "",
+                     "twitter": "", "iconName": "mic"}]
+    assert empty == []
+    assert before == after
+    assert after[0]["sponsor"] == "Team"
+
+
+@needs_node
 def test_a_delta_calls_onupdate_and_one_the_view_does_not_show_does_not(
         tmp_path):
     [result] = run_scenarios(tmp_path, [{"kind": "scoreboard", "steps": [

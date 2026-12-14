@@ -821,6 +821,7 @@ GAME_ROOT = "game"
 TOP8_ROOT = "top8"
 TOP8_IMPORT_ROOT = "top8_import"
 COMMENTARY_ROOT = "commentary"
+COMMENTARY_DISPLAY_ROOT = "commentary_display"
 TOURNAMENT_INFO_ROOT = "tournamentInfo"
 STREAM_ROOT = "stream"
 COLORS_ROOT = "colors"
@@ -855,6 +856,8 @@ KEY_CATALOG = {
     TOP8_IMPORT_ROOT: TOP8_IMPORT_KEYS,
     COMMENTARY_ROOT: tuple(
         f"{{I}}.{key}" for key in COMMENTARY_SLOT_KEYS),
+    COMMENTARY_DISPLAY_ROOT: ("nameStyle", "cardCount") + tuple(
+        f"muted.{key}" for key in COMMENTARY_SLOT_KEYS if key != "display"),
     TOURNAMENT_INFO_ROOT: TOURNAMENT_INFO_KEYS,
     STREAM_ROOT: STREAM_KEYS,
     ANALYSIS_ROOT: ANALYSIS_KEYS,

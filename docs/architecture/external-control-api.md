@@ -254,7 +254,7 @@
 | POST | `/layouts/folder:reveal` | SHELL | `layout/` フォルダをエクスプローラで開く（本文なし。Help & Settings の「レイアウトフォルダを開く」。無ければ 404） |
 | GET | `/commentary` / `/commentary/options` | | 実況の状態 / 役割・アイコン・スロットの候補 |
 | GET | `/commentary/roster` | PLAYERDB | PC に保存した実況・解説者の一覧。配信状態と独立 |
-| PUT | `/commentary/roster` | | 1 人分を保存し一覧を返す。`{id?, name, team, twitter, role, icon, note}`。名前は必須。新規は id なし、更新は一覧の id で全項目を置換。該当なしは 404 |
+| PUT | `/commentary/roster` | | 1 人分を保存し一覧を返す。`{id?, name, team, twitter, role, icon, note}`。新規は id なし、更新は一覧の id を指定。該当なしは 404。名前は必須で、`name` の代わりに `nameJa`・`nameEn` の片方または両方と `preferred`（`ja` または `en`、省略時は日本語名があれば `ja`）も指定できる。優先する名前は空にできない。返却時の `name` は名簿の優先表記。従来の `name` のみで更新するともう一方の表記は維持し、2 枠形式では両方の表記を置換する |
 | POST | `/commentary/roster:delete` | | `{id, confirm: true}` で名簿から 1 人を削除し一覧を返す。配信スロットは維持 |
 | PATCH | `/commentary/{slot}` | | 実況者の欄（5 人目の表示は 409） |
 | POST | `/commentary/reorder` | | 実況者の並べ替え |

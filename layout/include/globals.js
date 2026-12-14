@@ -41,6 +41,22 @@ function TSHProgramPath(path) {
   return root + "/" + path.replace(/^\/+/, "");
 }
 
+// Shared by the standard commentary bar and the overlay kit. Never blank
+// the transport's caster: an unmute delta carries only the switches.
+function TSHVisibleCaster(caster, muted) {
+  if (!muted?.name && !String(caster.name || "").trim()) return null;
+  if (!muted) return caster;
+  const visible = {...caster};
+  const fields = ["name", "team", "role", "icon", "note", "twitter"];
+  for (const field of fields) {
+    if (muted[field] === true) visible[field] = "";
+  }
+  if (muted.role) delete visible.roles; // legacy role list
+  if (!fields.some(key => String(visible[key] || "").trim()) &&
+      !(Array.isArray(visible.roles) && visible.roles.length)) return null;
+  return visible;
+}
+
 // This is called once after initialization. Layouts should reimplement this function.
 var Start = async () => {
   console.log("Start(): Implement me");

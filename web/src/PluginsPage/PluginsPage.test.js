@@ -601,7 +601,39 @@ describe("wiring (I1b)", () => {
             .textContent).toBe("Time limit: 30 s");
     });
 
-    test("only the built-in vodsplit has the open button", async () => {
+    test("the built-in commentary display plugin has settings and a shortcut, no jobs", async () => {
+        const api = createMockPluginsApi();
+        const id = "taguyan.commentary";
+        const detail = {...(await api.detail(WEBHOOK)), id, badge: "builtin",
+                        name: "Commentary display", jobs: [], setting_values: {},
+                        settings: [{key: "card_count", label: "Card count", type: "select",
+                             default: "12", required: true,
+                             options: [{value: "4", label: "4"}, {value: "12", label: "12"}]},
+                            {key: "team", label: "Team", type: "bool", default: false},
+                            {key: "name_style", label: "Name preference", type: "select",
+                             default: "profile", required: true,
+                             options: [{value: "profile", label: "From profile"},
+                                       {value: "en", label: "Prefer Latin letters"}]}]};
+        jest.spyOn(api, "list").mockResolvedValue([detail]);
+        jest.spyOn(api, "detail").mockResolvedValue(detail);
+        const save = jest.spyOn(api, "saveSettings").mockResolvedValue();
+        show(api);
+        fireEvent.click(await screen.findByTestId(`plugin-row-${id}`));
+        fireEvent.click(await screen.findByRole("checkbox", {name: "Team"}));
+        fireEvent.mouseDown(screen.getByRole("combobox", {name: /Card count/}));
+        fireEvent.click(await screen.findByRole("option", {name: "4"}));
+        fireEvent.mouseDown(screen.getByRole("combobox", {name: /Name preference/}));
+        fireEvent.click(await screen.findByRole("option", {name: "Prefer Latin letters"}));
+        fireEvent.click(screen.getByTestId("plugin-settings-save"));
+        await waitFor(() => expect(save).toHaveBeenCalledWith(id, {
+            team: true, name_style: "en", card_count: "4",
+        }));
+        expect(screen.queryByText(i18n.t("plugins_jobs"))).toBeNull();
+        fireEvent.click(screen.getByRole("button", {name: i18n.t("commentary_open")}));
+        expect(window.location.pathname).toMatch(/\/commentary$/);
+    });
+
+    test("only the built-in vodsplit has the archive button", async () => {
         for (const [id, badge] of [["taguyan.vodsplit", "listed"],
                                    ["me.other", "builtin"]]) {
             cleanup();
