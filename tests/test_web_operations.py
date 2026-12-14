@@ -2439,6 +2439,7 @@ _BODIES = {
     "api_v1.display_options_update": {_DISPLAY_OPTION: True},
     "api_v1.clear": {"confirm": True},
     "api_v1.reset_all": {"confirm": True},
+    "api_v1.discard_changes": {"confirm": True},
     "api_v1.reset_players": {"confirm": True},
     "api_v1.reset_match": {"confirm": True},
     "api_v1.load_set": {"setId": 1},
@@ -2508,7 +2509,7 @@ _NOT_200 = {
     **{(f"api_v1.{name}", 3): 400 for name in (
         "score_adjust", "score_set", "player_update", "player_load",
         "apply_changes", "stats_refresh", "load_set", "pull_stream",
-        "player_clear", "player_swap", "reset_all",
+        "player_clear", "player_swap", "reset_all", "discard_changes",
         "get_scoreboard_follow", "follow", "stop_follow",
         # ADR-005 S4z.
         "player_fields_update", "player_character_update",

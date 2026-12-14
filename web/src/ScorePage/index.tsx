@@ -1,4 +1,5 @@
 import React from "react";
+import {flushSync} from "react-dom";
 import {useSelector} from "react-redux";
 import {
     Alert,
@@ -26,7 +27,11 @@ import socketConnection from "../websocketConnection";
 import {AutonaPlayerDbEntry} from "../backendDataTypes";
 import {FeedbackProvider, showSnackbar} from "../ScoreboardPage/Feedback";
 import {usePanelShell} from "../PanelShell/context";
-import {registerMatchPostReceiver, registerScoreSetsReceiver} from "../PanelShell/hostApi";
+import {
+    registerDiscardReceiver,
+    registerMatchPostReceiver,
+    registerScoreSetsReceiver,
+} from "../PanelShell/hostApi";
 import {
     MADE_IMAGE_COPY_TIMEOUT_MS,
     canCopyImage,
@@ -359,6 +364,8 @@ function ScoreContent() {
     const [postState, setPostState] = React.useState<PostState>("loading");
     const [missing, setMissing] = React.useState<string[] | null>(null);
     const [confirmingReset, setConfirmingReset] = React.useState(false);
+    const [inputVersion, resetInputs] = React.useReducer((n) => n + 1, 0);
+    const discarding = React.useRef<number | null>(null);
     const [setsOpen, setSetsOpen] = React.useState(false);
     const [stationsOpen, setStationsOpen] = React.useState(false);
     // The desktop asked for board `board`'s set selection (S4ab-2) when
@@ -920,6 +927,38 @@ function ScoreContent() {
         leaveField();
         run(() => apiPost(`/api/v1/scoreboards/${n}:apply`, {}, WRITE_OPTIONS));
     }, [run]);
+    const discardChanges = React.useCallback(() => {
+        if (discarding.current === board) {
+            return;
+        }
+        discarding.current = board;
+        leaveField();
+        // A field can be ahead of /pending. Drop its local echo even if
+        // the restored value never changed on screen. Flush input cleanup
+        // before :discard so it cannot put back an earlier edit.
+        if (writesStarted.current !== writesEnded.current) {
+            flushSync(resetInputs);
+        }
+        const finish = () => {
+            if (discarding.current === board) {
+                discarding.current = null;
+            }
+            if (boardRef.current === board) {
+                readPending();
+            }
+        };
+        write(() => apiPost(`${boardPath}:discard`, {confirm: true}, WRITE_OPTIONS))
+            .then(finish, finish);
+    }, [board, boardPath, readPending, write]);
+
+    React.useLayoutEffect(() => registerDiscardReceiver((asked) => {
+        if (!desktop || !shown || !held || board !== asked) {
+            return false;
+        }
+        discardChanges();
+        return true;
+    }), [desktop, shown, held, board, discardChanges]);
+
     const resetAll = React.useCallback(() => {
         setConfirmingReset(false);
         run(() => apiPost(`${boardPath}:reset-all`, {confirm: true},
@@ -1159,7 +1198,7 @@ function ScoreContent() {
     const page = (
         <Box component="main" sx={{p: 2, bgcolor: "background.default",
                                    minHeight: "100vh"}}>
-            <Stack spacing={2}>
+            <Stack key={inputVersion} spacing={2}>
                 {otherDirty.map((other) => (
                     <Alert
                         key={other}
@@ -1372,8 +1411,8 @@ function ScoreContent() {
                         )}
                         {/* The Qt SCORE's layout from sm (600 px) up: the two
                             teams side by side (a team's cards one under the
-                            other), the score box under them, then 入力値を
-                            リセット | 反映. Stacked on a phone's width. */}
+                            other), the score box under them, then reset and
+                            discard on the left, apply on the right. */}
                         <Stack direction={{xs: "column", sm: "row"}} spacing={2}
                                alignItems={{sm: "flex-start"}}
                                data-testid="score-teams">
@@ -1396,11 +1435,19 @@ function ScoreContent() {
                             swap={swap}
                         />
                         <Stack direction="row" spacing={1} alignItems="center"
+                               flexWrap="wrap" useFlexGap
                                data-testid="score-bottom">
                             <Button color="error" variant="outlined"
                                     onClick={() => setConfirmingReset(true)}>
                                 {i18n.t("score_reset_all")}
                             </Button>
+                            {held && (
+                                <Button variant="outlined" disabled={!dirty}
+                                        title={i18n.t("score_discard_tooltip")}
+                                        onClick={discardChanges}>
+                                    {i18n.t("score_discard")}
+                                </Button>
+                            )}
                             <Box sx={{flex: 1}}/>
                             {held && (
                                 <Tooltip title={i18n.t("score_apply_tooltip")}>

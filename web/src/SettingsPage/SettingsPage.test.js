@@ -22,7 +22,7 @@ jest.mock("../websocketConnection", () => {
 
 const VOCABULARY = {
     modifiers: ["Ctrl", "Alt", "Shift"],
-    keys: ["A", "B", "R", "S", "T", "X", "1", "2", "3", "4", "F5", "Enter",
+    keys: ["A", "B", "D", "R", "S", "T", "X", "1", "2", "3", "4", "F5", "Enter",
            "Escape", "Space"],
 };
 const DEFAULT_KEYS = {
@@ -35,6 +35,7 @@ const DEFAULT_KEYS = {
     swap_teams: "Ctrl+Shift+X",
     refresh_phase_group: "Ctrl+Shift+T",
     apply_changes: "Ctrl+Shift+A",
+    discard_changes: "Ctrl+Alt+Shift+D",
     post_match: "Ctrl+Alt+T",
 };
 const DEFAULTS = {
@@ -346,6 +347,16 @@ test("no key is no shortcut", async () => {
     expect(within(row).getByLabelText(i18n.t("settings_hotkey_current", {
         label: i18n.t("settings_hotkey_action_swap_teams")})))
         .toHaveTextContent(i18n.t("settings_hotkey_none"));
+});
+
+test("the discard hotkey can be reassigned with all three modifiers", async () => {
+    await renderPage();
+    const row = hotkeyRow("discard_changes");
+    expect(row).toHaveTextContent("Ctrl+Alt+Shift+D");
+    pickIn(row, i18n.t("settings_hotkey_key"), "B");
+    fireEvent.click(hotkeySave(row, "discard_changes"));
+    await settle();
+    expect(writes("hotkeys")).toEqual([{keys: {discard_changes: "Ctrl+Alt+Shift+B"}}]);
 });
 
 test("the current matchup hotkey defaults to Ctrl+Alt+T and can be changed", async () => {

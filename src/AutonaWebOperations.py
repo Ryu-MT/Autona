@@ -476,6 +476,23 @@ def apply_changes(scoreboard):
     return "OK"
 
 
+def discard_changes(scoreboard):
+    """Discard the board's draft, serialized with set loads and swaps."""
+    def run():
+        board = _board(scoreboard)
+        setKey = f"score.{board}.set_id"
+        # A discarded set load may still be fetching its players. Invalidate
+        # that request and its poll, but leave an unchanged follow running.
+        pendingSet = (StateManager.HasPendingAt(setKey)
+                      and StateManager.Get(setKey) is not None)
+        if AutonaActions.instance.DiscardChanges(board) and pendingSet:
+            SetFollowService.ForgetBoard(board)
+            SetFollowService.changes.notify(board)
+        return "OK"
+
+    return boardHost.Run(run)
+
+
 # ── readers ──────────────────────────────────────────────────────────────
 # The game asset readers read the Qt-free catalog (ADR-005 S1b), each
 # payload from one reference the catalog takes once, so a load or rescan

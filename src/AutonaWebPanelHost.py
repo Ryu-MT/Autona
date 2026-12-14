@@ -170,6 +170,9 @@ _OPEN_SCORE_SETS_JS = (
     "if(s&&s.openScoreSets){s.openScoreSets(b);return 'taken';}"
     "return '';})(%s)")
 _SCORE_SETS_TAKEN = "taken"
+_DISCARD_SCORE_JS = (
+    "(function(b){var s=window.autonaPanelShell;"
+    "return !!(s&&s.discardScoreChanges&&s.discardScoreChanges(b));})(%s)")
 # Only a native hotkey can ask for this text. A script run by Qt has no
 # browser click permission, so the host opens the fixed X composer URL.
 _PREPARE_MATCH_POST_JS = (
@@ -1201,6 +1204,20 @@ class AutonaWebPanelHost(QWidget):
         super().resizeEvent(event)
         if self._loadFailure is not None:
             self._loadFailure.setGeometry(self.rect())
+
+    def DiscardScoreChanges(self, board, fallback):
+        """Offer the hotkey to the visible editor without opening a panel."""
+        page = self._ScriptablePage() if self._panel == SCORE_PANEL else None
+        if page is None:
+            fallback(board)
+            return
+
+        def received(taken):
+            if (not taken and shiboken.isValid(self)
+                    and AutonaQtHelper.gui_unavailable_reason() is None):
+                fallback(board)
+
+        page.runJavaScript(_DISCARD_SCORE_JS % json.dumps(board), 0, received)
 
     def OpenMatchPost(self, board):
         """Allow SCORE time to mount and read the post after navigation."""

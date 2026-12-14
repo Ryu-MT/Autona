@@ -44,6 +44,7 @@ class AutonaHotkeysSignals(QObject):
     swap_teams = Signal()
     refresh_phase_group = Signal()
     apply_changes = Signal()
+    discard_changes = Signal()
     post_match = Signal()
 
 
@@ -138,6 +139,7 @@ class AutonaHotkeys(QObject):
         cls.signals.team2_score_down.connect(cls._onTeam2ScoreDown)
         cls.signals.reset_scores.connect(cls._onResetScores)
         cls.signals.apply_changes.connect(cls._onApplyChanges)
+        cls.signals.discard_changes.connect(cls._onDiscardChanges)
         cls.signals.swap_teams.connect(cls._onSwapTeams)
         cls.signals.refresh_phase_group.connect(cls._onRefreshTop8)
         cls.signals.load_set.connect(cls._onLoadSet)
@@ -164,6 +166,7 @@ class AutonaHotkeys(QObject):
         cls.signals.team2_score_down.disconnect(cls._onTeam2ScoreDown)
         cls.signals.reset_scores.disconnect(cls._onResetScores)
         cls.signals.apply_changes.disconnect(cls._onApplyChanges)
+        cls.signals.discard_changes.disconnect(cls._onDiscardChanges)
         cls.signals.swap_teams.disconnect(cls._onSwapTeams)
         cls.signals.refresh_phase_group.disconnect(cls._onRefreshTop8)
         cls.signals.load_set.disconnect(cls._onLoadSet)
@@ -229,6 +232,23 @@ class AutonaHotkeys(QObject):
             lambda actions, board: actions.ApplyChanges(board))
 
     @staticmethod
+    def _onDiscardChanges():
+        from . import AutonaWebOperations
+
+        def discard(actions, board):
+            if board not in actions.SCORE_BOARDS:
+                return
+            # A mounted editor must order the discard after its own writes,
+            # including a name still waiting for the typing timer.
+            editor = AutonaHotkeys.instance._discardScore
+            if editor is None:
+                AutonaWebOperations.discard_changes(board)
+            else:
+                editor(board, AutonaWebOperations.discard_changes)
+
+        AutonaHotkeys._runOnActiveBoard(discard)
+
+    @staticmethod
     def _onSwapTeams():
         # The crew board's swap is not core's AutonaActions.SwapTeams (it
         # answers False, as the hotkey always left that board alone).
@@ -282,12 +302,14 @@ class AutonaHotkeys(QObject):
         self._registered_ids = {}  # hotkey_id -> action_key
         self._next_id = 1
         self._filter = None
+        self._discardScore = None
         # True between SuspendCapture() and ResumeCapture().
         self._capture_suspended = False
         self.LoadUserHotkeys()
 
-    def UiMounted(self, parent):
+    def UiMounted(self, parent, *, discardScore=None):
         self.parent = parent
+        self._discardScore = discardScore
         # Read again, not the keys of the construction: when the launch
         # could not read settings.json, a write since (the desktop's
         # TurnOffPolling, in bootstrap_gui()) may have read it.

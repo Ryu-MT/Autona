@@ -59,6 +59,7 @@ _EXPECTED_KEYS = {
     "swap_teams": "Ctrl+Shift+S",
     "refresh_phase_group": "Ctrl+Shift+P",
     "apply_changes": "Ctrl+Shift+L",
+    "discard_changes": "Ctrl+Alt+Shift+D",
     "post_match": "Ctrl+Alt+T",
 }
 
@@ -587,18 +588,23 @@ def test_describe_lists_every_action_with_its_default(settings):
     assert described["applied"] is HotkeyRules.applied
 
 
-def test_post_match_keeps_an_existing_assignment_and_can_be_customized(settings):
-    SettingsManager.settings["hotkeys"] = {"swap_teams": "alt+ctrl+t"}
-    assert _described("swap_teams")["value"] == "alt+ctrl+t"
-    assert _described("post_match")["value"] == ""
-    assert _described("post_match")["default"] == "Ctrl+Alt+T"
-    refusal, _, _ = HotkeyRules.Update(keys={"post_match": "Ctrl+Alt+T"})
+@pytest.mark.parametrize("action,default,existing", [
+    ("post_match", "Ctrl+Alt+T", "alt+ctrl+t"),
+    ("discard_changes", "Ctrl+Alt+Shift+D", "alt+shift+ctrl+d"),
+])
+def test_new_hotkeys_keep_existing_assignments_and_can_be_customized(
+        settings, action, default, existing):
+    SettingsManager.settings["hotkeys"] = {"swap_teams": existing}
+    assert _described("swap_teams")["value"] == existing
+    assert _described(action)["value"] == ""
+    assert _described(action)["default"] == default
+    refusal, _, _ = HotkeyRules.Update(keys={action: default})
     assert refusal == HotkeyRules.Refusal(
-        HotkeyRules.CONFLICT, "post_match", "swap_teams")
-    assert HotkeyRules.Update(keys={"post_match": "Alt+Y"})[2]
-    assert _described("post_match")["value"] == "Alt+Y"
-    assert HotkeyRules.Update(keys={"post_match": "", "swap_teams": ""})[2]
-    assert _described("post_match")["value"] == ""
+        HotkeyRules.CONFLICT, action, "swap_teams")
+    assert HotkeyRules.Update(keys={action: "Alt+Y"})[2]
+    assert _described(action)["value"] == "Alt+Y"
+    assert HotkeyRules.Update(keys={action: "", "swap_teams": ""})[2]
+    assert _described(action)["value"] == ""
 
 
 def test_a_saved_value_the_registration_cannot_read_is_not_valid(settings):
