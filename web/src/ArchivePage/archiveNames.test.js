@@ -5,6 +5,17 @@ const readings = new Map([["ドラ右", ["doramigi"]]]);
 const row = {no: 2, games: 3, seen_names: ["DoraMigi", "Ｍａｒｃｏｓ"]};
 const job = {sets: [row], unused_sets: [result]};
 
+test("does not load a dictionary when the OCR only found one player", async () => {
+    const append = jest.spyOn(document.head, "appendChild");
+    try {
+        const tags = await readTags({...job, sets: [{...row, seen_names: ["Marcos"]}]});
+        expect(tags.size).toBe(0);
+        expect(append).not.toHaveBeenCalled();
+    } finally {
+        append.mockRestore();
+    }
+});
+
 test("the bundled reader receives a root-relative dictionary path and romanizes tags", async () => {
     const init = jest.fn();
     window.KuromojiAnalyzer = class {

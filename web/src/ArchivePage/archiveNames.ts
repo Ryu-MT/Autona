@@ -74,7 +74,15 @@ export async function readTags(sets: SetsJson): Promise<Readings> {
         }
     }
     const readings: Readings = new Map();
-    if (!tags.size || !sets.sets.some((row) => !row.set)) {
+    // No pair to compare, or no Latin spelling on screen: skip the
+    // dictionary entirely. Literal names and slash aliases need no reader.
+    if (!tags.size || !sets.sets.some((row) => {
+        if (row.set) {
+            return false;
+        }
+        const names = scoreboard(sets, row);
+        return names.length === 2 && names.some((name) => /[a-z]/.test(name));
+    })) {
         return readings;
     }
     dictionary ??= initReader().catch((error) => {
