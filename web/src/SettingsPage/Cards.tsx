@@ -88,7 +88,7 @@ export type Save = (section: Section, body: Record<string, unknown>) =>
 export const HOTKEY_ACTIONS = [
     "load_set", "team1_score_up", "team1_score_down", "team2_score_up",
     "team2_score_down", "reset_scores", "swap_teams", "refresh_phase_group",
-    "apply_changes",
+    "apply_changes", "post_match",
 ];
 
 const SWITCHES: (keyof GeneralSettings)[] = [

@@ -49,7 +49,7 @@ _OLD_VK_MAP = {
     "up": 0x26, "down": 0x28, "left": 0x25, "right": 0x27,
 }
 
-_OLD_KEYS = {
+_EXPECTED_KEYS = {
     "load_set": "Ctrl+Shift+O",
     "team1_score_up": "Ctrl+Shift+1",
     "team1_score_down": "Ctrl+Shift+2",
@@ -59,6 +59,7 @@ _OLD_KEYS = {
     "swap_teams": "Ctrl+Shift+S",
     "refresh_phase_group": "Ctrl+Shift+P",
     "apply_changes": "Ctrl+Shift+L",
+    "post_match": "Ctrl+Alt+T",
 }
 
 
@@ -202,13 +203,13 @@ def test_the_parser_answers_as_the_old_one_did():
     assert different == {}
 
 
-def test_the_constants_and_the_defaults_are_the_old_ones():
+def test_the_registration_constants_and_ordered_defaults():
     assert HotkeyRules.VK_MAP == _OLD_VK_MAP
     assert (HotkeyRules.MOD_ALT, HotkeyRules.MOD_CONTROL,
             HotkeyRules.MOD_SHIFT, HotkeyRules.MOD_NOREPEAT) == (
         _OLD_MOD_ALT, _OLD_MOD_CONTROL, _OLD_MOD_SHIFT, _OLD_MOD_NOREPEAT)
     # The order too: the window and the page list them in it.
-    assert list(HotkeyRules.DEFAULT_KEYS.items()) == list(_OLD_KEYS.items())
+    assert list(HotkeyRules.DEFAULT_KEYS.items()) == list(_EXPECTED_KEYS.items())
 
 
 def test_the_desktop_registers_with_cores_defaults_and_parser():
@@ -266,7 +267,7 @@ def test_normalize_answers_as_the_validator_did():
 @pytest.mark.parametrize("hotkeys", [
     {},
     None,
-    dict(_OLD_KEYS),
+    dict(_EXPECTED_KEYS),
     {"load_set": "Ctrl+Shift+S", "swap_teams": "shift+ctrl+s"},
     {"a": "F1", "b": "f1", "c": "F1", "d": "F2", "e": "f2"},
     # A blank slot is not a collision; the switch is not a shortcut.
@@ -576,14 +577,28 @@ def test_describe_lists_every_action_with_its_default(settings):
 
     assert set(described) == {"enabled", "keys", "vocabulary", "applied"}
     assert described["enabled"] is True
-    assert list(described["keys"]) == list(_OLD_KEYS)
-    for action, default in _OLD_KEYS.items():
+    assert list(described["keys"]) == list(_EXPECTED_KEYS)
+    for action, default in _EXPECTED_KEYS.items():
         assert described["keys"][action] == {
             "value": default, "default": default, "valid": True,
             "warning": HotkeyRules.WarningFor(default)}
     assert described["keys"]["reset_scores"]["warning"] == "obs_likely"
     assert described["vocabulary"] == HotkeyRules.Vocabulary()
     assert described["applied"] is HotkeyRules.applied
+
+
+def test_post_match_keeps_an_existing_assignment_and_can_be_customized(settings):
+    SettingsManager.settings["hotkeys"] = {"swap_teams": "alt+ctrl+t"}
+    assert _described("swap_teams")["value"] == "alt+ctrl+t"
+    assert _described("post_match")["value"] == ""
+    assert _described("post_match")["default"] == "Ctrl+Alt+T"
+    refusal, _, _ = HotkeyRules.Update(keys={"post_match": "Ctrl+Alt+T"})
+    assert refusal == HotkeyRules.Refusal(
+        HotkeyRules.CONFLICT, "post_match", "swap_teams")
+    assert HotkeyRules.Update(keys={"post_match": "Alt+Y"})[2]
+    assert _described("post_match")["value"] == "Alt+Y"
+    assert HotkeyRules.Update(keys={"post_match": "", "swap_teams": ""})[2]
+    assert _described("post_match")["value"] == ""
 
 
 def test_a_saved_value_the_registration_cannot_read_is_not_valid(settings):
@@ -805,10 +820,10 @@ def test_another_spelling_of_a_saved_key_is_a_duplicate(settings, announced,
 @pytest.mark.parametrize("stored, keys", [
     ({"load_set": None, "swap_teams": 5, "reset_scores": ["x"],
       "hotkeys_enabled": False, "nope": "Ctrl+N"},
-     dict(_OLD_KEYS, load_set=None, swap_teams=5, reset_scores=["x"])),
-    (["Ctrl+A"], dict(_OLD_KEYS)),
-    ("Ctrl+A", dict(_OLD_KEYS)),
-    (None, dict(_OLD_KEYS)),
+     dict(_EXPECTED_KEYS, load_set=None, swap_teams=5, reset_scores=["x"])),
+    (["Ctrl+A"], dict(_EXPECTED_KEYS)),
+    ("Ctrl+A", dict(_EXPECTED_KEYS)),
+    (None, dict(_EXPECTED_KEYS)),
 ])
 def test_the_current_keys_are_the_saved_ones_over_the_defaults(
         settings, stored, keys):
@@ -820,10 +835,10 @@ def test_the_current_keys_are_the_saved_ones_over_the_defaults(
     current = HotkeyRules.CurrentKeys()
 
     assert current == keys
-    assert list(current) == list(_OLD_KEYS)
+    assert list(current) == list(_EXPECTED_KEYS)
     current["load_set"] = "changed"
     assert HotkeyRules.CurrentKeys()["load_set"] == keys["load_set"]
-    assert HotkeyRules.DEFAULT_KEYS == _OLD_KEYS
+    assert HotkeyRules.DEFAULT_KEYS == _EXPECTED_KEYS
 
 
 def test_a_save_that_fails_leaves_the_settings_as_they_were(
@@ -840,7 +855,7 @@ def test_a_save_that_fails_leaves_the_settings_as_they_were(
 
     with pytest.raises(OSError):
         HotkeyRules.Update(enabled=False, keys={"load_set": "Ctrl+Alt+O",
-                                                "swap_teams": "Ctrl+Alt+T"})
+                                                "swap_teams": "Ctrl+Alt+Y"})
 
     assert SettingsManager.settings == before
     assert announced == []

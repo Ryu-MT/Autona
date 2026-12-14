@@ -9,7 +9,7 @@ import {
     websocketInfoSlice,
 } from "../redux/autonaState";
 import {PanelShellContext} from "../PanelShell/context";
-import {openScoreSets} from "../PanelShell/hostApi";
+import {openScoreSets, prepareMatchPost} from "../PanelShell/hostApi";
 import {LOAD_ATTEMPTS, LOAD_RETRY_MS} from "../PanelShell/requests";
 import {STATE_FIELD_DEBOUNCE_MS} from "../PanelShell/useStateField";
 import {
@@ -1520,6 +1520,37 @@ test("a crew's post is text only", async () => {
 });
 
 // ── the X post ───────────────────────────────────────────────────────────
+
+test.each([[1, "singles"], [2, "team"], [3, "crew"]])(
+    "the desktop hotkey prepares board %i's post for the native composer",
+    async (board, format) => {
+        server.format = {board, format};
+        await renderPage(true);
+        expect(prepareMatchPost(board)).toBeNull();
+        await settle(POST_READ_DEBOUNCE_MS);
+        await settle();
+        expect(prepareMatchPost(board === 1 ? 2 : 1)).toBeNull();
+        act(() => {
+            expect(prepareMatchPost(board)).toBe(`post ${board}`);
+        });
+        await settle();
+        expect(window.open).not.toHaveBeenCalled();
+        expect(writes("POST", "/api/v1/thumbnail:generate")).toEqual(
+            board === 3 ? [] : [{board}]);
+        expect(copyImageOnceMade).toHaveBeenCalledTimes(board === 3 ? 0 : 1);
+    });
+
+test("the desktop hotkey shows missing fields without preparing a post", async () => {
+    server.post[1] = {text: "", missing: ["round"]};
+    await renderPage(true);
+    await settle(POST_READ_DEBOUNCE_MS);
+    await settle();
+    act(() => {
+        expect(prepareMatchPost(1)).toBe("");
+    });
+    expect(screen.getByRole("dialog")).toHaveTextContent(i18n.t("score_post_missing_round"));
+    expect(copyImageOnceMade).not.toHaveBeenCalled();
+});
 
 test("a post missing something says what, and opens nothing", async () => {
     server.post[1] = {text: "", missing: ["team1", "round"]};
