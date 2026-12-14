@@ -27,7 +27,7 @@ interface Envelope<T> {
 // after a lost connection comes back (what was told meanwhile is not known).
 // The newest read wins. Returns [what was read (null: nothing yet), read
 // again].
-function useNoticedFormat(): [BattleFormat | null, () => void] {
+export function useNoticedFormat(): [BattleFormat | null, () => void] {
     const [value, setValue] = React.useState<BattleFormat | null>(null);
     const [reads, setReads] = React.useState(0);
     const status = useSelector((root: ReduxState) => root.websocketInfo.status);
@@ -82,8 +82,11 @@ interface Chosen {
     answeredAt?: BattleFormat | null;
 }
 
-export function FormatCard({report}: {report: Report}) {
-    const [read, reread] = useNoticedFormat();
+export function FormatCard({report, read, reread}: {
+    report: Report;
+    read: BattleFormat | null;
+    reread: () => void;
+}) {
     const [chosen, setChosen] = React.useState<Chosen | null>(null);
     const latest = React.useRef(0);
     const lastRead = React.useRef(read);

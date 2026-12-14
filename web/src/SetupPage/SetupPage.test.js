@@ -95,7 +95,7 @@ async function renderPage() {
             </PanelShellContext.Provider>
         </Provider>,
     );
-    // The last card of the page: the stream's.
+    // The last stream card.
     await screen.findByRole("region", {name: i18n.t("stream_thumbnail")});
 }
 
@@ -106,6 +106,21 @@ beforeEach(() => {
         game: () => answer(202, {ok: true, data: {accepted: true}}),
         games: () => answer(200, {ok: true, data: GAMES}),
         formatRead: null,
+        editor: {
+            templates: {1: "{{p1.details}} vs {{p2.details}}", 2: "Teams", 3: "Crew"},
+            defaults: {1: "{{p1.details}} vs {{p2.details}}", 2: "Teams", 3: "Crew"},
+            overrides: {}, maxLength: 8000,
+            fields: {"tournament.name": "Cup", "event.name": "", "channel.url": "",
+                     "p1.details": "Alpha", "p2.details": "Beta", "p1.playerName": "Alpha"},
+            slots: 2,
+            groups: {
+                single: ["details", "playerName", "score"],
+                team: ["details", "name", "names", "score"],
+                player: ["name", "sponsor", "character", "seed"],
+                crew: ["details", "name", "names", "stocks", "activeName", "activeStock"],
+                member: ["name", "stock"],
+            },
+        },
     };
     AbortSignal.timeout = () => undefined;
     global.fetch = jest.fn(async (url, init) => {
@@ -113,6 +128,10 @@ beforeEach(() => {
         const {pathname} = new URL(url);
         if (method === "GET") {
             switch (pathname) {
+                case "/api/v1/scoreboards/1/post":
+                case "/api/v1/scoreboards/2/post":
+                case "/api/v1/scoreboards/3/post":
+                    return answer(200, {ok: true, data: {editor: server.editor}});
                 case "/api/v1/games":
                     return server.games();
                 case "/api/v1/battle-format":
@@ -172,13 +191,75 @@ test("the cards come in the page's order, the stream's under its heading", async
         i18n.t("event_tournament"), i18n.t("app_battle_format"),
         i18n.t("event_info"), i18n.t("event_colors"), i18n.t("event_media"),
         i18n.t("stream_destination"), i18n.t("stream_title_card"),
-        i18n.t("stream_org"), i18n.t("stream_thumbnail")]);
+        i18n.t("stream_org"), i18n.t("stream_thumbnail"), i18n.t("post_template_title")]);
     const heading = screen.getByRole("heading",
                                      {name: i18n.t("setup_stream_heading")});
     expect(heading.compareDocumentPosition(
         screen.getByRole("region", {name: i18n.t("stream_destination")})))
         .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(document.title).toBe(`Autona ${i18n.t("app_setup")}`);
+});
+
+test("the tweet card inserts at the selection, previews and saves only tweet settings", async () => {
+    await renderPage();
+    const card = within(screen.getByRole("region", {name: i18n.t("post_template_title")}));
+    const input = await card.findByRole("textbox", {name: i18n.t("post_template_body")});
+    expect(input).toHaveValue("{{p1.details}} vs {{p2.details}}");
+    expect(card.getByText("Alpha vs Beta")).toBeInTheDocument();
+    const save = card.getByRole("button", {name: i18n.t("post_template_save")});
+    expect(save).toBeDisabled();
+    fireEvent.change(input, {target: {value: "{{oops}}"}});
+    expect(save).toBeDisabled();
+    fireEvent.change(input, {target: {value: "{{tournament.name}}\n[replace]\nLIVE {{channel.url}}"}});
+    const start = input.value.indexOf("replace");
+    input.setSelectionRange(start, start + "replace".length);
+    fireEvent.click(card.getByTitle("{{p1.playerName}}"));
+    expect(input).toHaveValue("{{tournament.name}}\n[{{p1.playerName}}]\nLIVE {{channel.url}}");
+    const tournament = card.getByRole("textbox", {name: i18n.t("post_field_tournament_name")});
+    fireEvent.change(tournament, {target: {value: "Cup X"}});
+    expect(card.getByText("Cup X [Alpha]")).toBeInTheDocument();
+    fireEvent.click(card.getByRole("button", {name: i18n.t("post_template_auto_field", {
+        name: i18n.t("post_field_tournament_name")})}));
+    expect(tournament).toHaveValue("Cup");
+    fireEvent.click(save);
+    await settle();
+    expect(bodies("PATCH", "/api/v1/settings/post-template")).toEqual([{
+        templates: {...server.editor.templates, 1: input.value}, overrides: {},
+    }]);
+    expect(bodies("PATCH", "/api/v1/tournament/info")).toEqual([]);
+    expect(save).toBeDisabled();
+    fireEvent.click(card.getByRole("button", {name: i18n.t("post_template_reset")}));
+    expect(input).toHaveValue(server.editor.defaults[1]);
+});
+
+test("tweet insertion follows singles, team slots and the crew stock model", async () => {
+    await renderPage();
+    const card = within(screen.getByRole("region", {name: i18n.t("post_template_title")}));
+    const format = await card.findByRole("combobox", {name: i18n.t("post_template_format")});
+    const pick = async name => {
+        fireEvent.mouseDown(format);
+        fireEvent.click(await screen.findByRole("option", {name}));
+    };
+    expect(card.getByText("1P")).toBeInTheDocument();
+    expect(card.getByText("2P")).toBeInTheDocument();
+    expect(card.queryByText("3P")).toBeNull();
+    expect(card.queryByText("4P")).toBeNull();
+    expect(card.queryByTitle("{{team1.name}}")).toBeNull();
+    await pick("Team");
+    expect(card.queryByText("1P")).toBeNull();
+    expect(card.getByTitle("{{team1.player1.name}}")).toBeInTheDocument();
+    expect(card.getByTitle("{{team2.player2.character}}")).toBeInTheDocument();
+    expect(card.getByTitle("{{team1.score}}")).toBeInTheDocument();
+    expect(card.queryByTitle("{{team1.activeStock}}")).toBeNull();
+    fireEvent.click(card.getByTitle("{{team1.player2.name}}"));
+    expect(card.getByRole("textbox", {name: i18n.t("post_template_body")}).value)
+        .toContain("{{team1.player2.name}}");
+    await pick("Crew");
+    expect(card.getByTitle("{{team2.activeName}}")).toBeInTheDocument();
+    expect(card.getByTitle("{{team1.stocks}}")).toBeInTheDocument();
+    expect(card.getByTitle("{{team1.member1.stock}}")).toBeInTheDocument();
+    expect(card.queryByTitle("{{team1.player1.seed}}")).toBeNull();
+    expect(card.queryByTitle("{{team1.score}}")).toBeNull();
 });
 
 test("the battle format card: shown as read, PUT on a choice, read again on its notice", async () => {

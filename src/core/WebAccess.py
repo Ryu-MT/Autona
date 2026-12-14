@@ -316,6 +316,7 @@ ROUTE_ACCESS = {
     # keys it takes from every other app on this PC -- not for another
     # computer to change, token or not.
     "api_v1.settings_general_update": WRITE,
+    "api_v1.settings_post_template_update": WRITE,
     "api_v1.settings_network_update": THIS_PC,
     "api_v1.settings_language_update": THIS_PC,
     "api_v1.settings_hotkeys_update": THIS_PC,

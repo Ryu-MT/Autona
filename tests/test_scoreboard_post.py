@@ -21,6 +21,7 @@ from src.core import StateSchema as schema
 from src.core.Actions import AutonaActions
 from src.core.CrewBattleService import CrewBattleService
 from src.core.PlayerService import PlayerService
+from src.core.SettingsManager import SettingsManager
 from src.core.StateManager import StateManager
 from tests.test_api_v1 import _assertRejected, client, webApp  # noqa: F401
 from tests.test_api_v1_crew import _CountedLock
@@ -210,7 +211,37 @@ def _core(n):
     return text, [LABELS[item] for item in missing]
 
 
-# ── the text ─────────────────────────────────────────────────────────────
+def test_template_expands_once_and_only_for_its_board(autonaApp, bare, monkeypatch):
+    for board in (1, 2):
+        _write(autonaApp, board, SCENARIOS[0])
+    StateManager.Set(TOURNAMENT_KEY, "Cup {{team1.name}}")
+    StateManager.Set(STREAM_KEY, "")
+    StateManager.Set("score.2.team.1.score", 2)
+    template = ("{{tournament.name}}\n{{team1.names}} {{team1.score}}-{{team2.score}} {{team2.names}}"
+                "\nLIVE {{channel.url}}\n\n#{{phase}}\n{{team1.player1.twitterID}} {{team1.player1.character}}"
+                "\n{{team1.player1.name}} & {{team1.player2.displayName}} vs {{team2.player1.name}}")
+    monkeypatch.setattr(SettingsManager, "settings", {
+        "post_templates": {"templates": {"2": template}}})
+    assert _core(2) == ("Cup {{team1.name}}\nA1 / A2 2-0 B1\n\n#Pools\n"
+                        "@a_one Mario/Luigi\nA1 & A2 vs B1", [])
+    assert _core(1) == _referencePost(1)
+
+
+def test_team_slot_numbers_and_crew_stocks(autonaApp, bare, monkeypatch):
+    _write(autonaApp, 2, SCENARIOS[0])
+    StateManager.Set("score.2.team.1.player", {"2": _player("Second"), "3": _player("Third")})
+    monkeypatch.setattr(SettingsManager, "settings", {"post_templates": {"templates": {
+        "2": "{{team1.player1.name}}\n{{team1.player2.name}} + {{team1.player3.name}}",
+        "3": ("{{team1.name}} {{team1.stocks}}\n{{team1.activeName}} {{team1.activeStock}}"
+              "\n{{team1.member2.name}} {{team1.member2.stock}}\n{{team1.member3.name}}"),
+    }}})
+    assert _core(2)[0] == "Second + Third"
+    StateManager.Set("score.3.team.1", {
+        "teamName": "Red", "memberNum": 2, "activeMember": "1",
+        "player": {"1": {"name": "A", "stock": 0}, "2": {"name": "B", "stock": 2},
+                   "3": {"name": "Hidden", "stock": 3}}})
+    assert CrewBattleService().PostText()[0] == "Red 2\nA 0\nB 2"
+
 
 @pytest.mark.parametrize("n", [1, 2])
 @pytest.mark.parametrize("scenario", SCENARIOS,

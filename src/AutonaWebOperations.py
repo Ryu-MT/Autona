@@ -107,6 +107,7 @@ from .core import CommentaryService
 from .core import LayoutCatalog
 from .core import LayoutKit
 from .core import PlayerDirectory
+from .core import PostTemplate
 from .core import Top8Service
 from .core import StatsOverlays
 from .core import WebAccess
@@ -2130,16 +2131,20 @@ def crew_team_color(team, color):
     host.Run(run)
 
 
-def get_board_post(scoreboard):
+def update_post_template(templates, overrides):
+    return PostTemplate.Save(templates, overrides)
+
+
+def get_board_post(scoreboard, editor=None):
     """Board `scoreboard`'s X post as its button builds it: {"text",
     "missing"} -- the crew board's CrewBattleService.PostText (ADR-005 S4w),
     boards 1/2's AutonaActions.PostText (S4x; the button adds the thumbnail
     on the clipboard). Reads the state, so no board is built for it. The
     route validated the board (1..3)."""
     if _is_crew(scoreboard):
-        text, missing = CrewBattleService(CREW_BOARD).PostText()
+        text, missing = CrewBattleService(CREW_BOARD).PostText(editor=editor)
     else:
-        text, missing = AutonaActions.instance.PostText(scoreboard)
+        text, missing = AutonaActions.instance.PostText(scoreboard, editor=editor)
     return {"text": text, "missing": missing}
 
 

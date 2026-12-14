@@ -104,6 +104,49 @@ test.describe("the page", () => {
         expect(pageErrors, "uncaught page errors").toEqual([]);
     });
 
+    test("a match tweet template previews, persists and resets without changing tournament data", async ({page, request}) => {
+        const path = serverUrl("/api/v1/scoreboards/1/post?template=1");
+        const original = (await (await request.get(path)).json()).data;
+        const {templates, overrides} = original.editor;
+        try {
+            await page.goto(serverUrl("/web/setup"));
+            const card = page.getByRole("region", {name: "Match tweet", exact: true});
+            const template = card.getByRole("textbox", {name: "Tweet template"});
+            await expect(template).toHaveValue(templates["1"]);
+            await card.getByRole("textbox", {name: "Tournament name"}).fill("Autona Cup");
+            await template.fill("🔴 ");
+            await card.getByRole("button", {name: "Insert Tournament name"}).click();
+            await expect(template).toHaveValue("🔴 {{tournament.name}}");
+            await expect(card.getByText("🔴 Autona Cup", {exact: true})).toBeVisible();
+            const format = card.getByRole("combobox", {name: "Template format"});
+            await format.click();
+            await page.getByRole("option", {name: "Team", exact: true}).click();
+            await expect(template).toHaveValue(templates["2"]);
+            await template.fill("Team match");
+            await format.click();
+            await page.getByRole("option", {name: "1v1", exact: true}).click();
+            await expect(template).toHaveValue("🔴 {{tournament.name}}");
+            const save = card.getByRole("button", {name: "Save", exact: true});
+            await save.click();
+            await expect(save).toBeDisabled();
+            await expect.poll(async () => (await (await request.get(path)).json()).data.text)
+                .toBe("🔴 Autona Cup");
+            const teamPath = serverUrl("/api/v1/scoreboards/2/post");
+            expect((await (await request.get(teamPath)).json()).data.text).toBe("Team match");
+            await page.reload();
+            await expect(template).toHaveValue("🔴 {{tournament.name}}");
+            await card.getByRole("button", {name: "Use automatic Tournament name"}).click();
+            await template.fill("");
+            await save.click();
+            await expect(template).toHaveValue(templates["1"]);
+            await expect.poll(async () => (await (await request.get(path)).json()).data.text)
+                .toBe(original.text);
+        } finally {
+            await request.patch(serverUrl("/api/v1/settings/post-template"),
+                                {data: {templates, overrides}});
+        }
+    });
+
     test("the Setup page opens with its cards in order, the stream's under its heading", async ({page}) => {
         await page.goto(serverUrl("/web/setup"));
 
@@ -112,7 +155,7 @@ test.describe("the page", () => {
                        "Tournament details", "Tournament colors",
                        "Tournament icon / banner", "Destination",
                        "Stream title", "Stream org icon / thumbnail",
-                       "Stream thumbnail"];
+                       "Stream thumbnail", "Match tweet"];
         for (const name of names) {
             await expect(page.getByRole("region", {name, exact: true}))
                 .toBeVisible();

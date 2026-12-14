@@ -63,6 +63,7 @@ from typing import NamedTuple
 
 from loguru import logger
 
+from . import PostTemplate
 from . import StateSchema as schema
 from .StateManager import StateManager
 
@@ -368,22 +369,7 @@ class CrewBattleService:
 
     # ── the X post ───────────────────────────────────────────────────────
 
-    def _PostMemberNames(self, team) -> list:
-        # The named members within the crew's roster, in order. A crew with
-        # no count looks at every row (what the board's post always did).
-        memberNum = self._asInt(
-            StateManager.Get(
-                self._teamKey(team, schema.CREW_MEMBER_NUM_KEY)), 0)
-        names = []
-        for member in range(1, (memberNum or self.MAX_MEMBERS) + 1):
-            name = StateManager.Get(
-                self._memberKey(team, member, schema.PLAYER_TAG_KEY))
-            name = str(name or "").strip()
-            if name:
-                names.append(name)
-        return names
-
-    def PostText(self) -> tuple:
+    def PostText(self, editor=None) -> tuple:
         """The board's X post: (its text, what is missing for it), read
         under one hold of the lock. `missing` is a list of the POST_MISSING_*
         in this order; the board's button refuses to post while it has any,
@@ -402,10 +388,36 @@ class CrewBattleService:
                 f"{schema.TOURNAMENT_NAME_KEY}") or "")
             phase = clean(f"{self.prefix}.{schema.PHASE_KEY}")
             match = clean(f"{self.prefix}.{schema.MATCH_KEY}")
-            members = {team: self._PostMemberNames(team)
-                       for team in self.TEAMS}
-            teamNames = {team: clean(self._teamKey(team, schema.TEAM_NAME_KEY))
-                         for team in self.TEAMS}
+            pool = clean(f"{self.prefix}.pool")
+            event = clean(f"{schema.TOURNAMENT_INFO_ROOT}.{schema.TOURNAMENT_EVENT_NAME_KEY}")
+            fields = PostTemplate.Common(tournament, event, phase, match, pool, clean("stream.url"))
+            members = {1: [], 2: []}
+            slots = self.MemberNum()
+            for team in self.TEAMS:
+                crew = self.ReadTeam(team)
+                side = f"team{team}"
+                # Without a count the original post looked at every row.
+                count = self._asInt(StateManager.Get(
+                    self._teamKey(team, schema.CREW_MEMBER_NUM_KEY)), 0) or self.MAX_MEMBERS
+                total = 0
+                for number, member in enumerate(crew.members[:max(0, count)], 1):
+                    name = member.name.strip()
+                    if not name:
+                        continue
+                    members[team].append(name)
+                    total += member.stock
+                    fields[f"{side}.member{number}.name"] = name
+                    fields[f"{side}.member{number}.stock"] = member.stock
+                    if member.active:
+                        fields[f"{side}.activeName"] = name
+                        fields[f"{side}.activeStock"] = member.stock
+                teamName = crew.name.strip()
+                roster = " / ".join(members[team])
+                fields[f"{side}.name"] = teamName
+                fields[f"{side}.names"] = roster
+                fields[f"{side}.stocks"] = total
+                fields[f"{side}.details"] = (f"{teamName} ({roster})" if teamName and roster
+                                              else teamName or roster or "???")
 
         missing = []
         if not members[1]:
@@ -415,23 +427,7 @@ class CrewBattleService:
         if not (phase or match):
             missing.append(self.POST_MISSING_ROUND)
 
-        def teamLine(team):
-            roster = " / ".join(members[team])
-            if teamNames[team] and roster:
-                return f"{teamNames[team]} ({roster})"
-            return teamNames[team] or roster or "???"
-
-        roundLine = f"[{phase}]" if phase else ""
-        if match:
-            roundLine = f"{roundLine} - {match}" if roundLine else match
-
-        parts = []
-        if tournament:
-            parts.append(tournament)
-        if roundLine:
-            parts.append(roundLine)
-        parts.extend(["", teamLine(1), "vs", teamLine(2)])
-        return "\n".join(parts), missing
+        return PostTemplate.Board(3, fields, editor, slots), missing
 
     # ── a member's stocks, the active member ─────────────────────────────
 

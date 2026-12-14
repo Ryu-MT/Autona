@@ -130,6 +130,7 @@ ENDPOINTS = (
     E("reveal_board_file", "POST", "/layouts/selected/board:reveal", "Show a Board OBS file in Explorer (this PC only; a design no longer selected is 409)", {"target": "design", "designId": "scoreboard_simple"}, False, True, False),
     E("colors_update", "PATCH", "/colors/{feature}", "Set a feature's colors", {"theme": "#112233", "accent": "#445566"}, False, True, False),
     E("settings_general_update", "PATCH", "/settings/general", "Update general settings (partial)", {"profanity_filter": True}, False, True, False),
+    E("settings_post_template_update", "PATCH", "/settings/post-template", "Save match tweet templates and overrides", {"templates": {"1": "{{p1.details}} vs {{p2.details}}", "2": "", "3": ""}, "overrides": {}}, True, True, False),
     E("settings_network_update", "PATCH", "/settings/network", "Set the web server's port / LAN access (this PC only; applied by a restart)", {"port": 5107}, False, True, False),
     E("settings_language_update", "PATCH", "/settings/language", "Set the languages (this PC only; applied by a restart)", {"program": "default"}, False, True, False),
     E("settings_hotkeys_update", "PATCH", "/settings/hotkeys", "Set hotkeys (this PC only; a shortcut another action has is 409)", {"keys": {"load_set": "Ctrl+Shift+O"}}, False, True, False),
