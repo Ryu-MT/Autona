@@ -364,6 +364,8 @@
     "event_media_default_banner": "The default banner",
     "event_media_choose": "Choose an image",
     "event_media_fetch": "Download from the tournament",
+    "event_media_apply_org_icon": "Use stream org icon",
+    "event_media_org_icon_failed": "Could not load the stream org icon. Check that the icon is registered.",
     "event_media_reset": "Back to Autona's own",
     "event_media_reset_confirm": "Set the tournament icon back to Autona's and remove the tournament banner?",
     "event_media_reset_yes": "Set back",

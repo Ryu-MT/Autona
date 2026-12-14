@@ -570,13 +570,14 @@ function mediaText(media: TournamentMedia, hivee: boolean): string {
     }
 }
 
-function MediaRow({kind, label, src, caption, width, height, upload}: {
+function MediaRow({kind, label, src, caption, width, height, upload, disabled}: {
     kind: MediaKind;
     label: string;
     src: string;
     caption?: string;
     width: number;
     height: number;
+    disabled?: boolean;
     upload: (kind: MediaKind, file: File) => void;
 }) {
     const input = React.useRef<HTMLInputElement>(null);
@@ -600,6 +601,7 @@ function MediaRow({kind, label, src, caption, width, height, upload}: {
                 )}
                 <Box>
                     <Button variant="outlined" size="small"
+                            disabled={disabled}
                             aria-label={`${label}: ${i18n.t("event_media_choose")}`}
                             onClick={() => input.current?.click()}>
                         {i18n.t("event_media_choose")}
@@ -626,36 +628,43 @@ function MediaRow({kind, label, src, caption, width, height, upload}: {
 }
 
 export function MediaCard({logoVersion, bannerVersion, media, hivee = false,
-                           upload, fetch, reset}: {
+                           upload, fetch, applyOrgIcon, applyingOrgIcon, reset}: {
     logoVersion: number;
     bannerVersion: number;
     media: TournamentMedia;
     hivee?: boolean;
     upload: (kind: MediaKind, file: File) => void;
     fetch: () => void;
+    applyOrgIcon?: () => void;
+    applyingOrgIcon: boolean;
     reset: () => void;
 }) {
     const [confirming, setConfirming] = React.useState(false);
-    const running = media.status === "running";
+    const busy = media.status === "running" || applyingOrgIcon;
     const text = mediaText(media, hivee);
     return (
         <CardFrame title={i18n.t("event_media")}>
             <Note>{i18n.t("event_media_note")}</Note>
             <MediaRow kind="icon" label={i18n.t("event_media_icon")}
                       src={iconUrl(logoVersion)} width={60} height={60}
-                      upload={upload}/>
+                      upload={upload} disabled={applyingOrgIcon}/>
             <MediaRow kind="banner" label={i18n.t("event_media_banner")}
                       src={bannerUrl(bannerVersion)}
                       caption={bannerVersion > 0
                           ? undefined : i18n.t("event_media_default_banner")}
                       width={160} height={90} upload={upload}/>
             <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-                <Button variant="outlined" size="small" disabled={running}
+                <Button variant="outlined" size="small" disabled={busy}
                         onClick={fetch}>
                     {i18n.t("event_media_fetch")}
                 </Button>
+                <Button variant="outlined" size="small"
+                        disabled={busy || !applyOrgIcon}
+                        onClick={applyOrgIcon}>
+                    {i18n.t("event_media_apply_org_icon")}
+                </Button>
                 <Button variant="outlined" color="error" size="small"
-                        disabled={running}
+                        disabled={busy}
                         onClick={() => setConfirming(true)}>
                     {i18n.t("event_media_reset")}
                 </Button>

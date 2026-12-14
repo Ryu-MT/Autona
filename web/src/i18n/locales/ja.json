@@ -364,6 +364,8 @@
     "event_media_default_banner": "既定のバナー",
     "event_media_choose": "画像を選択",
     "event_media_fetch": "大会からダウンロード",
+    "event_media_apply_org_icon": "配信団体のアイコンを反映",
+    "event_media_org_icon_failed": "配信団体のアイコンを読み込めませんでした。配信団体アイコンの登録を確認してください。",
     "event_media_reset": "Autona の既定に戻す",
     "event_media_reset_confirm": "大会アイコンを Autona のアイコンに戻し、大会バナーを削除します。よろしいですか？",
     "event_media_reset_yes": "戻す",

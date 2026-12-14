@@ -20,7 +20,12 @@ export const MEDIA_UPLOAD_ACCEPT =
 // writes are not held behind it (S4e review).
 export const UPLOAD_TIMEOUT_MS = 60000;
 
-export function readDataUrl(file: File): Promise<string> {
+// Shared by the stream previews and the tournament icon picker.
+export function orgImagePath(kind: "icon" | "thumbnail", version: number): string {
+    return `/layout/stream_org_${kind}.png?v=${version}`;
+}
+
+export function readDataUrl(file: Blob): Promise<string> {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result));

@@ -60,7 +60,7 @@ const LOADED = {status: "loaded", error: "", revision: 3};
 
 let revision = 0;
 
-function setState(tournamentInfo = {}, game = NO_GAME) {
+function setState(tournamentInfo = {}, game = NO_GAME, stream = {}) {
     revision += 1;
     act(() => {
         autonaStore.dispatch(autonaStateSlice.actions.overwrite({
@@ -76,6 +76,7 @@ function setState(tournamentInfo = {}, game = NO_GAME) {
                     ...tournamentInfo,
                 },
                 game,
+                stream,
             },
             revision,
         }));
@@ -726,6 +727,49 @@ test("a chosen image is sent as it is, as a data URL", async () => {
     const sent = writes("PUT", "/api/v1/tournament/media/banner");
     expect(sent).toHaveLength(1);
     expect(sent[0].image).toBe("data:image/png;base64,iVBORw==");
+});
+
+test("applying the registered stream org icon writes only the tournament icon", async () => {
+    await renderPage();
+    const card = region("event_media");
+    const apply = button(card, "event_media_apply_org_icon");
+    expect(apply).toBeDisabled();
+
+    const stream = {orgIconVersion: 7};
+    setState({media: {status: "running"}}, NO_GAME, stream);
+    expect(apply).toBeDisabled();
+    setState({bannerVersion: 9}, NO_GAME, stream);
+    expect(apply).toBeEnabled();
+    const icon = new Blob([new Uint8Array([137, 80, 78, 71])], {type: "image/png"});
+    global.fetch.mockResolvedValueOnce({ok: true, blob: async () => icon});
+    fireEvent.click(apply);
+    expect(apply).toBeDisabled();
+    expect(global.fetch).toHaveBeenCalledWith(
+        "http://localhost:5107/layout/stream_org_icon.png?v=7", expect.anything());
+    await uploaded();
+
+    expect(writes("PUT", "/api/v1/tournament/media/icon"))
+        .toEqual([{image: "data:image/png;base64,iVBORw=="}]);
+    expect(writes("PUT", "/api/v1/tournament/media/banner")).toEqual([]);
+    expect(writes("DELETE", "/api/v1/tournament/media")).toEqual([]);
+    expect(apply).toBeEnabled();
+    setState({bannerVersion: 9}, NO_GAME, {orgIconVersion: 0});
+    expect(apply).toBeDisabled();
+});
+
+test("a missing stream org icon is reported without replacing the tournament icon", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    setState({}, NO_GAME, {orgIconVersion: 3});
+    await renderPage();
+    const apply = button(region("event_media"), "event_media_apply_org_icon");
+    fireEvent.click(apply);
+    await uploaded();
+
+    expect(await screen.findByText(i18n.t("event_media_org_icon_failed")))
+        .toBeInTheDocument();
+    expect(writes("PUT", "/api/v1/tournament/media/icon")).toEqual([]);
+    expect(apply).toBeEnabled();
+    console.error.mockRestore();
 });
 
 test("the icon / banner pickers offer WEBP too", async () => {
