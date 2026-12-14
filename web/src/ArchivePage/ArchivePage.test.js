@@ -1146,6 +1146,32 @@ describe("the review screen", () => {
         expect(current()).toEqual(["archive-set-3"]);
     });
 
+    test("searching either player narrows the list without changing the result", async () => {
+        const result = {round: "LF", p1: "MARCOS/まるこす", p2: "ドラ右", s1: 3, s2: 1};
+        installJob({...SETS, unused_sets: [
+            {round: "GF", p1: "Delta", p2: "MARCOS"}, result,
+        ]});
+        await open(2);
+        const input = within(screen.getByTestId("archive-assign")).getByRole("combobox");
+        const type = (value) => fireEvent.change(input, {target: {value}});
+        fireEvent.focus(input);
+        type("ｍａｒ");
+        expect(screen.getAllByRole("option")).toHaveLength(2);
+        type("LF");
+        expect(screen.getByText(i18n.t("archive_search_empty"))).toBeTruthy();
+        type("あるふぁ");
+        expect(screen.queryByRole("option")).toBeNull();
+        type("ALP");
+        expect(screen.getByRole("option")).toHaveAttribute("aria-disabled", "true");
+        type("どら　マル");
+        expect(screen.getByRole("option").textContent).toContain("ドラ右");
+        expect(puts()).toEqual([]);
+        fireEvent.keyDown(input, {key: "ArrowDown"});
+        fireEvent.keyDown(input, {key: "Enter"});
+        await saved();
+        expect(puts()).toEqual([{sets: {2: {set: result}}}]);
+    });
+
     test("the details give another result and put IN / OUT back", async () => {
         const LF = {round: "LF", p1: "Gamma", s1: 3, p2: "Delta", s2: 0};
         installJob({...SETS, unused_sets: [LF]});
