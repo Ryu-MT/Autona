@@ -29,6 +29,8 @@ import CasterCard, {
     EMPTY_CASTER,
 } from "./CasterCard";
 import DesignPane from "./DesignPane";
+import Roster from "./Roster";
+import type {Profile} from "./profiles";
 import NewDesignActions from "./NewDesign";
 import {
     ColorKind,
@@ -93,6 +95,7 @@ export function DropLine() {
 function CommentaryContent() {
     const {language} = usePanelShell();
     const {commentary, colors, players} = useCommentaryState();
+    const [profiles, setProfiles] = React.useState<Profile[]>([]);
     const [options, setOptions] = React.useState<CommentaryOptions | null>(null);
     const [loadFailed, setLoadFailed] = React.useState(false);
     const [designs, setDesigns] = React.useState<LayoutEntry[]>([]);
@@ -331,10 +334,13 @@ function CommentaryContent() {
                                              {count: slots.length})}>
                         <CardContent>
                             <Stack spacing={1}>
-                                <Typography variant="subtitle1" component="h2">
-                                    {i18n.t("commentary_casters",
-                                            {count: slots.length})}
-                                </Typography>
+                                <Stack direction="row" alignItems="center" justifyContent="space-between">
+                                    <Typography variant="subtitle1" component="h2">
+                                        {i18n.t("commentary_casters", {count: slots.length})}
+                                    </Typography>
+                                    <Roster options={options} casters={commentary}
+                                            profiles={profiles} onChange={setProfiles}/>
+                                </Stack>
                                 <Typography variant="body2"
                                             color="text.secondary">
                                     {i18n.t("commentary_casters_note",
@@ -348,6 +354,7 @@ function CommentaryContent() {
                                             index={index}
                                             caster={commentary?.[slot] ?? EMPTY_CASTER}
                                             options={options}
+                                            profiles={profiles}
                                             players={players}
                                             displayLocked={shownCount >= maxDisplay}
                                             sendFields={sendFields}

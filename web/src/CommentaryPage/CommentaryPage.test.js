@@ -36,6 +36,12 @@ const OPTIONS = {
     slots: SLOTS,
     maxDisplay: 4,
 };
+const ROSTER = "/api/v1/commentary/roster";
+const PROFILE = {
+    id: "one", name: "オムナオ",
+    team: "Club", role: "実況", twitter: "omu", icon: "mic", note: "Guest",
+};
+let profiles;
 const DESIGN = {
     id: "commentators", kind: "commentary", displayName: "Default",
     entry: "index.html",
@@ -143,6 +149,7 @@ function displayBox(slot) {
 
 beforeEach(() => {
     jest.useFakeTimers();
+    profiles = [];
     writeStatus = 200;
     failing = {};
     hang = null;
@@ -172,6 +179,9 @@ beforeEach(() => {
         }
         if (url.endsWith("/api/v1/commentary/options")) {
             return answer(200, {ok: true, data: OPTIONS});
+        }
+        if (url.endsWith(ROSTER)) {
+            return answer(200, {ok: true, data: profiles});
         }
         if (url.endsWith("/api/v1/layouts?kind=commentary")) {
             return answer(200, {ok: true, data: [DESIGN, OTHER_DESIGN].map(
@@ -467,6 +477,88 @@ function loadPlayerDb() {
         }));
     });
 }
+
+test("roster matches come first and fill only the live fields", async () => {
+    loadPlayerDb();
+    profiles = [PROFILE, {...PROFILE, id: "two", name: "Taro"}];
+    setState(lineup({1: {display: 1, role: "old", team: "old"}}));
+    await renderPage();
+    const field = nameField("1");
+    fireEvent.focus(field);
+    fireEvent.change(field, {target: {value: "Ta"}});
+    const matches = screen.getAllByRole("option");
+    expect(matches[0]).toHaveTextContent("Taro");
+    expect(matches[1]).toHaveTextContent("AB | Taro");
+    for (const value of ["オム", "おむ", "ｵﾑ", "ナオ"]) {
+        fireEvent.change(field, {target: {value}});
+        expect(screen.getByRole("option")).toHaveTextContent("オムナオ");
+    }
+    fireEvent.click(screen.getByRole("option"));
+    expect(field).toHaveValue("オムナオ");
+    await settle(STATE_FIELD_DEBOUNCE_MS * 2);
+    expect(writes("PATCH", "/api/v1/commentary/1")).toEqual([{
+        name: "オムナオ", team: "Club", twitter: "omu", role: "実況",
+        icon: "mic", note: "Guest",
+    }]);
+    expect(writes("POST", "/api/v1/commentary/1/player")).toEqual([]);
+    expect(displayBox("1")).toBeChecked();
+});
+
+test("a keyboard pick clears fields left by a previous caster", async () => {
+    profiles = [{...PROFILE, name: "Omunao", twitter: "", team: "", icon: ""}];
+    setState(lineup({2: {twitter: "old", team: "old", icon: "mic"}}));
+    await renderPage();
+    const field = nameField("2");
+    fireEvent.focus(field);
+    fireEvent.change(field, {target: {value: "OMU"}});
+    fireEvent.keyDown(field, {key: "ArrowDown"});
+    fireEvent.keyDown(field, {key: "Enter"});
+    await settle(STATE_FIELD_DEBOUNCE_MS * 2);
+    expect(field).toHaveValue("Omunao");
+    expect(writes("PATCH", "/api/v1/commentary/2")).toEqual([{
+        name: "Omunao", team: "", twitter: "", role: "実況", icon: "", note: "Guest",
+    }]);
+});
+
+test("typing a matching name without picking keeps the other fields and roster untouched", async () => {
+    profiles = [PROFILE];
+    await renderPage();
+    const field = nameField("3");
+    fireEvent.focus(field);
+    fireEvent.change(field, {target: {value: "オムナオ"}});
+    fireEvent.blur(field);
+    await settle(STATE_FIELD_DEBOUNCE_MS * 2);
+    expect(writes("PATCH", "/api/v1/commentary/3")).toEqual([{name: "オムナオ"}]);
+    expect(writes("PUT", ROSTER)).toEqual([]);
+});
+
+test("copy a slot into a new draft and keep the draft on a failed save", async () => {
+    setState(lineup({1: {name: "オムナオ", role: "実況", team: "Club", icon: "mic",
+        twitter: "omu", note: "Guest", display: 1}}));
+    await renderPage();
+    const button = (label) => screen.getByRole("button", {name: i18n.t(label)});
+    fireEvent.click(button("commentary_roster"));
+    fireEvent.click(button("commentary_roster_add"));
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.mouseDown(dialog.getByRole("combobox", {name: i18n.t("commentary_roster_copy")}));
+    fireEvent.click(screen.getByRole("option", {name: /オムナオ/}));
+    await settle(400);
+    const name = dialog.getByRole("textbox", {name: new RegExp(i18n.t("commentary_name"))});
+    expect(name).toHaveValue("オムナオ");
+    fireEvent.change(name, {target: {value: "Renamed"}});
+    writeStatus = 500;
+    fireEvent.click(button("commentary_roster_save"));
+    await settle();
+    expect(writes("PUT", ROSTER)).toEqual([{
+        name: "Renamed",
+        team: "Club", role: "実況", twitter: "omu", icon: "mic", note: "Guest",
+    }]);
+    expect(dialog.getByRole("alert")).toHaveTextContent(i18n.t("commentary_roster_failed"));
+    expect(name).toHaveValue("Renamed");
+    fireEvent.click(button("commentary_roster_cancel"));
+    expect(dialog.getByText(i18n.t("commentary_roster_empty"))).toBeVisible();
+    expect(writes("PATCH", "/api/v1/commentary/1")).toEqual([]);
+});
 
 test("the name field offers the player DB on focus", async () => {
     loadPlayerDb();

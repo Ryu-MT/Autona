@@ -106,3 +106,66 @@ test("as the desktop's view opens it: in its language", async ({page}) => {
     await expect(first.getByRole("checkbox", {name: "配信に表示"})).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("lang", "ja");
 });
+
+test("add, recall, edit and delete a caster without changing visibility", async ({page, request}) => {
+    await page.goto(serverUrl("/web/commentary"));
+    const first = slot(page, "1");
+    const name = first.getByRole("combobox", {name: "Name", exact: true});
+    const roster = page.getByRole("button", {name: "Roster", exact: true});
+    const dialog = page.getByRole("dialog");
+    const entry = dialog.getByRole("button", {name: /オムナオ|あおい/});
+    const save = dialog.getByRole("button", {name: "Save", exact: true});
+    const close = dialog.getByRole("button", {name: "Close"});
+    const twitter = dialog.getByRole("textbox", {name: "Twitter"});
+    await roster.click();
+    await dialog.getByRole("button", {name: "Add caster"}).click();
+    await expect(save).toBeDisabled();
+    const rosterName = dialog.getByRole("textbox", {name: /^Name/});
+    await rosterName.fill("オムナオ");
+    await dialog.getByRole("textbox", {name: "Team / affiliation"}).fill("Club");
+    await twitter.fill("@first");
+    await dialog.getByRole("combobox", {name: "Role"}).fill("Host");
+    await dialog.getByRole("combobox", {name: "Icon"}).click();
+    await page.getByRole("option", {name: "Microphone", exact: true}).click();
+    await save.click();
+    await expect(entry).toContainText("@first");
+    await close.click();
+    await page.reload();
+    await name.fill("オム");
+    await page.getByRole("option", {name: /オムナオ/}).click();
+    await expect(first.getByRole("textbox", {name: "Twitter"})).toHaveValue("first");
+    await expect.poll(async () => (await commentary(request))["1"]).toMatchObject({
+        name: "オムナオ", team: "Club", twitter: "first", role: "Host", icon: "mic", display: 0,
+    });
+
+    await roster.click();
+    await dialog.getByRole("textbox", {name: /Search/}).fill("おむ");
+    await entry.click();
+    await twitter.fill("second");
+    await rosterName.fill("あおい");
+    await save.click();
+    await expect(entry).toContainText("@second");
+    await close.click();
+    await expect(name).toHaveValue("オムナオ");
+    await expect(first.getByRole("textbox", {name: "Twitter"})).toHaveValue("first");
+    await first.getByRole("checkbox", {name: "Show on stream"}).check();
+    await name.fill("あお");
+    await page.getByRole("option", {name: /あおい/}).click();
+    await expect.poll(async () => (await commentary(request))["1"]).toMatchObject({
+        name: "あおい", twitter: "second", icon: "mic", display: 1,
+    });
+    await roster.click();
+    await entry.click();
+    const remove = dialog.getByRole("button", {name: "Remove from roster"});
+    await remove.click();
+    await expect(dialog).toContainText("あおい");
+    await remove.click();
+    await expect(dialog).toContainText("No casters yet");
+    await close.click();
+    await expect(name).toHaveValue("あおい");
+    await name.fill("あお");
+    await expect(page.getByRole("option", {name: /あおい/})).toHaveCount(0);
+    await name.blur();
+    await expect.poll(async () => (await commentary(request))["1"].name).toBe("あお");
+    await clearCasters(request);
+});

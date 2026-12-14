@@ -272,6 +272,7 @@ held のボードは「反映」を押すまで配信自体が保留されるの
 | 一般設定・ホットキー上書き・各種 `*_config`・`TOURNAMENT_URL` | `./user_data/settings.json` | `core/SettingsManager`（編集は React の設定ページと各ページ） |
 | 前回の内容（state。`score` / `game` は起動時に破棄） | `./user_data/state.json`（`{"state_version": N, "state": {...}}`） | `core/StatePersistence`（間引いて自動保存・終了時に書き切る） |
 | 選手 DB | `./user_data/local_players.json` | `core/PlayerDB` |
+| 実況・解説者名簿（スロットや大会から独立。名簿全体は state に載せない） | `./user_data/local_commentators.json` | `core/CommentaryRoster` |
 | ゲームアセット | `./user_data/games/{game}/{asset_type}/config.json` | `core/GameAssetCatalog`（スキャン・ロードは `core/GameLoader`） |
 | 国・地域マスタ / カスタム国旗 | `./assets/countries+states.json`・`./assets/city_to_state.json`・`./user_data/additional_flag/*` | `core/CountryCatalog` |
 | テンプレートの定義・マニフェスト | `./layout/{フォルダ}/settings.json` ほか | `core/LayoutCatalog` |

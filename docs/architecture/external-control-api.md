@@ -131,7 +131,7 @@
 
 ### 2.11 確認フラグ（confirm）
 
-- 破壊的な操作は本文に `"confirm": true` が必須。無い・false なら `409 CONFIRMATION_REQUIRED` で、状態は変えない。対象は §5 で「confirm」と付けたルート（`:clear`・`:reset-all`・`:reset-players`・`:reset-match`・`players/{p}:clear`・`players:delete`・`thumbnail:reset`・`result:clear`・`access-token:regenerate`・`assets/packs:install`、`overwrite` が空でない `assets:importZip` / `assets:importFolder`、入力があるときの `result:loadStandings`）。
+- 破壊的な操作は本文に `"confirm": true` が必須。無い・false なら `409 CONFIRMATION_REQUIRED` で、状態は変えない。対象は §5 で「confirm」と付けたルート（`:clear`・`:reset-all`・`:reset-players`・`:reset-match`・`players/{p}:clear`・`players:delete`・`commentary/roster:delete`・`thumbnail:reset`・`result:clear`・`access-token:regenerate`・`assets/packs:install`、`overwrite` が空でない `assets:importZip` / `assets:importFolder`、入力があるときの `result:loadStandings`）。
 - `:load-set` / `:pull-stream` / `:follow` はボードを上書きするが confirm は要らない（誤爆対策は外部コントローラ側で行う）。配信中かどうかの自動ブロックは無い。
 
 ---
@@ -253,6 +253,9 @@
 | POST | `/layouts:reveal` | SHELL | 一覧にあるデザイン（`id`）のフォルダをエクスプローラで開く（無ければ 404） |
 | POST | `/layouts/folder:reveal` | SHELL | `layout/` フォルダをエクスプローラで開く（本文なし。Help & Settings の「レイアウトフォルダを開く」。無ければ 404） |
 | GET | `/commentary` / `/commentary/options` | | 実況の状態 / 役割・アイコン・スロットの候補 |
+| GET | `/commentary/roster` | PLAYERDB | PC に保存した実況・解説者の一覧。配信状態と独立 |
+| PUT | `/commentary/roster` | | 1 人分を保存し一覧を返す。`{id?, name, team, twitter, role, icon, note}`。名前は必須。新規は id なし、更新は一覧の id で全項目を置換。該当なしは 404 |
+| POST | `/commentary/roster:delete` | | `{id, confirm: true}` で名簿から 1 人を削除し一覧を返す。配信スロットは維持 |
 | PATCH | `/commentary/{slot}` | | 実況者の欄（5 人目の表示は 409） |
 | POST | `/commentary/reorder` | | 実況者の並べ替え |
 | POST | `/commentary/{slot}/player` | | 選手 DB から実況者を読み込む |

@@ -22,6 +22,7 @@ import pytest
 
 from src import AutonaWebOperations as WebOps
 from src.core import CommentaryModel as comms
+from src.core import CommentaryRoster
 from src.core import WebAccess
 from src.core.SettingsManager import SettingsManager
 from tests.test_api_v1 import _assertRejected, client, webApp  # noqa: F401
@@ -59,6 +60,75 @@ def test_options_are_core_constants(client):
         "slots": comms.SLOTS,
         "maxDisplay": comms.MAX_DISPLAY,
     }}
+
+
+ROSTER = "/api/v1/commentary/roster"
+
+
+@pytest.fixture
+def roster(tmp_path, monkeypatch):
+    path = tmp_path / "local_commentators.json"
+    monkeypatch.setattr(CommentaryRoster, "PATH", path)
+    return path
+
+
+def test_roster_round_trip_is_independent_of_live_slots(client, lineup, roster):
+    assert _ok(client.get(ROSTER)) == {"ok": True, "data": []}
+    assert not roster.exists()
+    profile = {"name": "オムナオ",
+               "team": "Team", "twitter": "omu", "role": "実況", "icon": "mic",
+               "note": "Guest"}
+    rows = _ok(client.put(ROSTER, json=dict(profile, twitter=" @omu ")))["data"]
+    key = rows[0]["id"]
+    assert rows == [{"id": key, **profile}]
+    assert "オムナオ" in roster.read_text(encoding="utf-8")
+    assert _ok(client.get(ROSTER))["data"] == rows
+
+    # Identical names do not overwrite one another. A rename keeps the id.
+    other = _ok(client.put(ROSTER, json={"name": "オムナオ"}))["data"][1]
+    assert other["id"] != key and other["name"] == "オムナオ"
+    edited = _ok(client.put(ROSTER, json={"id": key, "name": "Renamed"}))["data"]
+    assert edited[0]["id"] == key
+    assert edited[0]["name"] == "Renamed" and edited[1] == other
+    _assertRejected(client.post(ROSTER + ":delete", json={"id": key}),
+                    "CONFIRMATION_REQUIRED", 409)
+    assert _ok(client.get(ROSTER))["data"] == edited
+    assert _ok(client.post(ROSTER + ":delete",
+                           json={"id": key, "confirm": True}))["data"] == [other]
+    _assertRejected(client.put(ROSTER, json=edited[0]), "NOT_FOUND", 404)
+    assert _ok(client.get(ROSTER))["data"] == [other]
+    assert _commentary(lineup) == _baseline()
+
+
+@pytest.mark.parametrize("bad", [
+    {"name": "  "}, {"name": False}, {"name": "A", "unlisted": "en"},
+    {"name": "A", "icon": "unknown"}, {"name": "A", "display": True},
+    {"name": "A", "id": None}, {"name": "A", "twitter": []},
+])
+def test_invalid_roster_profile_does_not_write(client, roster, bad):
+    _assertRejected(client.put(ROSTER, json=bad))
+    assert not roster.exists()
+
+
+@pytest.mark.parametrize("bad", [b"[{", b"\xff", b'[{"id":"no-name"}]'])
+def test_roster_does_not_overwrite_an_unreadable_file(client, roster, bad):
+    roster.write_bytes(bad)
+    _assertRejected(client.get(ROSTER), "INTERNAL", 500)
+    _assertRejected(client.put(ROSTER, json={"name": "A"}), "INTERNAL", 500)
+    assert roster.read_bytes() == bad
+
+
+def test_failed_roster_replace_leaves_the_previous_file(roster, monkeypatch):
+    saved = CommentaryRoster.Save({"name": "Alice"})
+
+    def refuse(source, target):
+        raise OSError("cannot replace")
+
+    monkeypatch.setattr(CommentaryRoster.os, "replace", refuse)
+    with pytest.raises(OSError):
+        CommentaryRoster.Save({"name": "Bob"})
+    assert CommentaryRoster.List() == saved
+    assert not list(roster.parent.glob("local_commentators.*.tmp"))
 
 
 # ── PATCH /commentary/<slot> ─────────────────────────────────────────────
@@ -492,6 +562,8 @@ def test_a_bad_colour_is_rejected_without_writing(client, colors, path, body):
 # ── access (ADR-005 S3a): this PC without the token, others with it ─────
 
 _WRITES = [
+    ("put", ROSTER, {"name": "X"}, "save_caster_profile"),
+    ("post", ROSTER + ":delete", {"id": "x", "confirm": True}, "delete_caster_profile"),
     ("patch", "/api/v1/commentary/1", {"name": "X"}, "update_caster"),
     ("post", "/api/v1/commentary/reorder", {"order": comms.SLOTS},
      "reorder_casters"),
@@ -546,6 +618,16 @@ def test_the_writes_need_the_token_from_another_computer(
     local = getattr(webApp.test_client(), method)
     assert local(path, json=body).status_code == 200
     assert lan == [operation, operation]
+
+
+def test_roster_is_protected_like_the_player_database(webApp, lan, roster):
+    from tests.test_web_access import LAN_PEER
+
+    peer = webApp.test_client()
+    peer.environ_base["REMOTE_ADDR"] = LAN_PEER
+    assert peer.get(ROSTER).status_code == 401
+    assert _ok(peer.get(ROSTER, headers={
+        "X-Autona-Token": WebAccess.RegenerateToken()}))["data"] == []
 
 
 def test_the_reads_need_no_token(webApp, lan, monkeypatch):

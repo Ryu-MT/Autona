@@ -2448,6 +2448,8 @@ _BODIES = {
     "api_v1.commentary_reorder": {"order": [str(slot) for slot in
                                             range(12, 0, -1)]},
     "api_v1.commentary_player": {"gamerTag": "Cast"},
+    "api_v1.commentary_roster_save": {"name": "Cast"},
+    "api_v1.commentary_roster_delete": {"id": "missing", "confirm": True},
     "api_v1.select_layout": {"id": "commentators"},
     "api_v1.colors_update": {"theme": "#123456"},
     "api_v1.select_stats_overlay": {"key": "recent_sets"},
@@ -2547,6 +2549,7 @@ _NOT_200 = {
     ("api_v1.stream_channel_update", None): 404,
     ("api_v1.stream_channel_delete", None): 404,
     ("api_v1.player_delete", None): 404,
+    ("api_v1.commentary_roster_delete", None): 404,
     ("api_v1.player_load", 1): 404, ("api_v1.player_load", 2): 404,
     # The walk's kind ("commentary") is no stream org asset nor tournament
     # media, and the image uploads are the contract tests'

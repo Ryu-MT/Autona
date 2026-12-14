@@ -2018,6 +2018,40 @@ def _caster_slot(slot):
     return str(slot)
 
 
+@api_v1.route("/commentary/roster")
+@api_handler
+def get_commentary_roster():
+    # Profiles can contain unpublished handles. Separate from public options.
+    return ok(data=WebOps.get_commentary_roster())
+
+
+@api_v1.route("/commentary/roster", methods=["PUT"])
+@write_op("commentary.roster.save", log_keys_only=True, max_body=65536)
+def commentary_roster_save():
+    body = _json_body()
+    try:
+        rows = WebOps.save_caster_profile(body)
+    except ValueError:
+        raise ApiError(INVALID_ARGUMENT, "invalid caster profile", 400)
+    if rows is None:
+        raise ApiError(NOT_FOUND, "caster profile not found", 404)
+    return ok(data=rows)
+
+
+@api_v1.route("/commentary/roster:delete", methods=["POST"])
+@write_op("commentary.roster.delete", log_keys_only=True)
+def commentary_roster_delete():
+    body = _json_body()
+    _require_confirm(body)
+    key = body.get("id")
+    if not isinstance(key, str) or not key:
+        raise ApiError(INVALID_ARGUMENT, "invalid caster id", 400)
+    rows = WebOps.delete_caster_profile(key)
+    if rows is None:
+        raise ApiError(NOT_FOUND, "caster profile not found", 404)
+    return ok(data=rows)
+
+
 @api_v1.route("/commentary/<int:slot>", methods=["PATCH"])
 @write_op("commentary.update", log_keys_only=True)
 def commentary_update(slot):
