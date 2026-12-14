@@ -571,6 +571,7 @@ OBS レイアウト（`layout/scoreboard*` `bracket*` `recent_sets/` `commentato
 | `apply_changes` | `Ctrl+Shift+L` | 反映（保留中の編集を公開） | Actions |
 | `swap_teams` | `Ctrl+Shift+S` | チーム入れ替え（クルー形式では何もしない） | Actions |
 | `refresh_phase_group` | `Ctrl+Shift+P` | Top 8 を Start.gg から取り込み直す | `Top8Service` |
+| `post_match` | `Ctrl+Alt+T` | 現在の対戦カードで X の投稿画面を開く（全形式） | `AutonaShellOperations` → SCORE の「Xに投稿する」 |
 
 ### 6.3 命名
 

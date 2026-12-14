@@ -44,6 +44,7 @@ class AutonaHotkeysSignals(QObject):
     swap_teams = Signal()
     refresh_phase_group = Signal()
     apply_changes = Signal()
+    post_match = Signal()
 
 
 class AutonaHotkeys(QObject):
@@ -140,6 +141,7 @@ class AutonaHotkeys(QObject):
         cls.signals.swap_teams.connect(cls._onSwapTeams)
         cls.signals.refresh_phase_group.connect(cls._onRefreshTop8)
         cls.signals.load_set.connect(cls._onLoadSet)
+        cls.signals.post_match.connect(cls._onPostMatch)
         logger.debug("Hotkeys routed to AutonaActions")
 
     @classmethod
@@ -165,6 +167,7 @@ class AutonaHotkeys(QObject):
         cls.signals.swap_teams.disconnect(cls._onSwapTeams)
         cls.signals.refresh_phase_group.disconnect(cls._onRefreshTop8)
         cls.signals.load_set.disconnect(cls._onLoadSet)
+        cls.signals.post_match.disconnect(cls._onPostMatch)
 
     # The slots are plain functions rather than bound methods on purpose:
     # `signals` outlives any instance, and these targets are meant to live as
@@ -259,6 +262,14 @@ class AutonaHotkeys(QObject):
                            "built yet")
             return
         shell.ShowSetSelection(number)
+
+    @staticmethod
+    def _onPostMatch():
+        from .AutonaShellOperations import AutonaShellOperations
+        shell = AutonaShellOperations.instance
+        actions = AutonaActions.instance
+        if shell is not None and actions is not None:
+            shell.ShowMatchPost(actions.ActiveBoard())
 
     @staticmethod
     def _onRefreshTop8():

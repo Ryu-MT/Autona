@@ -125,6 +125,7 @@ import functools
 import json
 import logging
 import re
+import time
 from collections import namedtuple
 from urllib.parse import parse_qsl, quote, urlencode
 
@@ -169,6 +170,13 @@ _OPEN_SCORE_SETS_JS = (
     "if(s&&s.openScoreSets){s.openScoreSets(b);return 'taken';}"
     "return '';})(%s)")
 _SCORE_SETS_TAKEN = "taken"
+# Only a native hotkey can ask for this text. A script run by Qt has no
+# browser click permission, so the host opens the fixed X composer URL.
+_PREPARE_MATCH_POST_JS = (
+    "(function(b){var s=window.autonaPanelShell;"
+    "if(!s||!s.prepareMatchPost)return 'wait';"
+    "var t=s.prepareMatchPost(b);"
+    "return t===null?'wait':t?'post:'+t:'';})(%s)")
 # A shell request's answer and the shell's state (ADR-005 S-final SF-5a-1),
 # each argument a json.dumps: nothing else is put into the script.
 _SHELL_RESULT_JS = (
@@ -1062,6 +1070,7 @@ class AutonaWebPanelHost(QWidget):
         self._scoreSets = None
         self._scoreSetsAsked = 0
         self._scoreSetsRunning = None
+        self._matchPost = None
         self._layout = QVBoxLayout(self)
         self._layout.setContentsMargins(0, 0, 0, 0)
 
@@ -1192,6 +1201,44 @@ class AutonaWebPanelHost(QWidget):
         super().resizeEvent(event)
         if self._loadFailure is not None:
             self._loadFailure.setGeometry(self.rect())
+
+    def OpenMatchPost(self, board):
+        """Allow SCORE time to mount and read the post after navigation."""
+        if self._panel != SCORE_PANEL:
+            return
+        self._matchPost = object()
+        self._PrepareMatchPost(self._matchPost, board, time.monotonic() + 5)
+
+    def _PrepareMatchPost(self, request, board, deadline):
+        if request is not self._matchPost:
+            return
+        if time.monotonic() >= deadline:
+            self._matchPost = None
+            logger.warning("SCORE was not ready for the match post")
+            return
+
+        def received(result):
+            if (not shiboken.isValid(self) or request is not self._matchPost
+                    or AutonaQtHelper.gui_unavailable_reason() is not None):
+                return
+            if result == "wait":
+                QTimer.singleShot(100, self, functools.partial(
+                    self._PrepareMatchPost, request, board, deadline))
+                return
+            self._matchPost = None
+            if (isinstance(result, str) and result.startswith("post:")
+                    and time.monotonic() < deadline):
+                url = "https://twitter.com/intent/tweet?text=" + quote(
+                    result[5:], safe="")
+                if not QDesktopServices.openUrl(QUrl(url)):
+                    logger.warning("Could not open the X composer")
+
+        page = self._ScriptablePage()
+        if page is None:
+            received("wait")
+        else:
+            page.runJavaScript(
+                _PREPARE_MATCH_POST_JS % json.dumps(board), 0, received)
 
     def OpenScoreSets(self, board):
         """Have the SCORE page open board ``board``'s set selection dialog
@@ -1370,6 +1417,7 @@ class AutonaWebPanelHost(QWidget):
         # `panel` is the one shown from now on (asked for, or the AppShell's
         # navigation followed): told when it is another.
         if panel != SCORE_PANEL:
+            self._matchPost = None
             # The operator went elsewhere before SCORE's set selection got
             # to the page: not to be opened later (OpenScoreSets).
             self._scoreSets = None
@@ -1608,6 +1656,7 @@ class AutonaWebPanelHost(QWidget):
             logger.warning("The web panel view failed to load (%s)",
                            self._panel)
             self.ShowLoadFailure()
+            self._matchPost = None
             if self._scoreSets is not None:
                 # Not handed to a later load that succeeds for another
                 # reason (a reveal, another panel's click): the operator did

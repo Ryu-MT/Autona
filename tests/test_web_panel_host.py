@@ -4443,6 +4443,30 @@ def _taken(rig):
     return _waitUntil(lambda: rig.host._scoreSets is None)
 
 
+def test_match_post_waits_for_score_then_opens_only_the_composer(buildHost, monkeypatch):
+    opened = _handedOutside(monkeypatch)
+    rig = _scoreShown(buildHost)
+    rig.js("void (window.autonaPanelShell.prepareMatchPost = b => null)")
+    rig.host.OpenMatchPost(3)
+    rig.js(r"void (window.autonaPanelShell.prepareMatchPost = b => b + '\nA & B #決勝')")
+    assert _waitUntil(lambda: bool(opened))
+    assert opened == ["https://twitter.com/intent/tweet?text="
+                      + quote("3\nA & B #決勝", safe="")]
+
+
+def test_match_post_stops_on_refusal_or_leaving_score(buildHost, monkeypatch):
+    opened = _handedOutside(monkeypatch)
+    rig = _scoreShown(buildHost)
+    rig.js("void (window.autonaPanelShell.prepareMatchPost = b => '')")
+    rig.host.OpenMatchPost(1)
+    assert _waitUntil(lambda: rig.host._matchPost is None)
+    rig.js("void (window.autonaPanelShell.prepareMatchPost = b => null)")
+    rig.host.OpenMatchPost(1)
+    rig.host.ShowPanel("second")
+    assert rig.host._matchPost is None
+    assert not opened
+
+
 def test_the_score_sets_reach_the_page_shown_once(buildHost):
     rig = _scoreShown(buildHost)
 

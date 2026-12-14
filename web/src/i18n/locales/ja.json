@@ -942,6 +942,7 @@
     "settings_hotkey_action_swap_teams": "チームを入れ替え",
     "settings_hotkey_action_refresh_phase_group": "Top 8 を Start.gg から再読み込み",
     "settings_hotkey_action_apply_changes": "反映",
+    "settings_hotkey_action_post_match": "現在の対戦カードをツイートする",
     "settings_hotkey_ctrl": "Ctrl",
     "settings_hotkey_alt": "Alt",
     "settings_hotkey_shift": "Shift",

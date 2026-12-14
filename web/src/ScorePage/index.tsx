@@ -26,7 +26,7 @@ import socketConnection from "../websocketConnection";
 import {AutonaPlayerDbEntry} from "../backendDataTypes";
 import {FeedbackProvider, showSnackbar} from "../ScoreboardPage/Feedback";
 import {usePanelShell} from "../PanelShell/context";
-import {registerScoreSetsReceiver} from "../PanelShell/hostApi";
+import {registerMatchPostReceiver, registerScoreSetsReceiver} from "../PanelShell/hostApi";
 import {
     MADE_IMAGE_COPY_TIMEOUT_MS,
     canCopyImage,
@@ -967,7 +967,7 @@ function ScoreContent() {
     // what the click committed, or before the state the page shows, is not
     // posted: it is read again and the operator asked to click once more
     // (the click cannot wait for it).
-    const postToX = React.useCallback(() => {
+    const preparePost = React.useCallback(() => {
         if (makingRef.current) {
             return;
         }
@@ -1030,9 +1030,28 @@ function ScoreContent() {
             made.then(settled, settled);
             copyOnceMade(made);
         }
-        window.open(`${X_POST_URL}${encodeURIComponent(postText.current)}`,
-                    "_blank", "noopener");
+        return postText.current;
     }, [write, readPost, postKnown]);
+
+    const postToX = React.useCallback(() => {
+        const message = preparePost();
+        if (message) {
+            window.open(`${X_POST_URL}${encodeURIComponent(message)}`,
+                        "_blank", "noopener");
+        }
+    }, [preparePost]);
+
+    // The desktop opens the composer itself for a native hotkey. Reuse
+    // the button's checks and thumbnail, only for the requested board.
+    React.useLayoutEffect(() => registerMatchPostReceiver((asked) => {
+        if (!desktop || loadFailed || pendingNeverRead) {
+            return "";
+        }
+        if (!shown || board !== asked || postState === "loading") {
+            return null;
+        }
+        return postState === "ready" ? (preparePost() ?? "") : "";
+    }), [desktop, loadFailed, pendingNeverRead, shown, board, postState, preparePost]);
 
     // ── the page ──
 

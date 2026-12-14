@@ -236,6 +236,17 @@ class AutonaShellOperations:
         followed the tournament's phases from the start."""
         self._parent = window
 
+    def ShowMatchPost(self, board):
+        """Use SCORE's X post for the active board, including crew."""
+        if self._parent is None:
+            return
+        try:
+            host = self._parent.OpenPanel(SCORE_PANEL)
+            if host is not None:
+                host.OpenMatchPost(board)
+        except Exception:
+            logger.exception("Could not open the match post for board {}", board)
+
     # ── the set selection ────────────────────────────────────────────────
 
     def ShowSetSelection(self, board):

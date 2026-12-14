@@ -35,6 +35,7 @@ const DEFAULT_KEYS = {
     swap_teams: "Ctrl+Shift+X",
     refresh_phase_group: "Ctrl+Shift+T",
     apply_changes: "Ctrl+Shift+A",
+    post_match: "Ctrl+Alt+T",
 };
 const DEFAULTS = {
     general: {
@@ -345,6 +346,16 @@ test("no key is no shortcut", async () => {
     expect(within(row).getByLabelText(i18n.t("settings_hotkey_current", {
         label: i18n.t("settings_hotkey_action_swap_teams")})))
         .toHaveTextContent(i18n.t("settings_hotkey_none"));
+});
+
+test("the current matchup hotkey defaults to Ctrl+Alt+T and can be changed", async () => {
+    await renderPage();
+    const row = hotkeyRow("post_match");
+    expect(row).toHaveTextContent("Ctrl+Alt+T");
+    pickIn(row, i18n.t("settings_hotkey_key"), "B");
+    fireEvent.click(hotkeySave(row, "post_match"));
+    await settle();
+    expect(writes("hotkeys")).toEqual([{keys: {post_match: "Ctrl+Alt+B"}}]);
 });
 
 test("a hotkey's Default button saves its default", async () => {

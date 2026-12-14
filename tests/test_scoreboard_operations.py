@@ -1043,6 +1043,24 @@ def test_the_load_set_hotkey_opens_the_active_boards_window_only(
     assert opened == [1, 2]
 
 
+def test_post_match_hotkey_asks_score_for_the_active_board(autonaApp, monkeypatch):
+    from types import SimpleNamespace
+
+    from src.AutonaHotkeys import AutonaHotkeys
+    from src.AutonaShellOperations import AutonaShellOperations
+    from src.core.Actions import AutonaActions
+
+    asked = []
+    host = SimpleNamespace(OpenMatchPost=asked.append)
+    window = SimpleNamespace(OpenPanel=lambda panel: host if panel == "scoreboard" else None)
+    monkeypatch.setattr(AutonaShellOperations.instance, "_parent", window)
+    for board in (1, 2, 3):
+        with patch.object(AutonaActions.instance, "ActiveBoard", return_value=board):
+            AutonaHotkeys.signals.post_match.emit()
+            autonaApp.settle()
+    assert asked == [1, 2, 3]
+
+
 def test_the_load_set_hotkey_opens_the_score_pages_dialog(
         autonaApp, monkeypatch):
     """ADR-005 S4ab-2: Ctrl+Shift+O has the main window show SCORE

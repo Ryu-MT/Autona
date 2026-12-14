@@ -24,11 +24,13 @@ import {getWithRetry} from "./requests";
 
 type Navigate = (to: string, options?: {replace?: boolean}) => void;
 type OpenScoreSets = (board: number) => void;
+type PrepareMatchPost = (board: number) => string | null;
 
 export interface PanelShellApi {
     navigate(panel: string): void;
     refresh(): void;
     openScoreSets(board: number): void;
+    prepareMatchPost: PrepareMatchPost;
     shellResult(id: string, result: ShellResult): void;
     shellState(state: ShellState): void;
 }
@@ -99,6 +101,23 @@ export function openScoreSets(board: number): void {
     }
     // The newest one only.
     pendingScoreSets = board;
+}
+
+// A hotkey can arrive while the router is mounting SCORE. null asks the
+// desktop to wait, "" ends the request without opening the composer.
+let matchPostReceiver: PrepareMatchPost | null = null;
+
+export function registerMatchPostReceiver(receiver: PrepareMatchPost): () => void {
+    matchPostReceiver = receiver;
+    return () => {
+        if (matchPostReceiver === receiver) {
+            matchPostReceiver = null;
+        }
+    };
+}
+
+export function prepareMatchPost(board: number): string | null {
+    return matchPostReceiver?.(board) ?? null;
 }
 
 export function navigateToPanel(panel: string): void {
@@ -380,6 +399,7 @@ export function installPanelShellApi(): void {
         navigate: navigateToPanel,
         refresh: requestFullState,
         openScoreSets,
+        prepareMatchPost,
         shellResult: receiveShellResult,
         shellState: receiveShellState,
     };

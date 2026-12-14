@@ -370,8 +370,9 @@ Header / CurrentSet / Team / Player / SetScore / CharSelector / UpcomingSets / C
 | Ctrl+Shift+O | アクティブボード（1v1 / チーム）のセット選択ウィンドウを開く。クルーでは何もしない |
 | Ctrl+Shift+P | フェーズグループ更新 |
 | Ctrl+Shift+L | 反映（apply changes） |
+| Ctrl+Alt+T | 現在の対戦カードをツイートする。SCORE の「Xに投稿する」と同じ内容で投稿画面を開き、送信は X で行う |
 
-設定から再割り当て可能。
+設定から再割り当て可能。Ctrl+Alt+T をすでにほかの操作に割り当てている場合は、既存の設定を優先する。
 
 ---
 

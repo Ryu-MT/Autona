@@ -942,6 +942,7 @@
     "settings_hotkey_action_swap_teams": "Swap teams",
     "settings_hotkey_action_refresh_phase_group": "Reload Top 8 from Start.gg",
     "settings_hotkey_action_apply_changes": "Apply changes",
+    "settings_hotkey_action_post_match": "Post the current matchup to X",
     "settings_hotkey_ctrl": "Ctrl",
     "settings_hotkey_alt": "Alt",
     "settings_hotkey_shift": "Shift",
