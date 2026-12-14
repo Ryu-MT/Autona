@@ -1064,6 +1064,18 @@ describe("the review screen", () => {
         return review;
     };
 
+    test("an OCR alias is proposed without writing, then saved on confirmation", async () => {
+        const result = {p1: "MARCOS/MarcosJP", p2: "Delta", s1: 1, s2: 0};
+        installJob({...SETS, unused_sets: [result],
+            games_ocr: [{}, {names: {Delta: 1, marcos: 0.9}}]});
+        const review = await open(2);
+        await screen.findByText(i18n.t("archive_name_proposal"));
+        expect(puts()).toEqual([]);
+        fireEvent.keyDown(review, {key: "Enter"});
+        await saved();
+        expect(puts()).toEqual([{sets: {2: {set: result, confirmed: true}}}]);
+    });
+
     test("I / O set IN / OUT where the video is, Enter confirms and moves on",
          async () => {
         const review = await open(1);

@@ -1356,6 +1356,7 @@
     "archive_detail_pick": "Select a set to see its details",
     "archive_detail_games": "Games",
     "archive_detail_name_match": "Name match",
+    "archive_name_proposal": "Suggested from alternate player names. Confirm to assign this result.",
     "archive_detail_corrected": "Scoreboard corrections",
     "archive_detail_reason": "Reason for review",
     "archive_detail_review_block": "Block to review",

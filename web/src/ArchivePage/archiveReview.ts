@@ -51,6 +51,7 @@ export const END_MARGIN = 0.05;
 // removed, its characters' colours and what the review changed (the list,
 // the details and the timeline draw this).
 export interface ReviewedRow extends SetRow {
+    proposed?: boolean;
     confirmed: boolean;
     rangeEdited: boolean;
     setEdited: boolean;

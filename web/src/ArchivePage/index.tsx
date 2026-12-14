@@ -103,6 +103,7 @@ import {
     readReview,
     removedRows,
     reviewedRows,
+    resultTitle,
     sameResult,
     withConfirmed,
     withEdge,
@@ -113,6 +114,7 @@ import {
     withSkin,
 } from "./archiveReview";
 import Preview from "./Preview";
+import {proposals, readTags} from "./archiveNames";
 import Timeline from "./Timeline";
 import Templates, {TemplateLine} from "./Templates";
 import {Template, TemplateEntry} from "./archiveTemplates";
@@ -742,6 +744,9 @@ function SetDetails({row, original, sets, source, thumb, skinTables, onSeek,
                     ✓ {i18n.t("archive_confirmed_badge")}
                 </Typography>
             ) : null}
+            {row.proposed ? (
+                <Note color={tokens.gold}>{i18n.t("archive_name_proposal")}</Note>
+            ) : null}
             {edit ? <AssignSelect row={row} edit={edit}/> : null}
             {row.title && !row.setEdited ? (
                 <Field label={i18n.t("archive_detail_title")}>
@@ -1215,11 +1220,40 @@ function SetsView({job, sets, setNo, onSetNo, readOnly, shell, onAct, templates,
     const done = job.state === "done";
     const editable = !readOnly && done && review !== null;
 
+    const [matches, setMatches] = React.useState(new Map<number, SetResult>());
+    const [dismissed, setDismissed] = React.useState(new Set<number>());
+    React.useEffect(() => {
+        let live = true;
+        setDismissed(new Set());
+        setMatches(new Map());
+        if (done && !readOnly && sets.unused_sets?.length) {
+            readTags(sets).catch(() => new Map<string, string[]>()).then((readings) => {
+                if (live) {
+                    setMatches(proposals(sets, readings));
+                }
+            });
+        }
+        return () => { live = false; };
+    }, [sets, done, readOnly]);
+
     const {shown, removed} = React.useMemo(() => {
         const reviewed = reviewedRows(sets.sets, review ?? EMPTY_REVIEW);
+        if (editable && matches.size) {
+            const held = holders(reviewed, null);
+            for (const r of reviewed) {
+                const result = matches.get(r.no);
+                if (result && !r.removed && !r.confirmed && !r.set && !r.setEdited
+                    && !dismissed.has(r.no) && !held.has(canonical(result))) {
+                    r.set = result;
+                    r.title = resultTitle(result);
+                    r.proposed = true;
+                    r.needs_review = true;
+                }
+            }
+        }
         return {shown: {...sets, sets: keptRows(reviewed)},
                 removed: removedRows(reviewed)};
-    }, [sets, review]);
+    }, [sets, review, matches, dismissed, editable]);
     const rows = filterSets(shown.sets, filter) as ReviewedRow[];
     // A removed set is not selected (nor edited).
     const row = shown.sets.find((r) => r.no === setNo) ?? null;
@@ -1409,6 +1443,8 @@ function SetsView({job, sets, setNo, onSetNo, readOnly, shell, onAct, templates,
     const setEdge = (edge: "start" | "end", t: number) => {
         change((current, set) => withEdge(current, set, edge, t, videoEnd));
     };
+    const acceptProposal = (current: Review, set: SetRow) =>
+        row?.proposed && row.set ? withResult(current, set, row.set) : current;
     // Confirm the selected set and go to the next one not confirmed; or
     // take a confirmation back (staying there) -> the set picked, or null.
     const confirm = (): number | null => {
@@ -1416,7 +1452,7 @@ function SetsView({job, sets, setNo, onSetNo, readOnly, shell, onAct, templates,
             return null;
         }
         const next = change((current, set) =>
-            withConfirmed(current, set, !row.confirmed));
+            withConfirmed(acceptProposal(current, set), set, !row.confirmed));
         if (next !== null && !row.confirmed) {
             // A confirmed set no longer asks for review, so the "review"
             // filter drops it: the next one is looked for from its place
@@ -1577,14 +1613,18 @@ function SetsView({job, sets, setNo, onSetNo, readOnly, shell, onAct, templates,
         },
         onEdge: (edge) => setEdge(edge, position()),
         onResetRange: () => change(withRangeReset),
-        onAssign: (result) => change((current, set) =>
-            withResult(current, set, result)),
+        onAssign: (result) => change((current, set) => {
+            if (!result) {
+                setDismissed((old) => new Set(old).add(set.no));
+            }
+            return withResult(current, set, result);
+        }),
         onConfirm: confirm,
         onRemove: remove,
         onSkin: (side, codename, skin) => change((current, set) =>
-            withSkin(current, set, side, codename, skin)),
+            withSkin(acceptProposal(current, set), set, side, codename, skin)),
         candidates: candidates(sets),
-        held: holders(shown.sets, setNo),
+        held: holders(shown.sets.filter((r) => !r.proposed), setNo),
     } : undefined;
     const shownView = row === null ? "all" : view;
     return (
