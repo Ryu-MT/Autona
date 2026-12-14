@@ -264,6 +264,7 @@ EXPECTED_API_V1_ROUTES = [
     # The settings page (ADR-005 S4ae).
     ('/api/v1/settings', 'api_v1.get_settings', 'GET,HEAD,OPTIONS'),
     ('/api/v1/settings/general', 'api_v1.settings_general_update', 'OPTIONS,PATCH'),
+    ('/api/v1/settings/post-template', 'api_v1.settings_post_template_update', 'OPTIONS,PATCH'),
     ('/api/v1/settings/hotkeys', 'api_v1.settings_hotkeys_update', 'OPTIONS,PATCH'),
     ('/api/v1/settings/language', 'api_v1.settings_language_update', 'OPTIONS,PATCH'),
     ('/api/v1/settings/network', 'api_v1.settings_network_update', 'OPTIONS,PATCH'),
@@ -899,8 +900,8 @@ def test_the_classification_follows_the_rules():
     assert sum(k == WebAccess.WRITE
                for k in WebAccess.EVENT_ACCESS.values()) == 26
     assert sum(access[e] == WebAccess.WRITE
-               for _r, e, _m in EXPECTED_API_V1_ROUTES) == 78
-    assert len(EXPECTED_API_V1_ROUTES) == 169
+               for _r, e, _m in EXPECTED_API_V1_ROUTES) == 79
+    assert len(EXPECTED_API_V1_ROUTES) == 170
 
 
 def test_an_unknown_endpoint_or_event_is_guarded():

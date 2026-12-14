@@ -13,8 +13,9 @@ import ScorePanel from "./ScorePanel";
 import Team from "./Team";
 import {ExpandMore} from "@mui/icons-material";
 import {useTheme} from "@mui/material/styles";
-import {apiPost} from "../api";
-import {useApiAction} from "./Feedback";
+import {apiGetJson, apiPost} from "../api";
+import {showSnackbar, useApiAction} from "./Feedback";
+import socketConnection from "../websocketConnection";
 import {useSelector, useStore} from "react-redux";
 import {Grid} from "@mui/system";
 
@@ -26,11 +27,42 @@ import {Grid} from "@mui/system";
 export default function CurrentSet({scoreboardNumber, scoreSubmit}) {
     const [expanded, setExpanded] = React.useState(true);
 
-    // Only the board's own score subtree is subscribed; the tournament name and
-    // stream url are read when "post to X" is clicked.
     const store = useStore();
     /** @type {AutonaScoreInfo} */
     const score = useSelector(state => state.autonaState.autonaState?.score[scoreboardNumber]);
+    const tournament = useSelector(state => state.autonaState.autonaState?.tournamentInfo);
+    const stream = useSelector(state => state.autonaState.autonaState?.stream?.url);
+    const [post, setPost] = React.useState(undefined);
+    const [reads, reload] = React.useReducer(n => n + 1, 0);
+    React.useEffect(() => {
+        const socket = socketConnection.instance();
+        const pending = ({board}) => {
+            if (board === scoreboardNumber) reload();
+        };
+        socket.on("scoreboard_pending", pending);
+        socket.on("post_templates_changed", reload);
+        socket.on("connect", reload);
+        return () => {
+            socket.off("scoreboard_pending", pending);
+            socket.off("post_templates_changed", reload);
+            socket.off("connect", reload);
+        };
+    }, [scoreboardNumber]);
+    React.useEffect(() => {
+        // Preserve the standalone page's public text (including its pool,
+        // without handles) for stock settings and tokenless viewers.
+        let active = true;
+        setPost(undefined);
+        const timer = setTimeout(() => {
+            apiGetJson("/api/v1/scoreboards/" + scoreboardNumber + "/post?template=1")
+                .then(({data: {text, editor}}) => {
+                    const custom = editor.templates[scoreboardNumber] !== editor.defaults[scoreboardNumber]
+                        || Object.keys(editor.overrides).length > 0;
+                    if (active) setPost(custom ? text : null);
+                }).catch(() => { if (active) setPost(null); });
+        }, 200);
+        return () => { active = false; clearTimeout(timer); };
+    }, [scoreboardNumber, score, tournament, stream, reads]);
     const theme = useTheme();
     const isSmall = useMediaQuery(theme.breakpoints.down('lg'));
 
@@ -84,7 +116,11 @@ export default function CurrentSet({scoreboardNumber, scoreSubmit}) {
         parts.push("");
         if (streamUrl) parts.push(`\u{1F534}STREAM: ${streamUrl}`);
 
-        const text = parts.join("\n");
+        const text = post ?? parts.join("\n");
+        if (!text.trim()) {
+            showSnackbar(i18n.t("post_template_empty"), "warning");
+            return;
+        }
         const url = "https://twitter.com/intent/tweet?text=" + encodeURIComponent(text);
         window.open(url, "_blank");
     };
@@ -132,7 +168,8 @@ export default function CurrentSet({scoreboardNumber, scoreSubmit}) {
                         match={score.match}
                         bestOf={score.best_of}
                         action={
-                            <Button variant="outlined" size="small" onClick={postToX}>
+                            <Button variant="outlined" size="small" onClick={postToX}
+                                    disabled={post === undefined}>
                                 {i18n.t("post_to_x")}
                             </Button>
                         }

@@ -26,7 +26,7 @@ import traceback
 from collections import OrderedDict
 from urllib.parse import unquote
 
-from flask import Blueprint, Response, jsonify, request, send_file
+from flask import Blueprint, Response, current_app, jsonify, request, send_file
 from loguru import logger
 from werkzeug.exceptions import (
     ClientDisconnected, RequestEntityTooLarge, RequestedRangeNotSatisfiable)
@@ -745,7 +745,11 @@ def get_scoreboard_post(n):
     # values, 反映 or not, as the button reads them: guarded as
     # /pending is (PLAYERDB, S4x). Reading builds no board.
     validate_scoreboard(n)
-    return ok(data=WebOps.get_board_post(n), revision=current_revision())
+    editor = {} if request.args.get("template") == "1" else None
+    data = WebOps.get_board_post(n, editor)
+    if editor is not None:
+        data["editor"] = editor
+    return ok(data=data, revision=current_revision())
 
 
 @api_v1.route("/games")
@@ -2204,6 +2208,18 @@ def settings_general_update():
     if refusal is not None:
         _settings_refused(refusal)
     return ok(data=WebOps.get_settings()["general"])
+
+
+@api_v1.route("/settings/post-template", methods=["PATCH"])
+@write_op("settings.post-template", log_keys_only=True)
+def settings_post_template_update():
+    body = _json_body()
+    if set(body) != {"templates", "overrides"} or not WebOps.update_post_template(
+            body["templates"], body["overrides"]):
+        raise ApiError(INVALID_ARGUMENT, "invalid post templates or overrides", 400)
+    # Ask open score pages to refresh the post cached for window.open.
+    current_app.extensions["socketio"].emit("post_templates_changed", {})
+    return ok()
 
 
 @api_v1.route("/settings/network", methods=["PATCH"])

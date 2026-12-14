@@ -97,6 +97,45 @@ def saves(autonaApp, monkeypatch):
     return _fresh(monkeypatch)
 
 
+POST_TEMPLATE = f"{SETTINGS}/post-template"
+
+
+@pytest.mark.parametrize("target", ["1", "2", "3"])
+def test_post_template_save_read_and_reset(client, saves, target):
+    path = f"/api/v1/scoreboards/{target}/post"
+    original = client.get(path).get_json()["data"]
+    assert "editor" not in original
+    editor = client.get(path + "?template=1").get_json()["data"]["editor"]
+    assert editor["templates"] == editor["defaults"]
+    template = "速報\n{{tournament.name}}\n#Cup"
+    payload = {"templates": {**editor["templates"], target: template},
+               "overrides": {"tournament.name": "大会A"}}
+    assert client.patch(POST_TEMPLATE, json=payload).status_code == 200
+    assert saves[-1]["post_templates"]["templates"] == {target: template}
+    edited = client.get(path + "?template=1").get_json()["data"]
+    assert edited["editor"]["templates"][target] == template
+    assert edited["editor"]["fields"] == editor["fields"]
+    expected = "速報\n大会A\n#Cup"
+    assert edited["text"] == expected
+    assert client.get(path).get_json()["data"] == dict(original, text=expected)
+    payload = {"templates": {**editor["defaults"], target: "  \n"}, "overrides": {}}
+    assert client.patch(POST_TEMPLATE, json=payload).status_code == 200
+    assert client.get(path).get_json()["data"] == original
+
+
+@pytest.mark.parametrize("template,overrides", [
+    (None, {}), ("{{round", {}), ("{{team1.__class__}}", {}), ("a" * 8001, {}),
+    ("{{p1.details}}", {"channel.url": "javascript:void(0)"}),
+    ("{{p3.playerName}}", {}), ("{{team1.name}}", {}),
+    ("ok", {"unknown": ""}), ("ok", {"event.name": "one\ntwo"}),
+])
+def test_invalid_post_template_writes_nothing(client, saves, template, overrides):
+    response = client.patch(POST_TEMPLATE, json={
+        "templates": {"1": template, "2": "", "3": ""}, "overrides": overrides})
+    assert response.status_code == 400
+    assert not saves
+
+
 @pytest.fixture
 def lanServer(monkeypatch):
     """The token kept in the private settings, and the LAN names."""

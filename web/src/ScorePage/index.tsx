@@ -938,7 +938,7 @@ function ScoreContent() {
     // Read again soon after what it is made of changes.
     const postSeen = JSON.stringify([board, drawn, text(tournament?.tournamentName),
                                      text(tournament?.displayTournamentName),
-                                     streamUrl]);
+                                     text(tournament?.eventName), streamUrl]);
     postSeenRef.current = postSeen;
     React.useEffect(() => {
         schedulePost();
@@ -952,6 +952,12 @@ function ScoreContent() {
         setPostState("loading");
         readPost();
     }, [readPost]);
+
+    React.useEffect(() => {
+        const socket = socketConnection.instance();
+        socket.on("post_templates_changed", readPostAgain);
+        return () => { socket.off("post_templates_changed", readPostAgain); };
+    }, [readPostAgain]);
 
     // One click: the composer opens in it (its permission lasts only that
     // long), with the text read ahead. Boards 1/2 copy the match thumbnail,
@@ -976,6 +982,10 @@ function ScoreContent() {
         }
         if (postMissing.current.length > 0) {
             setMissing(postMissing.current);
+            return;
+        }
+        if (!postText.current.trim()) {
+            showSnackbar(i18n.t("post_template_empty"), "warning");
             return;
         }
         const n = boardRef.current;

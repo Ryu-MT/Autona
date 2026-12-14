@@ -2480,6 +2480,7 @@ _BODIES = {
     # re-registered with the OS (tests/test_api_v1_settings.py does that
     # with a stub).
     "api_v1.settings_general_update": {"profanity_filter": True},
+    "api_v1.settings_post_template_update": {"templates": {"1": "", "2": "", "3": ""}, "overrides": {}},
     "api_v1.settings_network_update": {"port": 5107},
     "api_v1.settings_language_update": {"program": "default"},
     "api_v1.settings_hotkeys_update": {"keys": {}},

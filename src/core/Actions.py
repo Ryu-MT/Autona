@@ -76,6 +76,7 @@ from types import MappingProxyType
 
 from loguru import logger
 
+from . import PostTemplate
 from . import StateSchema as schema
 from .CrewBattleService import CrewBattleService
 from .DictHelper import deep_clone
@@ -1576,7 +1577,7 @@ class AutonaActions:
 
     # ── the X post (ADR-005 S4x) ──────────────────────────────────────────
 
-    def PostText(self, board):
+    def PostText(self, board, editor=None):
         """Board `board`'s (1/2) X post: (its text, what is missing for it),
         read under one hold of the lock -- or None for any other board (the
         crew board's is CrewBattleService.PostText). `missing` is a list of
@@ -1612,17 +1613,33 @@ class AutonaActions:
             phase = text(StateManager.Get(f"score.{board}.phase") or "")
             match = text(StateManager.Get(f"score.{board}.match") or "")
             streamUrl = text(StateManager.Get("stream.url") or "")
+            pool = text(StateManager.Get(f"score.{board}.pool") or "")
+            event = text(StateManager.Get(
+                f"{schema.TOURNAMENT_INFO_ROOT}.{schema.TOURNAMENT_EVENT_NAME_KEY}") or "")
+            fields = PostTemplate.Common(tournament, event, phase, match, pool, streamUrl)
             teams = {}
+            slots = 0
             for team in (1, 2):
+                prefix = f"score.{board}.team.{team}"
+                score = StateManager.Get(f"{prefix}.score") or 0
+                side = f"p{team}" if board == 1 else f"team{team}"
+                fields[f"{side}.score"] = score
+                if board == 2:
+                    fields[f"{side}.name"] = StateManager.Get(f"{prefix}.teamName") or ""
                 roster = StateManager.Get(f"score.{board}.team.{team}.player")
                 entries = []
+                names = []
                 for key in ordered(roster if isinstance(roster, dict) else ()):
                     slot = roster.get(key)
                     if not isinstance(slot, dict):
                         continue
+                    number = self._asInt(key, 0)
+                    if 1 <= number <= self.MAX_PLAYERS_PER_TEAM:
+                        slots = max(slots, number)
                     name = text(slot.get(schema.PLAYER_TAG_KEY) or "").strip()
                     if not name:
                         continue
+                    names.append(name)
                     picks = slot.get("character")
                     picks = picks if isinstance(picks, dict) else {}
                     characters = []
@@ -1635,18 +1652,37 @@ class AutonaActions:
                     twitter = text(
                         slot.get(schema.PLAYER_TWITTER_KEY) or "").strip()
                     seed = slot.get(schema.PLAYER_SEED_KEY)
+                    handle = twitter.lstrip("@").strip()
                     entry = name
-                    if twitter:
-                        # Normalized to an @handle so the post mentions it.
-                        handle = twitter.lstrip("@").strip()
-                        if handle:
-                            entry += f" @{handle}"
+                    if handle:
+                        entry += f" @{handle}"
                     if characters:
                         entry += f"({'/'.join(characters)})"
                     if seed:
                         entry += f" [Seed:{seed}]"
                     entries.append(entry)
+                    # Keep the scoreboard slot number even if earlier slots are empty.
+                    if not 1 <= number <= (1 if board == 1 else self.MAX_PLAYERS_PER_TEAM):
+                        continue
+                    sponsor = text(slot.get(schema.PLAYER_SPONSOR_KEY) or "").strip()
+                    player = side if board == 1 else f"{side}.player{number}"
+                    if board == 1:
+                        fields[f"{player}.playerName"] = name
+                        fields[f"{player}.team"] = sponsor
+                    else:
+                        fields[f"{player}.name"] = name
+                        fields[f"{player}.sponsor"] = sponsor
+                        fields[f"{player}.details"] = entry
+                    fields.update({
+                        f"{player}.displayName": f"{sponsor} | {name}" if sponsor else name,
+                        f"{player}.twitterID": f"@{handle}" if handle else "",
+                        f"{player}.character": "/".join(characters),
+                        f"{player}.seed": seed or "",
+                    })
                 teams[team] = entries
+                fields[f"{side}.details"] = " / ".join(entries) or "???"
+                if board == 2:
+                    fields[f"{side}.names"] = " / ".join(names)
 
         missing = []
         if not teams[1]:
@@ -1656,20 +1692,7 @@ class AutonaActions:
         if not (phase.strip() or match.strip()):
             missing.append(CrewBattleService.POST_MISSING_ROUND)
 
-        roundLine = f"[{phase}]" if phase else ""
-        if match:
-            roundLine = f"{roundLine} - {match}" if roundLine else match
-
-        parts = []
-        if tournament:
-            parts.append(tournament)
-        if roundLine:
-            parts.append(roundLine)
-        parts.extend(["", " / ".join(teams[1]) or "???", "vs",
-                      " / ".join(teams[2]) or "???", ""])
-        if streamUrl:
-            parts.append(f"\U0001f534STREAM: {streamUrl}")
-        return "\n".join(parts), missing
+        return PostTemplate.Board(board, fields, editor, slots), missing
 
     # ── best of ──────────────────────────────────────────────────────────
 

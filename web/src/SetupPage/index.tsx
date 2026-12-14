@@ -6,7 +6,8 @@ import {usePanelShell} from "../PanelShell/context";
 import {useReport} from "../AppShell/parts";
 import {EventContent} from "../EventPage";
 import {StreamContent} from "../StreamPage";
-import {FormatCard} from "./FormatCard";
+import {FormatCard, useNoticedFormat} from "./FormatCard";
+import {PostTemplateCard} from "./PostTemplateCard";
 import {ModsSwitch} from "./ModsSwitch";
 
 // The 事前設定 panel as a React page, /web/setup: what is set before a
@@ -21,6 +22,7 @@ import {ModsSwitch} from "./ModsSwitch";
 
 function SetupContent() {
     const {language} = usePanelShell();
+    const [format, reread] = useNoticedFormat();
     const report = useReport(
         React.useCallback((message, severity = "error") =>
             showSnackbar(message, severity), []),
@@ -39,13 +41,14 @@ function SetupContent() {
         <Box component="main"
              sx={{minHeight: "100vh", bgcolor: "background.default", p: 2}}>
             <Stack spacing={2} sx={{maxWidth: 720, mx: "auto"}}>
-                <EventContent formatCard={<FormatCard report={report}/>}
+                <EventContent formatCard={<FormatCard report={report} read={format} reread={reread}/>}
                               modsSwitch={<ModsSwitch report={report}/>}/>
                 <Typography variant="subtitle2" component="h2"
                             color="text.secondary" sx={{pt: 1}}>
                     {i18n.t("setup_stream_heading")}
                 </Typography>
                 <StreamContent/>
+                <PostTemplateCard activeBoard={format?.board ?? 1}/>
             </Stack>
         </Box>
     );
