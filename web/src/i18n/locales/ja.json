@@ -1353,6 +1353,7 @@
     "archive_detail_pick": "セットを選ぶと詳細が出ます",
     "archive_detail_games": "ゲーム数",
     "archive_detail_name_match": "名前の一致",
+    "archive_name_proposal": "選手名の別表記から推定しました。確定するとこの試合を割り当てます。",
     "archive_detail_corrected": "スコアボード補正",
     "archive_detail_reason": "要確認の理由",
     "archive_detail_review_block": "要確認の区間",
