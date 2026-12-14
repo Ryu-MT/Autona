@@ -1,9 +1,38 @@
-import {proposals} from "./archiveNames";
+import {proposals, readTags} from "./archiveNames";
 
 const result = {p1: "MARCOS／まるこす", p2: "ドラ右", s1: 2, s2: 1};
 const readings = new Map([["ドラ右", ["doramigi"]]]);
 const row = {no: 2, games: 3, seen_names: ["DoraMigi", "Ｍａｒｃｏｓ"]};
 const job = {sets: [row], unused_sets: [result]};
+
+test("the bundled reader receives a root-relative dictionary path and romanizes tags", async () => {
+    const init = jest.fn();
+    window.KuromojiAnalyzer = class {
+        constructor(options) { this.options = options; }
+    };
+    window.Kuroshiro = {default: class {
+        init = init;
+        convert(name) { return name === "ドラ右" ? "doramigi" : name; }
+    }};
+    const append = jest.spyOn(document.head, "appendChild").mockImplementation((script) => {
+        const file = new URL(script.src).pathname;
+        const contents = require("fs").readFileSync(
+            require("path").join(__dirname, "../../..", file));
+        const hash = require("crypto").createHash("sha384").update(contents).digest("base64");
+        expect(script.integrity.split(" ")).toContain("sha384-" + hash);
+        script.onload();
+        return script;
+    });
+    try {
+        const tags = await readTags(job);
+        expect(init.mock.calls[0][0].options.dictPath).toBe("/layout/include/kuromoji");
+        expect(proposals(job, tags).get(2)).toBe(result);
+    } finally {
+        append.mockRestore();
+        delete window.KuromojiAnalyzer;
+        delete window.Kuroshiro;
+    }
+});
 
 test("matches a whole alias in either order, preserving the official result", () => {
     expect(proposals(job, readings).get(2)).toBe(result);

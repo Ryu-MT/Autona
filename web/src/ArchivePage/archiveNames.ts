@@ -40,7 +40,9 @@ async function initReader(): Promise<Reader> {
         KuromojiAnalyzer: new (options: {dictPath: string}) => unknown;
     };
     const reader = new lib.Kuroshiro.default();
-    await reader.init(new lib.KuromojiAnalyzer({dictPath: include + "kuromoji"}));
+    // Kuromoji joins paths like file names: an absolute URL loses its
+    // second slash and repeats the host in the request path.
+    await reader.init(new lib.KuromojiAnalyzer({dictPath: "/layout/include/kuromoji"}));
     return reader;
 }
 
@@ -56,7 +58,8 @@ function fold(value: string): string {
 
 function parts(value: unknown): string[] {
     const name = tag(value);
-    return [name, ...name.split("/").map((p) => p.trim())].filter(Boolean);
+    return name.includes("/") ? [name, ...name.split("/").map((p) => p.trim())].filter(Boolean)
+        : [name].filter(Boolean);
 }
 
 type Readings = Map<string, string[]>;
@@ -94,7 +97,7 @@ export async function readTags(sets: SetsJson): Promise<Readings> {
 }
 
 function aliases(name: unknown, readings: Readings): Set<string> {
-    return new Set(parts(name).flatMap((p) => [p, ...readings.get(p) ?? []])
+    return new Set(parts(name).flatMap((p) => [p, ...(readings.get(p) ?? [])])
         .map(fold).filter(Boolean));
 }
 
