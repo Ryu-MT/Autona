@@ -5,6 +5,7 @@ import i18n from "../i18n/config";
 import {autonaStore} from "../redux/store";
 import {autonaStateSlice} from "../redux/autonaState";
 import ArchivePage from "./index";
+import * as audio from "./archiveAudio";
 
 jest.mock("../api", () => ({
     apiGetJson: jest.fn(),
@@ -1406,6 +1407,41 @@ describe("the review screen", () => {
             .toBeUndefined();
         expect(screen.queryByTestId("archive-detected-range")).toBeNull();
         expect(screen.getByTestId("archive-save-state").textContent).toBe("");
+    });
+
+    test("listening to a suggested OUT does not edit the review until applied", async () => {
+        const scan = jest.spyOn(audio, "scanTail").mockResolvedValue(211.35);
+        try {
+            await open(1);
+            const click = (key) => fireEvent.click(screen.getByRole("button", {name: i18n.t(key)}));
+            click("archive_tail_scan");
+            await screen.findByText(i18n.t("archive_tail_apply"));
+            expect(scan).toHaveBeenCalledWith(expect.stringContaining("/video"),
+                                               210, 218, expect.anything());
+            click("archive_tail_listen");
+            expect(screen.getByTestId("archive-video").currentTime).toBeCloseTo(208.35);
+            expect(puts()).toEqual([]);
+            click("archive_tail_apply");
+            await saved();
+            expect(puts()).toEqual([{sets: {1: {end: 211.35}}}]);
+        } finally {
+            scan.mockRestore();
+        }
+    });
+
+    test("moving to another set cancels a scan and keeps manual extension available", async () => {
+        const scan = jest.spyOn(audio, "scanTail").mockReturnValue(new Promise(() => {}));
+        try {
+            await open(1);
+            fireEvent.click(screen.getByText(i18n.t("archive_tail_scan")));
+            fireEvent.click(screen.getByTestId("archive-set-2"));
+            expect(scan.mock.calls[0][3].aborted).toBe(true);
+            fireEvent.click(screen.getByText(i18n.t("archive_tail_extend", {seconds: 2})));
+            await saved();
+            expect(puts()).toEqual([{sets: {2: {end: 412}}}]);
+        } finally {
+            scan.mockRestore();
+        }
     });
 
     test("I / O / Enter in the open list of results are the list's", async () => {
