@@ -117,6 +117,7 @@ import Timeline from "./Timeline";
 import Templates, {TemplateLine} from "./Templates";
 import {Template, TemplateEntry} from "./archiveTemplates";
 import WorkerInstall, {WorkerChips} from "./WorkerInstall";
+import CommentaryOut from "./CommentaryOut";
 
 // The Archive Clipper page (ADR-006 A1), /web/app/archive: starts a worker
 // job on a VOD, shows its progress and the sets it found. State is the
@@ -608,6 +609,9 @@ function Field({label, children}: {label: string; children: React.ReactNode}) {
 // the job's, each to one set: the others' are disabled), confirmed, the
 // set removed, or a character's colour on its thumbnail (A6).
 interface DetailEdits {
+    jobId: string;
+    onOut: (time: number) => void;
+    onListen: (time: number) => void;
     onEdge: (edge: "start" | "end") => void;
     onResetRange: () => void;
     onAssign: (result: SetResult | null) => void;
@@ -790,6 +794,11 @@ function SetDetails({row, original, sets, source, thumb, skinTables, onSeek,
                             </Button>
                         ) : null}
                     </Stack>
+                ) : null}
+                {edit ? (
+                    <CommentaryOut key={`${row.no}-${row.end}`} row={row} sets={sets}
+                                   jobId={edit.jobId} onApply={edit.onOut}
+                                   onListen={edit.onListen}/>
                 ) : null}
             </Field>
             <Field label={i18n.t("archive_detail_result")}>
@@ -1560,6 +1569,12 @@ function SetsView({job, sets, setNo, onSetNo, readOnly, shell, onAct, templates,
         followFocus.current = fromRow && picked !== null && picked !== setNo;
     };
     const edit: DetailEdits | undefined = editable ? {
+        jobId: job.id,
+        onOut: (t) => setEdge("end", t),
+        onListen: (t) => {
+            seek(t);
+            playerRef.current?.play();
+        },
         onEdge: (edge) => setEdge(edge, position()),
         onResetRange: () => change(withRangeReset),
         onAssign: (result) => change((current, set) =>
