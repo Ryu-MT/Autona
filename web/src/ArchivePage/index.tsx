@@ -2,6 +2,7 @@ import React from "react";
 import {useSelector} from "react-redux";
 import {
     Alert,
+    Autocomplete,
     Box,
     Button,
     Chip,
@@ -619,36 +620,53 @@ interface DetailEdits {
     held: Map<string, number>;
 }
 
+function searchName(name: string | null | undefined): string {
+    return (name ?? "").normalize("NFKC").toLowerCase()
+        .replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 96));
+}
+
 function AssignSelect({row, edit}: {row: ReviewedRow; edit: DetailEdits}) {
+    // Use stable indices into the full list, including when two rounds
+    // have identical labels. -1 is the explicit "no result" choice.
     const index = row.set ? edit.candidates.findIndex(
         (c) => sameResult(c, row.set)) : -1;
-    const label = i18n.t("archive_detail_assign");
+    const holder = (i: number) => i < 0 ? undefined
+        : edit.held.get(canonical(edit.candidates[i]));
     return (
-        <FormControl size="small" fullWidth sx={{mt: 1}}>
-            <InputLabel id="archive-assign-label">{label}</InputLabel>
-            <Select labelId="archive-assign-label" label={label}
-                    data-testid="archive-assign"
-                    value={index >= 0 ? String(index) : "none"}
-                    onChange={(event) => {
-                        const value = String(event.target.value);
-                        edit.onAssign(value === "none" ? null
-                            : edit.candidates[Number(value)] ?? null);
-                    }}>
-                <MenuItem value="none">{i18n.t("archive_detail_assign_none")}</MenuItem>
-                {edit.candidates.map((candidate, i) => {
-                    const holder = edit.held.get(canonical(candidate));
-                    return (
-                        <MenuItem key={i} value={String(i)}
-                                  disabled={holder !== undefined}>
-                            {unusedText(candidate)}
-                            {holder !== undefined
-                                ? ` ${i18n.t("archive_detail_assign_taken",
-                                             {no: holder})}` : ""}
-                        </MenuItem>
-                    );
-                })}
-            </Select>
-        </FormControl>
+        <Autocomplete<number, false, true>
+            key={row.no} data-testid="archive-assign" size="small" fullWidth
+            sx={{mt: 1}} value={index} disableClearable selectOnFocus
+            options={[-1, ...edit.candidates.map((_, i) => i)]}
+            getOptionKey={(i) => i}
+            getOptionDisabled={(i) => holder(i) !== undefined}
+            getOptionLabel={(i) => {
+                if (i < 0) {
+                    return i18n.t("archive_detail_assign_none");
+                }
+                const no = holder(i);
+                return unusedText(edit.candidates[i]) + (no === undefined ? ""
+                    : " " + i18n.t("archive_detail_assign_taken", {no}));
+            }}
+            filterOptions={(options, {inputValue}) => {
+                const words = searchName(inputValue).split(/\s+/).filter(Boolean);
+                if (!words.length) {
+                    return options;
+                }
+                return options.filter((i) => {
+                    if (i < 0) {
+                        return false;
+                    }
+                    const {p1, p2} = edit.candidates[i];
+                    const names = [searchName(p1), searchName(p2)];
+                    return words.every((word) => names.some((s) => s.includes(word)));
+                });
+            }}
+            noOptionsText={i18n.t("archive_search_empty")}
+            onChange={(_, i) => edit.onAssign(i < 0 ? null : edit.candidates[i])}
+            renderInput={(params) => (
+                <TextField {...params} label={i18n.t("archive_detail_assign")}
+                           helperText={i18n.t("archive_search_help")}/>
+            )}/>
     );
 }
 

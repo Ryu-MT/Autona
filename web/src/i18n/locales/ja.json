@@ -1431,6 +1431,8 @@
     "archive_detail_assign": "割り当てる結果",
     "archive_detail_assign_none": "結果なし（タイトルなしで書き出し）",
     "archive_detail_assign_taken": "（セット #{{no}}）",
+    "archive_search_help": "選手名の一部で検索。空白で区切ると両選手を検索できます。",
+    "archive_search_empty": "該当する試合がありません",
     "archive_detail_set_in": "ここを IN に (I)",
     "archive_detail_set_out": "ここを OUT に (O)",
     "archive_detail_reset_range": "元に戻す",

@@ -1435,6 +1435,8 @@
     "archive_detail_assign": "Result given",
     "archive_detail_assign_none": "No result (exported without a title)",
     "archive_detail_assign_taken": "(set #{{no}})",
+    "archive_search_help": "Search by part of a player name. Separate two names with a space.",
+    "archive_search_empty": "No matching sets",
     "archive_detail_set_in": "IN here (I)",
     "archive_detail_set_out": "OUT here (O)",
     "archive_detail_reset_range": "Reset",
