@@ -21,7 +21,7 @@ import {useStateField} from "../PanelShell/useStateField";
 import {useStateChoice} from "../PanelShell/useStateChoice";
 import {canCopyImage, copyImage, copyText} from "../PanelShell/clipboard";
 import {usePanelShell} from "../PanelShell/context";
-import {IMAGE_UPLOAD_ACCEPT} from "../PanelShell/imageUpload";
+import {IMAGE_UPLOAD_ACCEPT, orgImagePath} from "../PanelShell/imageUpload";
 import {showSnackbar} from "../ScoreboardPage/Feedback";
 import {ChannelDialog, ChannelForm, ConfirmDialog} from "./Dialogs";
 import {titleIsAuto, typedTitleWins} from "./titleRule";
@@ -236,8 +236,6 @@ function OrgImageRow({kind, label, version, width, height, upload}: {
     upload: (kind: OrgKind, file: File) => void;
 }) {
     const input = React.useRef<HTMLInputElement>(null);
-    const file = kind === "icon" ? "stream_org_icon.png"
-        : "stream_org_thumbnail.png";
     return (
         <Stack direction="row" spacing={2} alignItems="center">
             <Box
@@ -248,7 +246,7 @@ function OrgImageRow({kind, label, version, width, height, upload}: {
             >
                 {version > 0 ? (
                     <Box component="img" alt={label}
-                         src={`${BASE_URL}/layout/${file}?v=${version}`}
+                         src={BASE_URL + orgImagePath(kind, version)}
                          sx={{maxWidth: "100%", maxHeight: "100%"}}/>
                 ) : (
                     <Typography variant="caption" color="text.secondary">

@@ -13,6 +13,7 @@ import {
     apiDelete,
     apiErrorCode,
     apiErrorStatus,
+    apiGetBlob,
     apiPatch,
     apiPost,
     apiPut,
@@ -29,6 +30,7 @@ import {
 import {
     IMAGE_UPLOAD_MAX_BYTES,
     UPLOAD_TIMEOUT_MS,
+    orgImagePath,
     readDataUrl,
 } from "../PanelShell/imageUpload";
 import {ColorKind} from "../CommentaryPage/SideCards";
@@ -69,6 +71,7 @@ interface Envelope<T> {
 }
 
 interface EventState {
+    stream?: {orgIconVersion?: number};
     tournamentInfo?: Partial<Record<keyof InfoFields, unknown>> & {
         themeColor?: string;
         accentColor?: string;
@@ -378,7 +381,10 @@ export function EventContent({formatCard, modsSwitch}: {
 
     // ── the icon / banner ──
 
-    const upload = React.useCallback((kind: MediaKind, file: File) => {
+    const orgIconVersion = version(state.stream?.orgIconVersion);
+    const [applyingOrgIcon, setApplyingOrgIcon] = React.useState(false);
+
+    const upload = React.useCallback((kind: MediaKind, file: Blob) => {
         const tooLarge = () => i18n.t("stream_org_too_large",
                                       {max: IMAGE_UPLOAD_MAX_BYTES / 1024 / 1024});
         if (file.size > IMAGE_UPLOAD_MAX_BYTES) {
@@ -399,12 +405,24 @@ export function EventContent({formatCard, modsSwitch}: {
         };
         // Not one of the queued writes (up to a minute on the LAN): the
         // preview follows the version the import publishes.
-        withDeadline(async () => apiPut(`/api/v1/tournament/media/${kind}`,
-                                        {image: await readDataUrl(file)},
-                                        {timeoutMs: UPLOAD_TIMEOUT_MS}),
-                     UPLOAD_TIMEOUT_MS)
+        return withDeadline(async () => apiPut(
+            `/api/v1/tournament/media/${kind}`,
+            {image: await readDataUrl(file)},
+            {timeoutMs: UPLOAD_TIMEOUT_MS}), UPLOAD_TIMEOUT_MS)
             .catch((error: unknown) => report(error, refusal));
     }, [report]);
+
+    const applyOrgIcon = React.useCallback(async () => {
+        setApplyingOrgIcon(true);
+        try {
+            const icon = await apiGetBlob(orgImagePath("icon", orgIconVersion));
+            await upload("icon", icon);
+        } catch (error) {
+            report(error, () => i18n.t("event_media_org_icon_failed"));
+        } finally {
+            setApplyingOrgIcon(false);
+        }
+    }, [orgIconVersion, report, upload]);
 
     const fetchMedia = React.useCallback(() => {
         // Accepted (202): the run reports itself in tournamentInfo.media.
@@ -511,6 +529,8 @@ export function EventContent({formatCard, modsSwitch}: {
                 hivee={isHiveeEventUrl(url)}
                 upload={upload}
                 fetch={fetchMedia}
+                applyOrgIcon={orgIconVersion > 0 ? applyOrgIcon : undefined}
+                applyingOrgIcon={applyingOrgIcon}
                 reset={resetMedia}
             />
         </>
