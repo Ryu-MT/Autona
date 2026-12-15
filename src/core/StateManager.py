@@ -812,14 +812,16 @@ class StateManager:
         return None
 
     @staticmethod
-    def _revertHeldSubtrees(snapshot, published=None):
-        # Rewind every dirty held subtree inside `snapshot` (a clone of the
-        # live state) to its last committed value so pending edits never
+    def _revertHeldSubtrees(snapshot, published=None, *, only=None):
+        # Rewind dirty held subtrees in a snapshot (or just one in the live
+        # state for DiscardHeld) to their committed values so edits never
         # reach the broadcast/export path. `published`: {prefix: [dot
         # paths]} that partial commits publish while other keys of the
         # prefix stay pending (_takenLive) -- taken live, on top of the
         # committed value.
         for prefix in StateManager.heldPrefixes:
+            if only is not None and prefix != only:
+                continue
             if not StateManager.heldKeys.get(prefix):
                 continue
             # Exempt sub-paths are published as they are written, so their
@@ -829,7 +831,7 @@ class StateManager:
                 value = deep_get(snapshot, dot, _MISSING)
                 if value is not _MISSING:
                     carried.append((dot, value))
-            # The clone's own subtree: replaced below, not changed.
+            # The target's own subtree: replaced below, not changed.
             live = deep_get(snapshot, prefix, _MISSING)
             committed = deep_get(StateManager.lastSavedState, prefix)
             if committed is None:
@@ -964,8 +966,8 @@ class StateManager:
 
     @staticmethod
     def _forgetRecordedKeys(prefix):
-        """Everything pending under `prefix` was published (a full commit, a
-        release): the recordings have nothing left to tell apart there.
+        """Everything pending under `prefix` was published or discarded:
+        the recordings have nothing left to tell apart there.
         Caller holds the lock."""
         for writes in StateManager._heldRecords:
             writes.mine.pop(prefix, None)
@@ -1031,6 +1033,30 @@ class StateManager:
                 StateManager._heldCommitted.add(prefix)
                 if StateManager.saveBlocked == 0:
                     StateManager.SaveState()
+
+    def DiscardHeld(prefix: str) -> bool:
+        """Restore one held editor from the published view, keeping the hold.
+
+        Nothing goes into changedKeys. Only the editor and its dirty flag
+        need a notification. An apply queued inside a save block must not
+        pick up edits made after this discard.
+        """
+        with StateManager.lock:
+            if (prefix not in StateManager.heldPrefixes
+                    or not StateManager.heldKeys.get(prefix)):
+                return False
+            StateManager._revertHeldSubtrees(StateManager.state, only=prefix)
+            StateManager.heldKeys.pop(prefix)
+            StateManager._commitPrefixes.discard(prefix)
+            StateManager._commitWritten.pop(prefix, None)
+            StateManager._forgetRecordedKeys(prefix)
+            StateManager._pruneRecords()
+            StateManager._takenLive.pop(prefix, None)
+            StateManager._heldTouched.add(prefix)
+            StateManager._heldCommitted.add(prefix)
+            if StateManager.saveBlocked == 0:
+                StateManager.SaveState()
+            return True
 
     def HasPendingChanges(prefix: str) -> bool:
         with StateManager.lock:

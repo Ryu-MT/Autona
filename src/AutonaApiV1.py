@@ -3863,6 +3863,15 @@ def clear(n):
     return ok(revision=current_revision())
 
 
+@api_v1.route("/scoreboards/<int:n>:discard", methods=["POST"])
+@write_op("discard")
+def discard_changes(n):
+    require_board_12(n)
+    _require_confirm(_json_body())
+    WebOps.discard_changes(n)
+    return ok(revision=current_revision())
+
+
 @api_v1.route("/scoreboards/<int:n>:reset-all", methods=["POST"])
 @write_op("reset-all")
 def reset_all(n):

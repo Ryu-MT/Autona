@@ -449,7 +449,7 @@ class Window(QMainWindow):
         # noise of a "can't auto-install" dialog at every launch.
         if getattr(sys, "frozen", False):
             AutonaUpdater.instance.CheckForUpdates(silent=True)
-        AutonaHotkeys.instance.UiMounted(self)
+        AutonaHotkeys.instance.UiMounted(self, discardScore=host.DiscardScoreChanges)
         # NOTE: Ctrl+Shift+P (refresh_phase_group) is routed to the core Top 8
         # import by AutonaHotkeys.ConnectActions() (bootstrap_gui(), ADR-005
         # S3e-8); the Top 8 page (React since S4i) renders what it wrote.

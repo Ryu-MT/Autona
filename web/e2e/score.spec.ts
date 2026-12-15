@@ -65,6 +65,7 @@ test("a tag typed on the page reaches the state and the overlay", async ({page, 
     // The headless board is not held: there is no 反映.
     await expect(page.getByRole("button", {name: "Apply", exact: true}))
         .toHaveCount(0);
+    await expect(page.getByRole("button", {name: "Discard changes"})).toHaveCount(0);
 
     await tag.fill("E2E Player");
     await tag.blur();
@@ -144,6 +145,48 @@ for (const width of [600, 657, 1024, 1400]) {
         await noSideScroll(page);
     });
 }
+
+test("the desktop groups discard with reset and restores the published inputs", async ({page}) => {
+    // The headless server publishes immediately. Model the desktop's held
+    // inputs here, and exercise the actual discard route and built UI.
+    let dirty = true;
+    await page.route("**/api/v1/scoreboards/1/pending", async (route) => {
+        const response = await route.fetch();
+        const json = await response.json();
+        Object.assign(json.data, {held: true, dirty});
+        const right = json.data.board.team["2"];
+        right.score = dirty ? 2 : 1;
+        right.player["1"].name = dirty ? "" : "Bob";
+        await route.fulfill({response, json});
+    });
+    await page.route("**/api/v1/scoreboards/1:discard", async (route) => {
+        expect(route.request().postDataJSON()).toEqual({confirm: true});
+        dirty = false;
+        await route.continue();
+    });
+    await page.goto(serverUrl("/web/scoreboard?desktop=1&lng=ja"));
+    const discard = page.getByRole("button", {name: "変更を取り消す"});
+    const apply = page.getByRole("button", {name: "反映", exact: true});
+    const tag = page.getByRole("combobox", {name: "2Pプレイヤー名"});
+    const score = page.getByRole("textbox", {name: "チーム2のスコア"});
+    await expect(tag).toHaveValue("");
+    await expect(score).toHaveValue("2");
+    for (const width of [600, 1024]) {
+        await page.setViewportSize({width, height: 1000});
+        const reset = await boxOf(page.getByRole("button", {name: "すべての入力値をリセット"}));
+        const undo = await boxOf(discard);
+        const publish = await boxOf(apply);
+        expect(Math.abs(reset.y - undo.y)).toBeLessThan(2);
+        expect(undo.x - reset.x - reset.width).toBeCloseTo(8, 0);
+        expect(publish.x - undo.x - undo.width).toBeGreaterThan(8);
+        await noSideScroll(page);
+    }
+    await discard.click();
+    await expect(tag).toHaveValue("Bob");
+    await expect(score).toHaveValue("1");
+    await expect(discard).toBeDisabled();
+    await expect(apply).toBeDisabled();
+});
 
 test("narrower than 600px the teams are stacked", async ({page}) => {
     await page.setViewportSize({width: 400, height: 1000});

@@ -1846,6 +1846,33 @@ class AutonaActions:
 
     # ── 反映 (deferred publication) ───────────────────────────────────────
 
+    def DiscardChanges(self, board) -> bool:
+        """Return the active inputs to the last published scoreboard."""
+        board = self._asInt(board, 0)
+        if board not in self.SCORE_BOARDS:
+            return False
+        rosters = {team: f"score.{board}.team.{team}.player" for team in (1, 2)}
+
+        def seeds():
+            return [StateManager.Get(f"{path}.1.seed") for path in rosters.values()]
+
+        with StateManager.SaveBlock():
+            with StateManager.lock:
+                before = {team: self._TeamPlayerIds(path)
+                          for team, path in rosters.items()}
+                oldSeeds = seeds()
+                if not StateManager.DiscardHeld(f"score.{board}"):
+                    return False
+                # Stats are live even before Apply. Recompute only those
+                # affected by restoring the players, as for ClearPlayers.
+                changed = [team for team, path in rosters.items()
+                           if before[team] != self._TeamPlayerIds(path)]
+                if changed or oldSeeds != seeds():
+                    self._UpdateUpsetFactor(board)
+        if changed:
+            StatsService(board).TeamsChanged(changed)
+        return True
+
     def ApplyChanges(self, board):
         """Publish a board's pending held edits (the 反映 button / hotkey).
 

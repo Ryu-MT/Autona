@@ -253,6 +253,7 @@ EXPECTED_API_V1_ROUTES = [
     ('/api/v1/scoreboards/<int:n>/teams/<int:t>/score:adjust', 'api_v1.score_adjust', 'OPTIONS,POST'),
     ('/api/v1/scoreboards/<int:n>:apply', 'api_v1.apply_changes', 'OPTIONS,POST'),
     ('/api/v1/scoreboards/<int:n>:clear', 'api_v1.clear', 'OPTIONS,POST'),
+    ('/api/v1/scoreboards/<int:n>:discard', 'api_v1.discard_changes', 'OPTIONS,POST'),
     ('/api/v1/scoreboards/<int:n>:follow', 'api_v1.follow', 'OPTIONS,POST'),
     ('/api/v1/scoreboards/<int:n>:load-set', 'api_v1.load_set', 'OPTIONS,POST'),
     ('/api/v1/scoreboards/<int:n>:pull-stream', 'api_v1.pull_stream', 'OPTIONS,POST'),
@@ -889,7 +890,8 @@ def test_the_classification_follows_the_rules():
     # the shell's (ADR-008 L2: v1 76 of 163), and the thumbnail's live
     # preview payload, a read guarded as the pending board (ADR-008 D7 R2:
     # v1 76 of 164), and the stream's chapters, this PC's (v1 76 of 166),
-    # and the Hivee API key's save and removal (v1 78 of 168).
+    # the Hivee API key's save and removal (v1 78 of 168), the post
+    # templates and scoreboard discard (v1 80 of 171).
     # A change here is a change of the policy.
     # (The render's held images, ADR-007 D4, are a class of their own.)
     legacy = [e for _r, e, _m in EXPECTED_ROUTES
@@ -900,8 +902,8 @@ def test_the_classification_follows_the_rules():
     assert sum(k == WebAccess.WRITE
                for k in WebAccess.EVENT_ACCESS.values()) == 26
     assert sum(access[e] == WebAccess.WRITE
-               for _r, e, _m in EXPECTED_API_V1_ROUTES) == 79
-    assert len(EXPECTED_API_V1_ROUTES) == 170
+               for _r, e, _m in EXPECTED_API_V1_ROUTES) == 80
+    assert len(EXPECTED_API_V1_ROUTES) == 171
 
 
 def test_an_unknown_endpoint_or_event_is_guarded():

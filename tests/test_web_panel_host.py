@@ -4443,6 +4443,21 @@ def _taken(rig):
     return _waitUntil(lambda: rig.host._scoreSets is None)
 
 
+def test_discard_hotkey_only_falls_back_without_a_ready_editor(buildHost):
+    rig = _scoreShown(buildHost)
+    fallback = []
+    rig.host.DiscardScoreChanges(1, fallback.append)
+    assert _waitUntil(lambda: fallback == [1])
+    rig.js("void (window.autonaPanelShell.discardScoreChanges = "
+           "b => { window.discarded = b; return true; })")
+    rig.host.DiscardScoreChanges(2, fallback.append)
+    assert _waitUntil(lambda: rig.js("window.discarded") == 2)
+    rig.host.ShowPanel("second")
+    rig.host.DiscardScoreChanges(1, fallback.append)
+    assert fallback == [1, 1]
+    assert rig.host.CurrentPanel() == "second"
+
+
 def test_match_post_waits_for_score_then_opens_only_the_composer(buildHost, monkeypatch):
     opened = _handedOutside(monkeypatch)
     rig = _scoreShown(buildHost)
