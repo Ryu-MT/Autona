@@ -61,9 +61,16 @@
     // array when nobody is shown).
     var casters = document.getElementById("casters");
     casters.replaceChildren();
-    view.commentary.forEach(function (caster) {
+    // This sample does not draw icons or notes. Skip an empty box if
+    // those are the only fields left after muting the name.
+    var shown = view.commentary.filter(function (caster) {
+      return caster.name || caster.role ||
+        (view.options.showSponsor && caster.sponsor) ||
+        (view.options.showSocial && caster.twitter);
+    });
+    shown.forEach(function (caster) {
       casters.appendChild(casterCard(caster, view.options));
     });
-    document.getElementById("bar").hidden = view.commentary.length === 0;
+    document.getElementById("bar").hidden = shown.length === 0;
   });
 })();

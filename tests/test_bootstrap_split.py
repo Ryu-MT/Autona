@@ -249,6 +249,7 @@ def test_bootstrap_core_steps_and_their_order():
         # The plugin routes are added by the web server when it is made
         # (WebServer.__init__: flask after the window), not here.
         "PluginRegistry.instance.Scan()",
+        "CommentaryDisplay.Refresh(PluginSettings.instance)",
         # The listing in effect (C.5: its copy, else the one shipped; its
         # blocked rows applied through the installs' SetBlocklist), after
         # the scan: a blocked installed plugin is off before anything can
@@ -921,7 +922,7 @@ def test_bootstrap_core_runs_under_a_bare_qcoreapplication(tmp_path):
     assert plugins["flask_at_bootstrap"] is False
     assert plugins["api_at_bootstrap"] is False
     assert plugins["work_dir"] is True
-    assert plugins["listed"] == ["taguyan.vodsplit"]
+    assert plugins["listed"] == ["taguyan.vodsplit", "taguyan.commentary"]
     assert all(plugins["deps"]), plugins
     assert plugins["later"] == [None, None]
     assert plugins["no_hooks"] == [True] * 5

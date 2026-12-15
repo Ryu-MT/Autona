@@ -38,7 +38,7 @@ const OPTIONS = {
 };
 const ROSTER = "/api/v1/commentary/roster";
 const PROFILE = {
-    id: "one", name: "オムナオ",
+    id: "one", nameJa: "オムナオ", nameEn: "Omunao", preferred: "ja",
     team: "Club", role: "実況", twitter: "omu", icon: "mic", note: "Guest",
 };
 let profiles;
@@ -183,6 +183,12 @@ beforeEach(() => {
         if (url.endsWith(ROSTER)) {
             return answer(200, {ok: true, data: profiles});
         }
+        if (url.endsWith("/api/v1/shell-session")) {
+            return answer(200, {ok: true, data: {ticket: "test"}});
+        }
+        if (url.endsWith("/api/v1/layouts/kit/commentary/ai-prompt")) {
+            return answer(200, {ok: true, data: {text: "Commentary"}});
+        }
         if (url.endsWith("/api/v1/layouts?kind=commentary")) {
             return answer(200, {ok: true, data: [DESIGN, OTHER_DESIGN].map(
                 (entry) => (listedContract ? {...entry, contract: listedContract}
@@ -245,6 +251,153 @@ test("the cards show the state as it changes", async () => {
     expect(nameField("2")).toHaveValue("Alice");
     expect(displayBox("2")).toBeChecked();
     expect(nameField("1")).toHaveValue("");
+});
+
+const muteUrl = "/api/v1/plugins/taguyan.commentary/settings";
+const allMuted = {name: true, team: true, role: true, icon: true, note: true, twitter: true};
+
+test("team mute is one plugin setting for all cards and does not erase fields", async () => {
+    const casters = lineup({1: {name: "Alice", team: "A", display: 1}, 12: {team: "Z"}});
+    setState(casters, {commentary_display: {muted: {}}});
+    await renderPage();
+    await settle();
+    fireEvent.click(screen.getByRole("button", {name: i18n.t("commentary_settings"), hidden: true}));
+    const team = () => screen.getByRole("checkbox", {name: i18n.t("commentary_team"), hidden: true});
+    fireEvent.click(team());
+    await settle();
+    expect(writes("PATCH", muteUrl)).toEqual([{values: {team: true}}]);
+    setState(casters, {commentary_display: {muted: {team: true}}});
+    expect(team()).toBeChecked();
+    expect(screen.queryAllByRole("textbox", {name: i18n.t("commentary_team"), hidden: true})).toHaveLength(0);
+    expect(nameField("1")).toHaveValue("Alice");
+    expect(displayBox("1")).toBeChecked();
+    expect(displayBox("12")).not.toBeChecked();
+    fireEvent.click(team());
+    await settle();
+    expect(writes("PATCH", muteUrl)[1]).toEqual({values: {team: false}});
+    setState(casters, {commentary_display: {muted: {team: false}}});
+    expect(within(card("1")).getByDisplayValue("A")).toBeVisible();
+    expect(within(card("12")).getByDisplayValue("Z")).toBeVisible();
+    expect(writes("PATCH", "/api/v1/commentary/1")).toEqual([]);
+});
+
+test("all muted leaves the grip and display switch, with a single reset", async () => {
+    setState(lineup(), {commentary_display: {muted: allMuted}});
+    await renderPage();
+    await settle();
+    expect(within(card("1")).queryAllByRole("textbox")).toHaveLength(0);
+    expect(within(card("1")).queryAllByRole("combobox")).toHaveLength(0);
+    expect(displayBox("1")).toBeEnabled();
+    dragCard("1", "3");
+    fireEvent.click(screen.getByRole("button", {name: i18n.t("commentary_settings"), hidden: true}));
+    fireEvent.click(screen.getByRole("button", {name: i18n.t("commentary_unmute_all")}));
+    await settle();
+    expect(writes("POST", "/api/v1/commentary/reorder")).toEqual([
+        {order: ["2", "3", "1", ...SLOTS.slice(3)]},
+    ]);
+    expect(writes("PATCH", muteUrl)).toEqual([{values: {
+        name: false, team: false, role: false, icon: false, note: false, twitter: false,
+    }}]);
+});
+
+test("card count hides the tail but keeps its on-air slots in the cap and reorder", async () => {
+    const casters = lineup({1: {display: 1}, 2: {display: 1}, 3: {display: 1},
+                            12: {display: 1, name: "Last"}});
+    const showCount = (cardCount) => setState(casters, {
+        commentary_display: {muted: {}, cardCount, nameStyle: "profile"},
+    });
+    showCount(12);
+    await renderPage();
+    await settle();
+    fireEvent.click(screen.getByRole("button", {name: i18n.t("commentary_settings"), hidden: true}));
+    fireEvent.mouseDown(screen.getByRole("combobox", {name: i18n.t("commentary_card_count"), hidden: true}));
+    expect(screen.getAllByRole("option").map(o => o.textContent))
+        .toEqual(["4", "5", "6", "7", "8", "9", "10", "11", "12"]);
+    fireEvent.click(screen.getByRole("option", {name: "4"}));
+    await settle(500);
+    expect(writes("PATCH", muteUrl)).toEqual([{values: {card_count: "4"}}]);
+    showCount(4);
+    expect(document.querySelectorAll("[data-caster-card]")).toHaveLength(4);
+    expect(displayBox("4")).toBeDisabled();
+    dragCard("1", "4");
+    await settle();
+    expect(writes("POST", "/api/v1/commentary/reorder")).toEqual([
+        {order: ["2", "3", "4", "1", ...SLOTS.slice(4)]},
+    ]);
+    fireEvent.click(screen.getByRole("button", {name: i18n.t("commentary_show_all"), hidden: true}));
+    expect(nameField("12")).toHaveValue("Last");
+    expect(displayBox("12")).toBeChecked();
+    fireEvent.click(screen.getByRole("button", {
+        name: i18n.t("commentary_restore_count", {count: 4}), hidden: true,
+    }));
+    expect(document.querySelectorAll("[data-caster-card]")).toHaveLength(4);
+    expect(writes("PATCH", muteUrl)).toHaveLength(1);
+    expect(writes("PATCH", "/api/v1/commentary/12")).toEqual([]);
+});
+
+test("the name preference affects new roster picks only, keeping the UI Japanese", async () => {
+    const language = i18n.language;
+    await i18n.changeLanguage("ja");
+    try {
+        profiles = [{...PROFILE, nameJa: "オムナオト", nameEn: "Omnaoto"},
+                    {...PROFILE, id: "jp", nameJa: "ケイ", nameEn: ""}];
+        const casters = lineup({3: {name: "手入力"}});
+        const style = nameStyle => setState(casters, {
+            commentary_display: {muted: {}, cardCount: 4, nameStyle},
+        });
+        style("profile");
+        await renderPage();
+        await settle();
+        fireEvent.click(screen.getByRole("button", {name: "表示設定", hidden: true}));
+        fireEvent.mouseDown(screen.getByRole("combobox", {name: "名簿の名前表記", hidden: true}));
+        fireEvent.click(screen.getByRole("option", {name: "英字優先"}));
+        await settle(500);
+        expect(writes("PATCH", muteUrl)).toEqual([{values: {name_style: "en"}}]);
+        style("en");
+        const pick = async (slot, query, name) => {
+            const field = nameField(slot);
+            fireEvent.focus(field);
+            fireEvent.change(field, {target: {value: query}});
+            fireEvent.click(screen.getByRole("option"));
+            await settle();
+            expect(field).toHaveValue(name);
+            expect(writes("PATCH", `/api/v1/commentary/${slot}`)[0])
+                .toMatchObject({name, role: "実況", team: "Club"});
+        };
+        await pick("1", "オム", "Omnaoto");
+        await pick("2", "ケイ", "ケイ");
+        expect(nameField("3")).toHaveValue("手入力");
+        expect(i18n.language).toBe("ja");
+        expect(within(card("1")).getByText("配信に表示")).toBeVisible();
+        style("ja");
+        await pick("4", "Omna", "オムナオト");
+        expect(profiles[0].preferred).toBe("ja");
+        expect(writes("PUT", ROSTER)).toEqual([]);
+        expect(writes("PATCH", "/api/v1/commentary/3")).toEqual([]);
+    } finally {
+        await act(async () => { await i18n.changeLanguage(language); });
+    }
+});
+
+test("single name mode edits only the default name, with no hidden alias in the write", async () => {
+    profiles = [{...PROFILE, name: PROFILE.nameJa}];
+    setState(lineup(), {commentary_display: {muted: {}, cardCount: 4, nameStyle: "single"}});
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", {name: i18n.t("commentary_roster")}));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.queryByText(/Omunao/)).toBeNull();
+    fireEvent.click(dialog.getByRole("button", {name: /オムナオ/}));
+    const name = dialog.getByRole("textbox", {name: i18n.t("commentary_name")});
+    expect(name).toHaveValue("オムナオ");
+    expect(dialog.queryByLabelText(i18n.t("commentary_name_en"))).toBeNull();
+    fireEvent.change(name, {target: {value: "オムナオト"}});
+    writeStatus = 500;
+    fireEvent.click(dialog.getByRole("button", {name: i18n.t("commentary_roster_save")}));
+    await settle();
+    expect(writes("PUT", ROSTER)).toEqual([{
+        id: PROFILE.id, name: "オムナオト", team: "Club", twitter: "omu",
+        role: "実況", icon: "mic", note: "Guest",
+    }]);
 });
 
 test("typing is sent to the slot's field after the debounce", async () => {
@@ -478,20 +631,20 @@ function loadPlayerDb() {
     });
 }
 
-test("roster matches come first and fill only the live fields", async () => {
+test("either spelling finds a roster profile before players and fills only the live fields", async () => {
     loadPlayerDb();
-    profiles = [PROFILE, {...PROFILE, id: "two", name: "Taro"}];
+    profiles = [PROFILE, {...PROFILE, id: "two", nameJa: "タロウ", nameEn: "Taro"}];
     setState(lineup({1: {display: 1, role: "old", team: "old"}}));
     await renderPage();
     const field = nameField("1");
     fireEvent.focus(field);
     fireEvent.change(field, {target: {value: "Ta"}});
     const matches = screen.getAllByRole("option");
-    expect(matches[0]).toHaveTextContent("Taro");
+    expect(matches[0]).toHaveTextContent("タロウ");
     expect(matches[1]).toHaveTextContent("AB | Taro");
-    for (const value of ["オム", "おむ", "ｵﾑ", "ナオ"]) {
+    for (const value of ["オム", "おむ", "ｵﾑ", "OMU", "nao"]) {
         fireEvent.change(field, {target: {value}});
-        expect(screen.getByRole("option")).toHaveTextContent("オムナオ");
+        expect(screen.getByRole("option")).toHaveTextContent("オムナオ / Omunao");
     }
     fireEvent.click(screen.getByRole("option"));
     expect(field).toHaveValue("オムナオ");
@@ -504,13 +657,13 @@ test("roster matches come first and fill only the live fields", async () => {
     expect(displayBox("1")).toBeChecked();
 });
 
-test("a keyboard pick clears fields left by a previous caster", async () => {
-    profiles = [{...PROFILE, name: "Omunao", twitter: "", team: "", icon: ""}];
+test("a roster pick can show English and clear fields left by a previous caster", async () => {
+    profiles = [{...PROFILE, preferred: "en", twitter: "", team: "", icon: ""}];
     setState(lineup({2: {twitter: "old", team: "old", icon: "mic"}}));
     await renderPage();
     const field = nameField("2");
     fireEvent.focus(field);
-    fireEvent.change(field, {target: {value: "OMU"}});
+    fireEvent.change(field, {target: {value: "オム"}});
     fireEvent.keyDown(field, {key: "ArrowDown"});
     fireEvent.keyDown(field, {key: "Enter"});
     await settle(STATE_FIELD_DEBOUNCE_MS * 2);
@@ -525,10 +678,10 @@ test("typing a matching name without picking keeps the other fields and roster u
     await renderPage();
     const field = nameField("3");
     fireEvent.focus(field);
-    fireEvent.change(field, {target: {value: "オムナオ"}});
+    fireEvent.change(field, {target: {value: "Omunao"}});
     fireEvent.blur(field);
     await settle(STATE_FIELD_DEBOUNCE_MS * 2);
-    expect(writes("PATCH", "/api/v1/commentary/3")).toEqual([{name: "オムナオ"}]);
+    expect(writes("PATCH", "/api/v1/commentary/3")).toEqual([{name: "Omunao"}]);
     expect(writes("PUT", ROSTER)).toEqual([]);
 });
 
@@ -543,18 +696,17 @@ test("copy a slot into a new draft and keep the draft on a failed save", async (
     fireEvent.mouseDown(dialog.getByRole("combobox", {name: i18n.t("commentary_roster_copy")}));
     fireEvent.click(screen.getByRole("option", {name: /オムナオ/}));
     await settle(400);
-    const name = dialog.getByRole("textbox", {name: new RegExp(i18n.t("commentary_name"))});
-    expect(name).toHaveValue("オムナオ");
-    fireEvent.change(name, {target: {value: "Renamed"}});
+    const name = dialog.getByRole("textbox", {name: i18n.t("commentary_name_en")});
+    fireEvent.change(name, {target: {value: "Omunao"}});
     writeStatus = 500;
     fireEvent.click(button("commentary_roster_save"));
     await settle();
     expect(writes("PUT", ROSTER)).toEqual([{
-        name: "Renamed",
+        nameJa: "オムナオ", nameEn: "Omunao", preferred: "ja",
         team: "Club", role: "実況", twitter: "omu", icon: "mic", note: "Guest",
     }]);
     expect(dialog.getByRole("alert")).toHaveTextContent(i18n.t("commentary_roster_failed"));
-    expect(name).toHaveValue("Renamed");
+    expect(name).toHaveValue("Omunao");
     fireEvent.click(button("commentary_roster_cancel"));
     expect(dialog.getByText(i18n.t("commentary_roster_empty"))).toBeVisible();
     expect(writes("PATCH", "/api/v1/commentary/1")).toEqual([]);

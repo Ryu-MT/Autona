@@ -17,14 +17,19 @@ from .CommentaryService import FieldValue
 PATH = Path("user_data/local_commentators.json")
 _lock = threading.Lock()
 _FIELDS = ("name", "team", "twitter", "role", "icon", "note")
+_NAMES = {"ja": "nameJa", "en": "nameEn"}
 
 
 def _Profile(data):
     """Check and normalise one full profile. A name is required."""
-    if not isinstance(data, dict) or set(data).difference(_FIELDS, ("id",)):
+    if not isinstance(data, dict) or set(data).difference(
+            _FIELDS, _NAMES.values(), ("id", "preferred")):
         raise ValueError("invalid caster profile")
+    # A single-name entry keeps its existing file and API shape. The
+    # display plugin can supply two spellings and a per-person default.
+    dual = any(key in data for key in _NAMES.values())
     profile = {}
-    for field in _FIELDS:
+    for field in (_FIELDS + tuple(_NAMES.values()) if dual else _FIELDS):
         value = data.get(field, "")
         if (not isinstance(value, str) or len(value) > (4096 if field == "note" else 256)
                 or "".join(value.splitlines()) != value or "\x00" in value
@@ -33,6 +38,16 @@ def _Profile(data):
         # JSON can carry unpaired surrogates that would prevent a UTF-8 save.
         value.encode("utf-8")
         profile[field] = FieldValue(field, value)
+    if dual:
+        lang = data.get("preferred", "ja" if profile["nameJa"] else "en")
+        if not isinstance(lang, str) or lang not in _NAMES:
+            raise ValueError("invalid name preference")
+        name = profile[_NAMES[lang]]
+        if "name" in data and profile["name"] != name:
+            raise ValueError("inconsistent caster name")
+        profile.update(name=name, preferred=lang)
+    elif "preferred" in data:
+        raise ValueError("missing caster spellings")
     if not profile["name"]:
         raise ValueError("missing caster name")
     return profile
@@ -90,6 +105,14 @@ def Save(data):
             key = uuid.uuid4().hex
         elif key not in entries:
             return None
+        elif "preferred" not in profile and "preferred" in entries[key]:
+            # A single-name editor only replaces the primary spelling.
+            # Deleting the other spelling requires an explicit two-field edit.
+            previous = entries[key]
+            lang = previous["preferred"]
+            profile.update({field: previous[field] for field in _NAMES.values()})
+            profile["preferred"] = lang
+            profile[_NAMES[lang]] = profile["name"]
         entries[key] = {"id": key, **profile}
         _Write(entries)
         return list(entries.values())

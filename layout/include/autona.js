@@ -518,10 +518,11 @@
         var caster = obj(entry.value);
         // display: 0 hidden, 1.. its place (a legacy true is 1).
         var order = caster.display === true ? 1 : num(caster.display) || 0;
-        return {order: order, slot: entry.index, caster: caster};
+        return {order: order, slot: entry.index,
+                caster: TSHVisibleCaster(caster, obj(state.commentary_display).muted)};
       })
       .filter(function (entry) {
-        return entry.order > 0 && text(entry.caster.name).trim();
+        return entry.order > 0 && entry.caster;
       })
       .sort(function (a, b) { return a.order - b.order || a.slot - b.slot; })
       .map(function (entry) {

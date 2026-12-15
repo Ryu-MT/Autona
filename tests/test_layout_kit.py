@@ -210,6 +210,19 @@ def test_every_sample_runs_without_an_error_on_every_sample_state(
 
 
 @needs_node
+def test_commentary_sample_skips_a_card_with_no_visible_fields(tmp_path):
+    scenario = _scenario("commentary", "singles")
+    state = scenario["steps"][0]["state"]
+    state["commentary"] = {"1": {"name": "Aya", "icon": "mic", "display": 1}}
+    state["commentary_display"] = {"muted": {"name": True}}
+    [result] = run_scenarios(tmp_path, [scenario])
+    assert result["errors"] == []
+    assert result["calls"][-1]["view"]["commentary"][0]["iconName"] == "mic"
+    assert result["out"]["casters"]["children"] == []
+    assert result["out"]["bar"]["hidden"]
+
+
+@needs_node
 def test_the_samples_draw_what_the_view_holds(tmp_path):
     board, commentary, top8 = run_scenarios(tmp_path, [
         _scenario("scoreboard", "singles"),

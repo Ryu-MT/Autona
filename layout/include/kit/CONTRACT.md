@@ -91,7 +91,7 @@ Autona のオーバーレイ契約 1（ADR-008 D1）。layout/include/autona.js 
 
 | キー | 型 | 値が無いとき | 説明 |
 |---|---|---|---|
-| `commentary` | array | `[]` | 表示する実況・解説の人（表示が 0 でなく名前のある人を、表示順に） |
+| `commentary` | array | `[]` | 配信に表示する実況・解説者を表示順に並べる。ミュートした項目は空文字。通常は名前が必要で、名前のミュート中は他の表示項目がある人だけを含む |
 | `commentary[].name` | string | `""` | 名前 |
 | `commentary[].sponsor` | string | `""` | 所属 |
 | `commentary[].twitter` | string | `""` | X（Twitter）のハンドル（先頭の @ は除く） |

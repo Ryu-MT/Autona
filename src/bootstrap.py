@@ -577,6 +577,7 @@ def bootstrap_core(headless=False):
     import os
 
     from .core import MatchLogService as matchLog
+    from .core import CommentaryDisplay
     from .core.PluginHooks import PluginHooks
     from .core.PluginInputs import PluginInputs
     from .core.PluginInstaller import PluginInstaller
@@ -621,6 +622,7 @@ def bootstrap_core(headless=False):
                 and PluginJobs.instance.Running(pluginId),
             settingsMissing=PluginSettings.instance.Missing,
             builtinVersion=_vodsplit_version,
+            builtinSettings=(CommentaryDisplay.MANIFEST,),
             # The installer's and the installs' (made below): install.json,
             # enabled.json, the blocklist in effect.
             installSource=_plugin_install_source,
@@ -744,6 +746,7 @@ def bootstrap_core(headless=False):
         PluginRegistry.instance.Scan()
     except Exception:
         logger.opt(exception=True).error("Plugins: the launch's scan failed")
+    CommentaryDisplay.Refresh(PluginSettings.instance)
     # The listing in effect (ADR-009 C.5): its previous copy, else the one
     # shipped with Autona. A few KB read here, after the scan: an installed
     # plugin its blocked rows block is turned off (its hooks too:

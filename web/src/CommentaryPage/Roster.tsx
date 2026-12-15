@@ -1,8 +1,8 @@
 import React from "react";
 import {
     Alert, Autocomplete, Box, Button, Dialog, DialogActions, DialogContent,
-    DialogTitle, List, ListItemButton, MenuItem,
-    Stack, TextField, Typography,
+    DialogTitle, FormControlLabel, FormLabel, List, ListItemButton, MenuItem,
+    Radio, RadioGroup, Stack, TextField, Typography,
 } from "@mui/material";
 import {Add, ContactsOutlined, EditOutlined} from "@mui/icons-material";
 import {apiErrorStatus, apiPost, apiPut} from "../api";
@@ -12,7 +12,9 @@ import {showSnackbar} from "../ScoreboardPage/Feedback";
 import {
     Caster, CommentaryOptions, EMPTY_CASTER, IconField, ProfileLabel,
 } from "./CasterCard";
-import {matchingProfiles, Profile, ProfileDraft, profileFields} from "./profiles";
+import {
+    fromCaster, matchingProfiles, Profile, ProfileDraft, profileFields, profileName, readProfile, RosterRow,
+} from "./profiles";
 
 const URL = "/api/v1/commentary/roster";
 
@@ -20,19 +22,19 @@ interface Props {
     options: CommentaryOptions;
     casters?: Record<string, Caster>;
     profiles: Profile[];
+    singleName: boolean;
     onChange: (profiles: Profile[]) => void;
 }
 
-function Editor({draft, change, options, casters}: Pick<Props, "options" | "casters"> & {
+function Editor({draft, change, options, casters, singleName}: Pick<Props, "options" | "casters" | "singleName"> & {
     draft: ProfileDraft;
     change: (next: ProfileDraft) => void;
 }) {
     const sources = options.slots.filter((slot) => casters?.[slot]?.name);
-    const text = (key: "name" | "team" | "twitter" | "note") => (
+    const text = (key: "nameJa" | "nameEn" | "team" | "twitter" | "note", label?: string) => (
         <TextField
             size="small" fullWidth value={draft[key]}
-            label={i18n.t("commentary_" + key)}
-            required={key === "name"}
+            label={i18n.t(label || `commentary_${key}`)}
             slotProps={{htmlInput: {maxLength: key === "note" ? 4096 : 256}}}
             onChange={(event) => change({...draft, [key]: event.target.value})}
         />
@@ -44,7 +46,7 @@ function Editor({draft, change, options, casters}: Pick<Props, "options" | "cast
             {!draft.id && casters && sources.length > 0 && (
                 <TextField
                     size="small" select value="" label={i18n.t("commentary_roster_copy")}
-                    onChange={(event) => change(profileFields(casters[event.target.value]))}
+                    onChange={(event) => change(fromCaster(casters[event.target.value]))}
                 >
                     {sources.map((slot) => (
                         <MenuItem key={slot} value={slot}>
@@ -53,7 +55,30 @@ function Editor({draft, change, options, casters}: Pick<Props, "options" | "cast
                     ))}
                 </TextField>
             )}
-            {text("name")}
+            {singleName ? text(draft.preferred === "ja" ? "nameJa" : "nameEn", "commentary_name") : (
+                <>
+                    <Typography variant="body2" color="text.secondary">
+                        {i18n.t("commentary_roster_names")}
+                    </Typography>
+                    <Box sx={columns}>
+                        {text("nameJa", "commentary_name_ja")}
+                        {text("nameEn", "commentary_name_en")}
+                    </Box>
+                </>
+            )}
+            {!singleName && draft.nameJa.trim() && draft.nameEn.trim() && (
+                <Stack direction="row" alignItems="center" flexWrap="wrap" columnGap={2}>
+                    <FormLabel id="caster-preferred">{i18n.t("commentary_preferred")}</FormLabel>
+                    <RadioGroup row aria-labelledby="caster-preferred" value={draft.preferred}
+                                onChange={(_, lang) => change({...draft,
+                                    preferred: lang === "ja" ? "ja" : "en"})}>
+                        <FormControlLabel value="ja" control={<Radio size="small"/>}
+                                          label={i18n.t("commentary_name_ja")}/>
+                        <FormControlLabel value="en" control={<Radio size="small"/>}
+                                          label={i18n.t("commentary_name_en")}/>
+                    </RadioGroup>
+                </Stack>
+            )}
             <Box sx={columns}>
                 {text("team")}
                 {text("twitter")}
@@ -74,7 +99,7 @@ function Editor({draft, change, options, casters}: Pick<Props, "options" | "cast
 }
 
 // This is a separate draft: edits and deletion here never touch the live cards.
-export default function Roster({profiles, onChange, options, casters}: Props) {
+export default function Roster({profiles, onChange, options, casters, singleName}: Props) {
     const [open, setOpen] = React.useState(false);
     const [query, setQuery] = React.useState("");
     const [draft, setDraft] = React.useState<ProfileDraft | null>(null);
@@ -89,9 +114,9 @@ export default function Roster({profiles, onChange, options, casters}: Props) {
     React.useEffect(() => {
         let live = true;
         setStatus("loading");
-        getWithRetry<{data: Profile[]}>(URL, () => live).then(({data}) => {
+        getWithRetry<{data: RosterRow[]}>(URL, () => live).then(({data}) => {
             if (live) {
-                onChange(data);
+                onChange(data.map(readProfile));
                 setStatus("ready");
             }
         }, (reason) => {
@@ -119,13 +144,16 @@ export default function Roster({profiles, onChange, options, casters}: Props) {
         if (!draft || busy) {
             return;
         }
+        const preferred = !draft.nameJa.trim() ? "en" :
+            !draft.nameEn.trim() ? "ja" : draft.preferred;
         setBusy(true);
         setError("");
         try {
             const body = deleting
                 ? await apiPost(URL + ":delete", {id: deleting.id, confirm: true}, WRITE_OPTIONS)
-                : await apiPut(URL, draft, WRITE_OPTIONS);
-            onChange(JSON.parse(body).data);
+                : await apiPut(URL, singleName ? {id: draft.id, ...profileFields(draft)}
+                                              : {...draft, preferred}, WRITE_OPTIONS);
+            onChange(JSON.parse(body).data.map(readProfile));
             showSnackbar(i18n.t(deleting ? "commentary_roster_deleted" :
                 "commentary_roster_saved"), "success");
             setDraft(null);
@@ -156,10 +184,11 @@ export default function Roster({profiles, onChange, options, casters}: Props) {
                     {error && <Alert severity="error" sx={{mb: 2}}>{i18n.t(error)}</Alert>}
                     {draft && deleting ? (
                         <Typography sx={{overflowWrap: "anywhere"}}>
-                            {i18n.t("commentary_roster_confirm", {name: deleting.name})}
+                            {i18n.t("commentary_roster_confirm", {name: profileName(deleting)})}
                         </Typography>
                     ) : draft ? (
-                        <Editor draft={draft} change={setDraft} options={options} casters={casters}/>
+                        <Editor draft={draft} change={setDraft} options={options} casters={casters}
+                                singleName={singleName}/>
                     ) : status === "loading" ? (
                         <Typography>{i18n.t("commentary_loading")}</Typography>
                     ) : status !== "ready" ? (
@@ -175,11 +204,12 @@ export default function Roster({profiles, onChange, options, casters}: Props) {
                             </Typography>
                             <Stack direction={{xs: "column", sm: "row"}} spacing={1}>
                                 <TextField fullWidth size="small" value={query}
-                                           label={i18n.t("commentary_roster_search")}
+                                           label={i18n.t(singleName ? "commentary_single_search" :
+                                               "commentary_roster_search")}
                                            onChange={(event) => setQuery(event.target.value)}/>
                                 <Button variant="contained" startIcon={<Add/>}
                                         sx={{flexShrink: 0}}
-                                        onClick={() => setDraft(profileFields(EMPTY_CASTER))}>
+                                        onClick={() => setDraft(fromCaster(EMPTY_CASTER))}>
                                     {i18n.t("commentary_roster_add")}
                                 </Button>
                             </Stack>
@@ -221,7 +251,7 @@ export default function Roster({profiles, onChange, options, casters}: Props) {
                     {draft && (
                         <Button variant="contained" color={deleting ? "error" : "primary"}
                                 loading={busy}
-                                disabled={!deleting && !draft.name.trim()}
+                                disabled={!deleting && !draft.nameJa.trim() && !draft.nameEn.trim()}
                                 onClick={save}>
                             {i18n.t(deleting ? "commentary_roster_delete" : "commentary_roster_save")}
                         </Button>

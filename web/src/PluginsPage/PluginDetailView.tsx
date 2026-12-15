@@ -5,6 +5,7 @@ import {CardFrame, Note} from "../GuidePages/parts";
 import {navigateToPanel} from "../PanelShell/hostApi";
 import {PluginsApi} from "./pluginsApi";
 import {
+    COMMENTARY_PLUGIN,
     PluginDetail,
     PluginJob,
     PluginRun,
@@ -421,6 +422,33 @@ export default function PluginDetailView({api, id, language, flow, reloadKey,
         return <Note>{i18n.t("plugins_loading")}</Note>;
     }
 
+    const settings = plugin.settings.length > 0 && (
+        <Settings key={plugin.id} api={api} plugin={plugin}
+                  language={language} onSaved={() => {
+                      onChanged();
+                      return read();
+                  }} onError={onError}/>
+    );
+    // The commentary display plugin has no worker, jobs or run history.
+    if (plugin.badge === "builtin" && plugin.id === COMMENTARY_PLUGIN) {
+        return (
+            <Stack spacing={2} data-testid="plugin-detail">
+                <CardFrame title={pluginText(plugin.name, language)}>
+                    <Typography variant="body2">
+                        {pluginText(plugin.description, language)}
+                    </Typography>
+                </CardFrame>
+                {settings}
+                <Box>
+                    <Button size="small" variant="outlined"
+                            onClick={() => navigateToPanel("commentary")}>
+                        {i18n.t("commentary_open")}
+                    </Button>
+                </Box>
+            </Stack>
+        );
+    }
+
     return (
         <Stack spacing={2} data-testid="plugin-detail">
             <CardFrame title={pluginText(plugin.name, language)}>
@@ -495,15 +523,7 @@ export default function PluginDetailView({api, id, language, flow, reloadKey,
                 </Stack>
             </CardFrame>
 
-            {plugin.settings.length > 0 ? (
-                <Settings key={plugin.id} api={api} plugin={plugin}
-                          language={language}
-                          onSaved={() => {
-                              onChanged();
-                              return read();
-                          }}
-                          onError={onError}/>
-            ) : null}
+            {settings}
 
             <CardFrame title={i18n.t("plugins_jobs")}>
                 {plugin.jobs.map((job) => (
