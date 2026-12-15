@@ -570,6 +570,7 @@ OBS レイアウト（`layout/scoreboard*` `bracket*` `recent_sets/` `commentato
 | `team2_score_up` / `down` | `Ctrl+Shift+3` / `4` | チーム 2 のスコア ±1 | Actions |
 | `reset_scores` | `Ctrl+Shift+R` | スコアリセット | Actions |
 | `apply_changes` | `Ctrl+Shift+L` | 反映（保留中の編集を公開） | Actions |
+| `discard_changes` | `Ctrl+Alt+Shift+D` | 1v1・チームの未反映の入力を取り消す | SCORE が表示中なら入力の送信後に `:discard` を呼ぶ。それ以外は `AutonaWebOperations.discard_changes` を直接呼ぶ |
 | `swap_teams` | `Ctrl+Shift+S` | チーム入れ替え（クルー形式では何もしない） | Actions |
 | `refresh_phase_group` | `Ctrl+Shift+P` | Top 8 を Start.gg から取り込み直す | `Top8Service` |
 | `post_match` | `Ctrl+Alt+T` | 現在の対戦カードで X の投稿画面を開く（全形式） | `AutonaShellOperations` → SCORE の「Xに投稿する」 |

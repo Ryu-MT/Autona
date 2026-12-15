@@ -76,6 +76,7 @@ DEFAULT_KEYS = {
     "swap_teams": "Ctrl+Shift+S",
     "refresh_phase_group": "Ctrl+Shift+P",
     "apply_changes": "Ctrl+Shift+L",
+    "discard_changes": "Ctrl+Alt+Shift+D",
     "post_match": "Ctrl+Alt+T",
 }
 
@@ -383,10 +384,10 @@ def CurrentKeys():
         keys = dict(DEFAULT_KEYS)
         keys.update((action, value) for action, value in stored.items()
                     if action in DEFAULT_KEYS)
-        # An older profile may already use Ctrl+Alt+T. Keep its assignment
-        # and show the new action as unbound while that key is taken.
-        if "post_match" not in stored and Conflicts(keys, "post_match"):
-            keys["post_match"] = ""
+        # Keep older profiles' assignments if they use a new default.
+        for action in ("post_match", "discard_changes"):
+            if action not in stored and Conflicts(keys, action):
+                keys[action] = ""
     return keys
 
 

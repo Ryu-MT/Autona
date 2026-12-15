@@ -258,6 +258,7 @@ ROUTE_ACCESS = {
     "api_v1.display_options_update": WRITE,
     "api_v1.clear": WRITE,
     "api_v1.reset_all": WRITE,
+    "api_v1.discard_changes": WRITE,
     "api_v1.reset_players": WRITE,
     "api_v1.reset_match": WRITE,
     "api_v1.load_set": WRITE,

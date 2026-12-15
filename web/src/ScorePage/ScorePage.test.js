@@ -9,7 +9,7 @@ import {
     websocketInfoSlice,
 } from "../redux/autonaState";
 import {PanelShellContext} from "../PanelShell/context";
-import {openScoreSets, prepareMatchPost} from "../PanelShell/hostApi";
+import {discardScoreChanges, openScoreSets, prepareMatchPost} from "../PanelShell/hostApi";
 import {LOAD_ATTEMPTS, LOAD_RETRY_MS} from "../PanelShell/requests";
 import {STATE_FIELD_DEBOUNCE_MS} from "../PanelShell/useStateField";
 import {
@@ -577,6 +577,7 @@ test("a board that is not held is drawn from the state's deltas", async () => {
 
     expect(tagField(1)).toHaveValue("Live");
     expect(screen.queryByRole("button", {name: i18n.t("score_apply")})).toBeNull();
+    expect(screen.queryByRole("button", {name: i18n.t("score_discard")})).toBeNull();
     setState({score: {"1": board({players: [[slot({name: "Changed"})], [slot()]]})}});
     expect(tagField(1)).toHaveValue("Changed");
     expect(reads(`${BOARD}/1/pending`)).toBe(1);
@@ -619,6 +620,52 @@ test("反映 is offered only with something to apply, the field being typed goin
                            `${BOARD}/1:apply`]);
     expect(writes("PATCH", `${BOARD}/1/teams/1/players/1/fields`))
         .toEqual([{gamerTag: "Typed"}]);
+});
+
+test("discard restores the held board's inputs without applying or resetting", async () => {
+    server.format = {format: "team", board: 2};
+    server.pending[2] = {held: true, dirty: true, board: board({scores: [1, 2]})};
+    await renderPage();
+    expect(button("score_discard")).toBeEnabled();
+    expect(discardScoreChanges(2)).toBe(false); // browser, not the desktop
+    server.pending[2] = {held: true, dirty: false, board: board({
+        scores: [1, 1], players: [[slot()], [slot({name: "Bob"})]],
+    })};
+    fireEvent.click(button("score_discard"));
+    await settle();
+    await settle();
+    expect(requests().filter((call) => call.method !== "GET")).toEqual([
+        {method: "POST", path: `${BOARD}/2:discard`, body: {confirm: true}},
+    ]);
+    expect(tagField(2)).toHaveValue("Bob");
+    expect(screen.getByRole("textbox", {name: i18n.t("score_score_of", {team: 2})}))
+        .toHaveValue("1");
+    expect(button("score_discard")).toBeDisabled();
+    expect(button("score_apply")).toBeDisabled();
+});
+
+test("discard hotkey while typing runs after the edit even before the dirty notice", async () => {
+    server.pending[1].board = board({players: [[slot()], [slot({name: "Bob"})]]});
+    await renderPage(true);
+    expect(button("score_discard")).toBeDisabled();
+    const field = tagField(2);
+    act(() => field.focus());
+    const patch = `${BOARD}/1/teams/2/players/1/fields`;
+    const held = holdNext(patch);
+    fireEvent.change(field, {target: {value: ""}});
+    expect(discardScoreChanges(2)).toBe(false);
+    act(() => {
+        expect(discardScoreChanges(1)).toBe(true);
+    });
+    await settle();
+    expect(writes("PATCH", patch)).toEqual([{gamerTag: ""}]);
+    expect(writes("POST", `${BOARD}/1:discard`)).toEqual([]);
+    await held.answer({});
+    await settle();
+    await settle(STATE_FIELD_DEBOUNCE_MS * 2);
+    expect(requests().filter((call) => call.method !== "GET").map((call) => call.path))
+        .toEqual([patch, `${BOARD}/1:discard`]);
+    expect(tagField(2)).toHaveValue("Bob");
 });
 
 test("the other board's edits waiting are told, and can be applied", async () => {
@@ -1264,9 +1311,12 @@ test("the teams side by side, the score box under them, then reset and 反映",
                  within(scores).getByRole("button",
                                           {name: i18n.t("score_score_reset")})))
         .toBe(true);
-    // Then 入力値をリセット | 反映, side by side.
+    // Discard is immediately after reset, before the space leading to Apply.
     const resetAll = button("score_reset_all");
     expect(after(scores, resetAll)).toBe(true);
+    expect(resetAll.nextElementSibling).toBe(button("score_discard"));
+    expect(button("score_discard").querySelector("svg")).toBeNull();
+    expect(after(button("score_discard"), button("score_apply"))).toBe(true);
     expect(resetAll.closest("[data-testid=score-bottom]"))
         .toBe(button("score_apply").closest("[data-testid=score-bottom]"));
 });
@@ -1501,6 +1551,7 @@ test("the crew board: members, stocks, who plays, the count and the reset", asyn
     expect(writes("PATCH", `${BOARD}/3/set`)).toEqual([{players: 5}]);
     expect(writes("POST", `${BOARD}/3/score:reset`)).toEqual([{}]);
     expect(screen.queryByRole("button", {name: i18n.t("score_apply")})).toBeNull();
+    expect(screen.queryByRole("button", {name: i18n.t("score_discard")})).toBeNull();
 });
 
 test("a crew's post is text only", async () => {

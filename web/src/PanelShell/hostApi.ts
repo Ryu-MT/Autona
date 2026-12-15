@@ -24,12 +24,14 @@ import {getWithRetry} from "./requests";
 
 type Navigate = (to: string, options?: {replace?: boolean}) => void;
 type OpenScoreSets = (board: number) => void;
+type DiscardScoreChanges = (board: number) => boolean;
 type PrepareMatchPost = (board: number) => string | null;
 
 export interface PanelShellApi {
     navigate(panel: string): void;
     refresh(): void;
     openScoreSets(board: number): void;
+    discardScoreChanges: DiscardScoreChanges;
     prepareMatchPost: PrepareMatchPost;
     shellResult(id: string, result: ShellResult): void;
     shellState(state: ShellState): void;
@@ -101,6 +103,23 @@ export function openScoreSets(board: number): void {
     }
     // The newest one only.
     pendingScoreSets = board;
+}
+
+// An open editor can queue the discard behind its last input. With no
+// matching editor the desktop handles the key directly in the board host.
+let discardReceiver: DiscardScoreChanges | null = null;
+
+export function registerDiscardReceiver(receiver: DiscardScoreChanges): () => void {
+    discardReceiver = receiver;
+    return () => {
+        if (discardReceiver === receiver) {
+            discardReceiver = null;
+        }
+    };
+}
+
+export function discardScoreChanges(board: number): boolean {
+    return discardReceiver?.(board) ?? false;
 }
 
 // A hotkey can arrive while the router is mounting SCORE. null asks the
@@ -399,6 +418,7 @@ export function installPanelShellApi(): void {
         navigate: navigateToPanel,
         refresh: requestFullState,
         openScoreSets,
+        discardScoreChanges,
         prepareMatchPost,
         shellResult: receiveShellResult,
         shellState: receiveShellState,

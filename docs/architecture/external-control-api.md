@@ -125,13 +125,13 @@
   | 3 | クルーバトル | `CrewBattleService`（別の操作系） | `score.3` |
 
 - 画面が見せているボードは `GET /health` の `activeBoard`（`GET /battle-format` の `board` と同じ）。裏のボードを操作しても配信は変わらないので、外部コントローラは先にこれを確認する。形式は `PUT /battle-format` で切り替える。
-- **ボード 3 の扱い**: メンバー（`.../members/{m}`・`stock:adjust`）はボード 3 専用で、ボード 1 / 2 に投げると `400`。`:swap-teams`・`score:reset`・`teams/{t}/color`・`PATCH set`・`:clear` / `:reset-players` / `:reset-match` は同じルートがボード 3 でも動く。クルーに無い操作（`score:adjust`・`score:set`・`:apply`・`stats:refresh`・選手のルート・`:load-set` / `:pull-stream` / `:follow` / `:stop-follow`・`:reset-all`）は `400` で明示的に拒否する。
+- **ボード 3 の扱い**: メンバー（`.../members/{m}`・`stock:adjust`）はボード 3 専用で、ボード 1 / 2 に投げると `400`。`:swap-teams`・`score:reset`・`teams/{t}/color`・`PATCH set`・`:clear` / `:reset-players` / `:reset-match` は同じルートがボード 3 でも動く。クルーに無い操作（`score:adjust`・`score:set`・`:apply`・`:discard`・`stats:refresh`・選手のルート・`:load-set` / `:pull-stream` / `:follow` / `:stop-follow`・`:reset-all`）は `400` で明示的に拒否する。
 - **反映ゲート（held）**: デスクトップではボード 1 / 2 の `score.{n}` が「反映」まで保留される。書き込みはライブ state とアプリの画面には即座に映るが、OBS・WebSocket の delta・`out/` へは `POST /scoreboards/{n}:apply` まで公開されない。例外で即時公開: ボード 3、`tournamentInfo.*`、統計キー（`last_sets` など）、ゲーム切り替え（ロードの自動コミット）。**ヘッドレスは held にしない**（書き込みは即時公開）。正本は Design.md §3.2 の R-Sync-11。
 - **チーム番号**: v1 の `{t}` は常に state 側のチーム（`score.{n}.team.{t}`）を指し、スワップ後も同じ列を指す。唯一の例外は `players/{p}:load` で、`{t}` はセット側のチームを指しスワップで反転する。
 
 ### 2.11 確認フラグ（confirm）
 
-- 破壊的な操作は本文に `"confirm": true` が必須。無い・false なら `409 CONFIRMATION_REQUIRED` で、状態は変えない。対象は §5 で「confirm」と付けたルート（`:clear`・`:reset-all`・`:reset-players`・`:reset-match`・`players/{p}:clear`・`players:delete`・`commentary/roster:delete`・`thumbnail:reset`・`result:clear`・`access-token:regenerate`・`assets/packs:install`、`overwrite` が空でない `assets:importZip` / `assets:importFolder`、入力があるときの `result:loadStandings`）。
+- 破壊的な操作は本文に `"confirm": true` が必須。無い・false なら `409 CONFIRMATION_REQUIRED` で、状態は変えない。対象は §5 で「confirm」と付けたルート（`:clear`・`:discard`・`:reset-all`・`:reset-players`・`:reset-match`・`players/{p}:clear`・`players:delete`・`thumbnail:reset`・`result:clear`・`access-token:regenerate`・`assets/packs:install`、`overwrite` が空でない `assets:importZip` / `assets:importFolder`、入力があるときの `result:loadStandings`）。
 - `:load-set` / `:pull-stream` / `:follow` はボードを上書きするが confirm は要らない（誤爆対策は外部コントローラ側で行う）。配信中かどうかの自動ブロックは無い。
 
 ---
@@ -192,6 +192,7 @@
 | POST | `/scoreboards/{n}/score:reset` | | スコアをリセット（ボード 3 はストックを既定に戻す） |
 | POST | `/scoreboards/{n}:swap-teams` | | チーム入れ替え（選手・スコア・LOSERS・チーム名・ロゴ。色は動かさない） |
 | POST | `/scoreboards/{n}:apply` | | 保留中の編集を公開（反映） |
+| POST | `/scoreboards/{n}:discard` | | このボードの未反映の編集を取り消す（confirm）。編集中のセットの読み込みも取り消す。保留中の編集がなければ何も変更しない。ボード 3 は 400 |
 | POST | `/scoreboards/{n}/teams/{t}/color` | | チームカラー |
 | PATCH | `/scoreboards/{n}/set` | | best of・phase・pool・match・人数・キャラ数・LOSERS・チーム名の部分更新 |
 | PATCH | `/scoreboards/{n}/match` | | match バーを入力欄と同じ規則で書く（`""` で空にする） |

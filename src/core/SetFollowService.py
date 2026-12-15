@@ -768,14 +768,11 @@ class SetFollowService:
         with StateManager.SaveBlock():
             return service.ApplyData(data, loadFromDB, clear, no_mains)
 
-    # ── tests ────────────────────────────────────────────────────────────
-
     @classmethod
     def ForgetBoard(cls, board=None):
         """Drop what board `board` (every board: None) follows and loaded,
-        as a board built afresh had none, and every answer still in flight
-        for it. The app never drops a board; the test harness rebuilds
-        them."""
+        and every answer still in flight for it. Used when discarding a
+        pending set load and when the test harness rebuilds boards."""
         with cls._lock:
             for store in (cls._polls, cls._stations):
                 if board is None:

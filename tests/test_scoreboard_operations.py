@@ -859,6 +859,7 @@ BOARD_HOTKEYS = {
     "team2_score_down": ("AdjustScore", (1, 2, -1)),
     "reset_scores": ("ResetScore", (1,)),
     "apply_changes": ("ApplyChanges", (1,)),
+    "discard_changes": ("DiscardChanges", (1,)),
     "swap_teams": ("SwapTeams", (1,)),
 }
 
@@ -1041,6 +1042,36 @@ def test_the_load_set_hotkey_opens_the_active_boards_window_only(
         AutonaHotkeys.signals.load_set.emit()
         autonaApp.settle()
     assert opened == [1, 2]
+
+
+def test_discard_hotkey_targets_the_active_editor_and_skips_crew(autonaApp, monkeypatch):
+    from src.AutonaHotkeys import AutonaHotkeys
+    from src.core.Actions import AutonaActions
+
+    autonaApp.ready(1)
+    autonaApp.ready(2)
+    actions = AutonaActions.instance
+    for board in (1, 2):
+        actions.SetScore(board, 2, 1)
+        actions.ApplyChanges(board)
+        actions.AdjustScore(board, 2, 1)
+
+    calls = []
+
+    def editor(board, fallback):
+        calls.append(board)
+        fallback(board)
+
+    monkeypatch.setattr(AutonaHotkeys.instance, "_discardScore", editor)
+    for board in (2, 3):
+        with patch.object(actions, "ActiveBoard", return_value=board):
+            AutonaHotkeys.signals.discard_changes.emit()
+            autonaApp.settle()
+    assert calls == [2]
+    assert autonaApp.get("score.1.team.2.score") == 2
+    assert autonaApp.get("score.2.team.2.score") == 1
+    assert autonaApp.state.HasPendingChanges("score.1")
+    assert not autonaApp.state.HasPendingChanges("score.2")
 
 
 def test_post_match_hotkey_asks_score_for_the_active_board(autonaApp, monkeypatch):

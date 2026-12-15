@@ -378,6 +378,47 @@ def _heldOnlyBoard():
     _drop_held(HELD_ONLY_PREFIX)
 
 
+def test_discard_restores_only_the_draft_without_publishing(_heldOnlyBoard):
+    prefix = _heldOnlyBoard
+    SM.HoldSubtree(prefix, exempt=["last_sets"])
+    SM.Set(f"{prefix}.team", {"1": {"score": 2}})
+    SM.CommitHeld(prefix)
+    SM.Unset(f"{prefix}.match")
+    SM.Set(f"{prefix}.team.1.score", 3)
+    SM.Set(f"{prefix}.added", "unpublished")
+    SM.Set(f"{prefix}.last_sets", {"1": "updated"})
+    spy = _Spy()
+    revision = SM.revision
+
+    assert SM.DiscardHeld(prefix)
+    assert not SM.DiscardHeld(prefix)
+    assert not SM.HasPendingChanges(prefix)
+    assert SM.Get(prefix) == {"match": "Baseline", "team": {"1": {"score": 2}},
+                              "last_sets": {"1": "updated"}}
+    assert SM.revision == revision
+    assert spy.deltas == []
+    assert spy.dirty_events == [(prefix, False)]
+    assert spy.held_updates == [prefix]
+
+    SM.Set(f"{prefix}.team.1.score", 4)
+    assert SM.GetCommitted(f"{prefix}.team.1.score") == 2
+    assert SM.HasPendingChanges(prefix)
+
+
+def test_discard_cancels_queued_commits_before_the_next_edit(_recordingBoard):
+    prefix = _recordingBoard
+    with SM.SaveBlock():
+        with SM.RecordHeldWrites() as written:
+            SM.Set(f"{prefix}.match", "Old edit")
+            SM.CommitHeld(prefix, written)
+        SM.CommitHeld(prefix)
+        assert SM.DiscardHeld(prefix)
+        SM.Set(f"{prefix}.match", "New edit")
+    assert SM.GetCommitted(f"{prefix}.match") == "Baseline"
+    assert SM.Get(f"{prefix}.match") == "New edit"
+    assert SM.HasPendingChanges(prefix)
+
+
 def test_a_held_only_save_block_never_diffs(monkeypatch, _heldOnlyBoard):
     diffs = _DiffSpy(monkeypatch)
     spy = _Spy()

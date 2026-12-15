@@ -878,6 +878,23 @@ def test_a_set_whose_fetch_failed_loads_again(
     autonaApp.settle()
 
 
+def test_discarded_set_can_be_loaded_again(autonaApp, provider, desktop):
+    _, client, _ = desktop
+    client.get("/scoreboard1-load-set?set=1001")
+    _drain(autonaApp)
+    assert _v1(client, "/api/v1/scoreboards/1:apply") == (200, None)
+    client.get("/scoreboard1-load-set?set=1002")
+    _drain(autonaApp)
+    assert autonaApp.get("score.1.team.1.player.1.name") == "CHARLIE"
+    assert client.post("/api/v1/scoreboards/1:discard",
+                       json={"confirm": True}).status_code == 200
+    _drain(autonaApp)
+    assert autonaApp.get("score.1.team.1.player.1.name") == "ALPHA"
+    client.get("/scoreboard1-load-set?set=1002")
+    _drain(autonaApp)
+    assert autonaApp.get("score.1.team.1.player.1.name") == "CHARLIE"
+
+
 # ── no tournament loaded ────────────────────────────────────────────────
 
 @pytest.mark.parametrize("shell", ["desktop", "headless"])

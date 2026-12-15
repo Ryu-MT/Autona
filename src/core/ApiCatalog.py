@@ -140,6 +140,7 @@ ENDPOINTS = (
     # ── Destructive (confirm required) ──
     E("clear", "POST", "/scoreboards/{n}:clear", "Clear board (confirm required)", {"confirm": True}, True, True, True),
     E("reset_all", "POST", "/scoreboards/{n}:reset-all", "Reset every input, team names too, keeping the counts (confirm required)", {"confirm": True}, True, True, True),
+    E("discard_changes", "POST", "/scoreboards/{n}:discard", "Discard pending scoreboard edits (confirm required)", {"confirm": True}, True, True, True),
     E("player_clear", "POST", "/scoreboards/{n}/teams/{t}/players/{p}:clear", "Clear one player (confirm required)", {"confirm": True}, True, True, True),
     E("reset_players", "POST", "/scoreboards/{n}:reset-players", "Reset players (confirm required)", {"confirm": True}, True, True, True),
     E("reset_match", "POST", "/scoreboards/{n}:reset-match", "Reset match (confirm required)", {"confirm": True}, True, True, True),

@@ -558,6 +558,49 @@ def _filledBoard(client, autonaApp):
     autonaApp.settle()
 
 
+def test_discard_restores_the_last_applied_board_only(desktopBoards, client):
+    _filledBoard(client, desktopBoards)
+    _apply(client, 2)
+    saved = _pending(client, 2)
+    assert not saved["dirty"]
+    _ok(client.post("/api/v1/scoreboards/1/teams/1/score:adjust", json={"delta": 1}))
+    other = _pending(client, 1)
+    _ok(client.post("/api/v1/scoreboards/2/teams/2/score:adjust", json={"delta": 1}))
+    _ok(client.patch("/api/v1/scoreboards/2/teams/1/players/1/fields",
+                     json={"gamerTag": ""}))
+    _ok(client.post("/api/v1/scoreboards/2:swap-teams"))
+    _ok(client.patch("/api/v1/scoreboards/2/match", json={"phase": "Changed"}))
+    assert _pending(client, 2)["dirty"]
+    published = _published(client, 2)
+    assert published["team"]["1"]["player"]["1"]["name"] == "A1"
+    revision = StateManager.revision
+    for _ in range(2):
+        _ok(client.post("/api/v1/scoreboards/2:discard", json={"confirm": True}))
+        restored = _pending(client, 2)
+        assert restored["held"] and not restored["dirty"]
+        assert _held(restored["board"]) == _held(saved["board"])
+        assert restored["board"]["upset_factor"] == published["upset_factor"]
+        assert _pending(client, 1) == other
+        assert StateManager.revision == revision
+    _ok(client.post("/api/v1/scoreboards/2:reset-all", json={"confirm": True}))
+    _ok(client.post("/api/v1/scoreboards/2:discard", json={"confirm": True}))
+    assert _held(_pending(client, 2)["board"]) == _held(saved["board"])
+
+
+def test_discard_is_guarded_and_has_no_effect_without_a_hold(autonaApp, client, shell):
+    _filledBoard(client, autonaApp)
+    pending = _pending(client, 2)
+    for body in ({}, {"confirm": False}):
+        _assertRejected(client.post("/api/v1/scoreboards/2:discard", json=body),
+                        "CONFIRMATION_REQUIRED", 409)
+    for board in (0, 3, 4):
+        _assertRejected(client.post(f"/api/v1/scoreboards/{board}:discard",
+                                    json={"confirm": True}))
+    if shell == "headless":
+        _ok(client.post("/api/v1/scoreboards/2:discard", json={"confirm": True}))
+    assert _pending(client, 2) == pending
+
+
 def test_reset_all_needs_the_confirmation(autonaApp, client, shell):
     _filledBoard(client, autonaApp)
     for body in ({}, {"confirm": False}):
