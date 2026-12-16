@@ -895,7 +895,8 @@ def test_the_classification_follows_the_rules():
     # preview payload, a read guarded as the pending board (ADR-008 D7 R2:
     # v1 76 of 164), and the stream's chapters, this PC's (v1 76 of 166),
     # the Hivee API key's save and removal (v1 78 of 168), the post
-    # templates and scoreboard discard (v1 80 of 171).
+    # templates and scoreboard discard (v1 80 of 171), and the caster
+    # roster's protected read, save and delete (v1 82 of 174).
     # A change here is a change of the policy.
     # (The render's held images, ADR-007 D4, are a class of their own.)
     legacy = [e for _r, e, _m in EXPECTED_ROUTES
@@ -906,8 +907,8 @@ def test_the_classification_follows_the_rules():
     assert sum(k == WebAccess.WRITE
                for k in WebAccess.EVENT_ACCESS.values()) == 26
     assert sum(access[e] == WebAccess.WRITE
-               for _r, e, _m in EXPECTED_API_V1_ROUTES) == 80
-    assert len(EXPECTED_API_V1_ROUTES) == 171
+               for _r, e, _m in EXPECTED_API_V1_ROUTES) == 82
+    assert len(EXPECTED_API_V1_ROUTES) == 174
 
 
 def test_an_unknown_endpoint_or_event_is_guarded():
