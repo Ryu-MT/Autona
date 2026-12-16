@@ -103,6 +103,7 @@ from .core.Actions import AutonaActions
 from .core import ApiCatalog
 from .core import ColorService
 from .core import CommentaryModel as comms
+from .core import CommentaryRoster
 from .core import CommentaryService
 from .core import LayoutCatalog
 from .core import LayoutKit
@@ -669,6 +670,18 @@ def get_commentary_options():
         "slots": list(comms.SLOTS),
         "maxDisplay": comms.MAX_DISPLAY,
     }
+
+
+def get_commentary_roster():
+    return CommentaryRoster.List()
+
+
+def save_caster_profile(data):
+    return CommentaryRoster.Save(data)
+
+
+def delete_caster_profile(key):
+    return CommentaryRoster.Delete(key)
 
 
 def update_caster(slot, fields):

@@ -29,6 +29,10 @@ import CasterCard, {
     EMPTY_CASTER,
 } from "./CasterCard";
 import DesignPane from "./DesignPane";
+import DisplaySettings, {CommentaryDisplay, DisplayChanges, forSuggestions} from "./DisplaySettings";
+import Roster from "./Roster";
+import type {Profile} from "./profiles";
+import {COMMENTARY_PLUGIN} from "../PluginsPage/pluginTypes";
 import NewDesignActions from "./NewDesign";
 import {
     ColorKind,
@@ -65,6 +69,10 @@ export {
 } from "../PanelShell/requests";
 
 function useCommentaryState() {
+    const display = useSelector((state: ReduxState) =>
+        (state.autonaState.autonaState as unknown as {
+            commentary_display?: CommentaryDisplay;
+        }).commentary_display);
     const commentary = useSelector((state: ReduxState) =>
         (state.autonaState.autonaState as unknown as {
             commentary?: Record<string, Caster>;
@@ -83,7 +91,7 @@ function useCommentaryState() {
         (state: ReduxState) => state.autonaPlayers.players);
     const playerList = React.useMemo(
         () => Object.values(players ?? {}) as AutonaPlayerDbEntry[], [players]);
-    return {commentary, colors, players: playerList};
+    return {commentary, display, colors, players: playerList};
 }
 
 export function DropLine() {
@@ -92,7 +100,13 @@ export function DropLine() {
 
 function CommentaryContent() {
     const {language} = usePanelShell();
-    const {commentary, colors, players} = useCommentaryState();
+    const {commentary, display, colors, players} = useCommentaryState();
+    const [profiles, setProfiles] = React.useState<Profile[]>([]);
+    const suggestions = React.useMemo(() => forSuggestions(profiles, display?.nameStyle),
+        [profiles, display?.nameStyle]);
+    const singleName = display?.nameStyle === "single";
+    const [showAll, setShowAll] = React.useState(false);
+    React.useEffect(() => setShowAll(false), [display?.cardCount]);
     const [options, setOptions] = React.useState<CommentaryOptions | null>(null);
     const [loadFailed, setLoadFailed] = React.useState(false);
     const [designs, setDesigns] = React.useState<LayoutEntry[]>([]);
@@ -179,6 +193,12 @@ function CommentaryContent() {
             write(() => apiPatch(`/api/v1/commentary/${slot}`, fields,
                                  WRITE_OPTIONS)),
         [write]);
+    const saveDisplay = React.useCallback((values: DisplayChanges) =>
+        serial(() => apiPatch(`/api/v1/plugins/${COMMENTARY_PLUGIN}/settings`,
+                              {values}, WRITE_OPTIONS)).catch((error) => {
+            showSnackbar(i18n.t("request_failed"), "error");
+            throw error;
+        }), [serial]);
     const pickPlayer = React.useCallback(
         (slot: string, player: AutonaPlayerDbEntry) =>
             write(() => apiPost(`/api/v1/commentary/${slot}/player`, player,
@@ -304,6 +324,11 @@ function CommentaryContent() {
         );
     }
 
+    // Only the visible list is shortened. The cap and reorder must always
+    // consider the complete lineup, including cards beyond the chosen limit.
+    const limit = display?.cardCount ?? slots.length;
+    const visibleSlots = showAll ? slots : slots.slice(0, limit);
+    const hiddenOnAir = slots.slice(limit).filter(slot => commentary?.[slot]?.display);
     const shownCount = slots.filter(
         (slot) => Boolean(commentary?.[slot]?.display)).length;
     // Seeded at launch (core StateSchema, from the settings or Autona's
@@ -328,27 +353,53 @@ function CommentaryContent() {
                 <Stack spacing={2}>
                     <Card variant="outlined" component="section"
                           aria-label={i18n.t("commentary_casters",
-                                             {count: slots.length})}>
+                                             {count: visibleSlots.length})}>
                         <CardContent>
                             <Stack spacing={1}>
-                                <Typography variant="subtitle1" component="h2">
-                                    {i18n.t("commentary_casters",
-                                            {count: slots.length})}
-                                </Typography>
+                                <Stack direction="row" alignItems="center" justifyContent="space-between">
+                                    <Typography variant="subtitle1" component="h2">
+                                        {i18n.t("commentary_casters", {count: visibleSlots.length})}
+                                    </Typography>
+                                    <Roster options={options} casters={commentary} singleName={singleName}
+                                            profiles={singleName ? suggestions : profiles}
+                                            onChange={setProfiles}/>
+                                </Stack>
                                 <Typography variant="body2"
                                             color="text.secondary">
                                     {i18n.t("commentary_casters_note",
                                             {max: maxDisplay})}
                                 </Typography>
-                                {slots.map((slot, index) => (
+                                {display && (
+                                    <DisplaySettings settings={display} max={slots.length}
+                                                     save={saveDisplay}/>
+                                )}
+                                {showAll ? (
+                                    <Button size="small" onClick={() => setShowAll(false)}>
+                                        {i18n.t("commentary_restore_count", {count: limit})}
+                                    </Button>
+                                ) : hiddenOnAir.length > 0 && (
+                                    <Alert severity="warning" action={
+                                        <Button size="small" color="inherit"
+                                                onClick={() => setShowAll(true)}>
+                                            {i18n.t("commentary_show_all")}
+                                        </Button>
+                                    }>
+                                        {i18n.t("commentary_hidden_on_air", {
+                                            slots: hiddenOnAir.join(", "),
+                                        })}
+                                    </Alert>
+                                )}
+                                {visibleSlots.map((slot, index) => (
                                     <React.Fragment key={slot}>
                                         {dropAt === index && <DropLine/>}
                                         <CasterCard
                                             slot={slot}
                                             index={index}
                                             caster={commentary?.[slot] ?? EMPTY_CASTER}
+                                            muted={display?.muted}
                                             options={options}
                                             players={players}
+                                            profiles={suggestions}
                                             displayLocked={shownCount >= maxDisplay}
                                             sendFields={sendFields}
                                             pickPlayer={pickPlayer}
@@ -356,7 +407,7 @@ function CommentaryContent() {
                                         />
                                     </React.Fragment>
                                 ))}
-                                {dropAt === slots.length && <DropLine/>}
+                                {dropAt === visibleSlots.length && <DropLine/>}
                             </Stack>
                         </CardContent>
                     </Card>

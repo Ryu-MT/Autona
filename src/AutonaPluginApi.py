@@ -107,6 +107,7 @@ from werkzeug.exceptions import HTTPException
 
 from .AutonaApiV1 import (BODY_NONE, CONFLICT, INVALID_ARGUMENT, NOT_FOUND,
                           UNAVAILABLE, ApiError, api_handler, write_op)
+from .core import CommentaryDisplay
 from .core.PluginInputs import ARCHIVE_JOB_ID_PATTERN
 from .core.PluginInstalls import PluginInstallsError
 from .core.PluginJobs import RecordJson
@@ -562,6 +563,8 @@ def plugin_settings_update(deps, plugin_id):
         raise _Unavailable("config.json not written") from None
     if isinstance(result, Refused):
         raise _Refused(result)
+    if plugin.badge == Badge.BUILTIN and plugin.id == CommentaryDisplay.PLUGIN_ID:
+        CommentaryDisplay.Refresh(deps.settings)
     return _Ok()
 
 

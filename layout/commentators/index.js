@@ -2,7 +2,7 @@
 //
 // Renders the `commentary.{1..12}` state written by the Commentary
 // panel (web/src/CommentaryPage / core/CommentaryModel): the slots with
-// display > 0 and a non-empty name, left to right by slot order (the
+// display > 0 and a name (or other visible content when muted), by slot order (the
 // page's card order — cards are drag-reorderable), capped at 4. Core
 // (CommentaryService) enforces the same rule — the client-side filter is a
 // second line of defense against hand-edited state. Legacy states carry
@@ -111,7 +111,7 @@ const LEGACY_ICON_LABELS = {
   "電話": "phone",
 };
 
-function roleBadges(caster) {
+function roleBadges(caster, muteIcon) {
   // Current shape: `role` free text + `icon` stem. Legacy fallbacks
   // (second line of defense): a `roles` array, and icon labels typed
   // as role text.
@@ -132,7 +132,7 @@ function roleBadges(caster) {
     }
   }
   const badges = [];
-  if (iconStem) {
+  if (iconStem && !muteIcon) {
     // The mask is set by applyIconMasks once the card is in the DOM.
     badges.push(
       `<span class="role-badge role-badge-icon">` +
@@ -146,7 +146,7 @@ function roleBadges(caster) {
 
 // ───── Rendering ──────────────────────────────────────────────────────
 
-function displayedCasters(commentary) {
+function displayedCasters(commentary, muted) {
   const candidates = [];
   const source = commentary || {};
   for (let i = 1; i <= 12; i++) {
@@ -155,21 +155,24 @@ function displayedCasters(commentary) {
     // display: 0 = hidden, 1.. = overlay position (legacy true -> 1).
     const order = caster.display === true ? 1 : Number(caster.display) || 0;
     if (order <= 0) continue;
-    if (!String(caster.name || "").trim()) continue;
-    candidates.push({ order, slot: i, caster });
+    const visible = TSHVisibleCaster(caster, muted);
+    if (visible) candidates.push({ order, slot: i, caster: visible });
   }
   candidates.sort((a, b) => a.order - b.order || a.slot - b.slot);
   return candidates.slice(0, MAX_DISPLAY).map((c) => c.caster);
 }
 
-async function renderCasters(casters) {
+async function renderCasters(casters, muteIcon) {
   const bar = document.querySelector(".comms-bar");
   bar.dataset.count = String(casters.length);
   bar.classList.toggle("is-empty", casters.length === 0);
   bar.innerHTML = "";
 
+  // Append every card before awaiting transcription. A late result from
+  // a previous update can then touch only its own detached name element.
+  const names = [];
   for (const caster of casters) {
-    const badges = roleBadges(caster);
+    const badges = roleBadges(caster, muteIcon);
     const team = String(caster.team || "").trim();
     const twitter = String(caster.twitter || "").trim().replace(/^@/, "");
     const note = String(caster.note || "").trim();
@@ -185,20 +188,26 @@ async function renderCasters(casters) {
           <span class="twitter">@${escapeHtml(twitter)}</span>
         </div>` : ""}
       ${note ? `<div class="note">${escapeHtml(note)}</div>` : ""}
-      <div class="main-line">
+      ${badges || team || caster.name ? `<div class="main-line">
         ${badges ? `<span class="role-badges">${badges}</span>` : ""}
-        <span class="who">
+        ${team || caster.name ? `<span class="who">
           ${team ? `<span class="team">${escapeHtml(team)}</span>` : ""}
-          <span class="name"></span>
-        </span>
-      </div>
+          ${caster.name ? '<span class="name"></span>' : ""}
+        </span>` : ""}
+      </div>` : ""}
     `;
     applyIconMasks(card);
     bar.appendChild(card);
 
     // Transcript adds the romaji reading for JP tags (kuroshiro).
-    SetInnerHtml($(card).find(".name"), await Transcript(caster.name));
+    if (caster.name) {
+      names.push(Transcript(caster.name).then(text => {
+        // The initial GSAP timeline starts after Update returns.
+        SetInnerHtml($(card).find(".name"), text);
+      }));
+    }
   }
+  await Promise.all(names);
 }
 
 let lastSignature = "";
@@ -212,15 +221,18 @@ LoadEverything().then(() => {
 
     applyTournamentColors(colors);
 
-    const casters = displayedCasters(data.commentary);
+    const muted = data.commentary_display?.muted;
+    const casters = displayedCasters(data.commentary, muted);
+    const muteIcon = Boolean(muted?.icon);
     const signature = JSON.stringify({
       casters,
+      muteIcon,
       theme: colors.themeColor,
       accent: colors.accentColor,
     });
     if (signature === lastSignature) return;
     lastSignature = signature;
 
-    await renderCasters(casters);
+    await renderCasters(casters, muteIcon);
   };
 });

@@ -11,7 +11,7 @@ import {
     TextField,
     Typography,
 } from "@mui/material";
-import {DragIndicator} from "@mui/icons-material";
+import {ContactsOutlined, DragIndicator} from "@mui/icons-material";
 import i18n from "../i18n/config";
 import {BASE_URL} from "../env";
 import {AutonaPlayerDbEntry} from "../backendDataTypes";
@@ -19,9 +19,11 @@ import {filterPlayers, playerLabel} from "../playerFilter";
 import {useStateField} from "../PanelShell/useStateField";
 import {useStateChoice} from "../PanelShell/useStateChoice";
 import {usePanelShell} from "../PanelShell/context";
+import {FIELDS, MutedFields} from "./DisplaySettings";
+import {matchingProfiles, Profile, profileFields, profileName} from "./profiles";
 
 // One caster slot of the Commentary page (ADR-005 S4b): the Qt panel's
-// card (removed in S4c) -- name (player DB suggestions) |
+// card (removed in S4c) -- name (caster roster and player DB suggestions) |
 // team, role (suggestions, free text) | icon, comment | Twitter, and
 // "show on stream". The card edits slot `slot`; a drag moves the casters
 // between slots, so the card at a position always edits that position.
@@ -62,8 +64,10 @@ interface CasterCardProps {
     slot: string;
     index: number;
     caster: Caster;
+    muted?: MutedFields;
     options: CommentaryOptions;
     players: AutonaPlayerDbEntry[];
+    profiles: Profile[];
     // MAX_DISPLAY casters are shown: an unshown one cannot be.
     displayLocked: boolean;
     sendFields: (slot: string, fields: CasterFields) => Promise<unknown>;
@@ -85,11 +89,10 @@ function useFieldSender(
         [slot, field, sendFields]);
 }
 
-function StateText({label, value, send, width}: {
+function StateText({label, value, send}: {
     label: string;
     value: string;
     send: (value: string) => unknown;
-    width?: number;
 }) {
     // The controls are for fields with suggestions.
     const {pick, replace, ...field} = useStateField(value, send);
@@ -98,37 +101,88 @@ function StateText({label, value, send, width}: {
             size="small"
             label={label}
             {...field}
-            sx={width ? {width, flexShrink: 0} : {flex: 1, minWidth: 0}}
+            sx={{minWidth: 0}}
         />
     );
 }
 
-function NameField({value, send, players, onPick}: {
+type Suggestion = Profile | AutonaPlayerDbEntry;
+
+export function ProfileLabel({profile}: {profile: Profile}) {
+    const other = profile.preferred === "ja" ? profile.nameEn : profile.nameJa;
+    const detail = [profile.team, profile.role, profile.twitter && `@${profile.twitter}`]
+        .filter(Boolean).join(" · ");
+    return (
+        <Box sx={{minWidth: 0, overflowWrap: "anywhere"}}>
+            <Typography variant="body2" sx={{fontWeight: "medium"}}>
+                {profileName(profile)}{other && ` / ${other}`}
+            </Typography>
+            {detail && <Typography variant="caption" color="text.secondary">
+                {detail}
+            </Typography>}
+        </Box>
+    );
+}
+
+function NameField({value, send, players, profiles, onPick, onProfile}: {
     value: string;
     send: (value: string) => unknown;
     players: AutonaPlayerDbEntry[];
+    profiles: Profile[];
     onPick: (player: AutonaPlayerDbEntry) => Promise<unknown>;
+    onProfile: (profile: Profile) => Promise<unknown>;
 }) {
     const {pick, replace, ...field} = useStateField(value, send);
+    const [open, setOpen] = React.useState(false);
+    // Avoid copying the whole player database for all twelve cards.
+    const suggestions = React.useMemo<Suggestion[]>(() => {
+        if (!open) {
+            return [];
+        }
+        const matches = matchingProfiles(profiles, field.value).slice(0, 50);
+        const filtered = filterPlayers(players, {
+            inputValue: field.value, getOptionLabel: playerLabel,
+        });
+        return [...matches, ...filtered];
+    }, [open, field.value, profiles, players]);
     // How the candidate Enter would take got highlighted. Only one the
     // keyboard moved to is taken: the mouse highlights whatever it passes
     // over on its way, and Enter then filled the whole caster (team,
     // Twitter, comment) with a player nobody chose. A click still picks.
     const highlightedBy = React.useRef<string | null>(null);
     return (
-        <Autocomplete<AutonaPlayerDbEntry, false, true, true>
+        <Autocomplete<Suggestion, false, true, true>
             freeSolo
             disableClearable
             // The app's text box rule (src/ui_layout.py
             // attach_popup_on_focus): the candidates show on focus.
             openOnFocus
+            open={open}
+            onOpen={() => setOpen(true)}
+            onClose={() => setOpen(false)}
             size="small"
             sx={{flex: 1, minWidth: 0}}
-            options={players}
-            filterOptions={filterPlayers}
-            getOptionLabel={playerLabel}
+            options={suggestions}
+            filterOptions={(rows) => rows}
+            getOptionLabel={(row) => typeof row === "string" ? row
+                : "nameJa" in row ? profileName(row) : playerLabel(row)}
+            getOptionKey={(row) => typeof row === "string" ? row
+                : "nameJa" in row ? `caster-${row.id}` : `player-${playerLabel(row)}`}
+            slotProps={{popper: {placement: "bottom-start",
+                sx: {minWidth: "min(280px, calc(100vw - 24px))"}}}}
+            renderOption={({key, ...props}, row) => (
+                <li key={key} {...props}>
+                    {"nameJa" in row ? (
+                        <Stack direction="row" spacing={1} alignItems="center">
+                            <ContactsOutlined fontSize="small" color="primary"
+                                              titleAccess={i18n.t("commentary_roster")}/>
+                            <ProfileLabel profile={row}/>
+                        </Stack>
+                    ) : playerLabel(row)}
+                </li>
+            )}
             // Nothing stays selected: the field is text, a pick fills it.
-            value={null as unknown as AutonaPlayerDbEntry}
+            value={null as unknown as Suggestion}
             inputValue={field.value}
             onInputChange={(event, _text, reason) => {
                 if (reason === "input" && event) {
@@ -150,7 +204,11 @@ function NameField({value, send, players, onPick}: {
                         && highlightedBy.current !== "keyboard") {
                     return;
                 }
-                replace((player.gamerTag ?? "").trim(), onPick(player));
+                if ("nameJa" in player) {
+                    replace(profileName(player), onProfile(player));
+                } else {
+                    replace((player.gamerTag ?? "").trim(), onPick(player));
+                }
             }}
             renderInput={(params) => (
                 <TextField
@@ -211,9 +269,40 @@ function iconLabel(icon: {id: string; label: string}): string {
     return i18n.t(`commentary_icon_${icon.id}`, {defaultValue: icon.label});
 }
 
+export function IconField({icons, value, choose}: {
+    icons: CommentaryOptions["icons"];
+    value: string;
+    choose: (value: string) => void;
+}) {
+    return (
+        <TextField
+            select
+            size="small"
+            label={i18n.t("commentary_icon")}
+            value={value}
+            onChange={(event) => choose(event.target.value)}
+            slotProps={{select: {MenuProps: {slotProps: {paper: {sx: {maxHeight: 400}}}}}}}
+            sx={{minWidth: 0}}
+        >
+            <MenuItem value="">{i18n.t("commentary_icon_none")}</MenuItem>
+            {icons.map((option) => (
+                <MenuItem key={option.id} value={option.id}>
+                    <ListItemIcon sx={{minWidth: 24}}>
+                        <img
+                            src={`${BASE_URL}/assets/icons/commentary/${encodeURIComponent(option.id)}.svg`}
+                            alt="" width={16} height={16}
+                        />
+                    </ListItemIcon>
+                    {iconLabel(option)}
+                </MenuItem>
+            ))}
+        </TextField>
+    );
+}
+
 function CasterCard({
-    slot, index, caster, options, players, displayLocked, sendFields,
-    pickPlayer, drag,
+    slot, index, caster, options, players, profiles, displayLocked, sendFields,
+    pickPlayer, drag, muted = {},
 }: CasterCardProps) {
     // The shell's language: a memoized card still re-renders its labels
     // when it changes.
@@ -233,6 +322,26 @@ function CasterCard({
     const [shown, chooseShown] = useStateChoice(
         Boolean(caster.display),
         (next: boolean) => sendFields(slot, {display: next}));
+    // A spare cell on the last row takes the stream control. Even hiding
+    // one field then saves a row, without shrinking the input targets.
+    const visible = FIELDS.filter((field) => !muted[field]).length;
+    const inline = visible % 2 === 1;
+    const display = (
+        <FormControlLabel
+            sx={{m: 0, justifySelf: "end", "& .MuiFormControlLabel-label": {
+                typography: inline ? "body2" : "body1",
+            }}}
+            control={
+                <Checkbox
+                    size="small"
+                    checked={shown}
+                    disabled={displayLocked && !shown}
+                    onChange={(event) => chooseShown(event.target.checked)}
+                />
+            }
+            label={i18n.t("commentary_display")}
+        />
+    );
 
     return (
         <Card
@@ -264,94 +373,68 @@ function CasterCard({
                 sx={{
                     alignSelf: "center",
                     display: "flex",
+                    flexDirection: "column",
+                    alignItems: "center",
                     cursor: "grab",
                     color: "text.secondary",
                 }}
             >
+                {inline && <Typography variant="caption">{slot}</Typography>}
                 <DragIndicator fontSize="small"/>
             </Box>
-            <Stack spacing={1} sx={{flex: 1, minWidth: 0}}>
-                <Stack direction="row" alignItems="center" spacing={1}>
-                    <Typography variant="body2" color="text.secondary">
-                        {slot}
-                    </Typography>
-                    <Box sx={{flex: 1}}/>
-                    <FormControlLabel
-                        sx={{mr: 0}}
-                        control={
-                            <Checkbox
-                                size="small"
-                                checked={shown}
-                                disabled={displayLocked && !shown}
-                                onChange={(event) =>
-                                    chooseShown(event.target.checked)}
-                            />
-                        }
-                        label={i18n.t("commentary_display")}
-                    />
-                </Stack>
-                <Stack direction="row" spacing={1}>
+            <Box sx={{flex: 1, minWidth: 0, display: "grid", gap: 1,
+                      alignItems: "center", gridTemplateColumns: visible === FIELDS.length
+                          ? `minmax(0, 1fr) ${NARROW}px` : "repeat(2, minmax(0, 1fr))"}}>
+                {!inline && (
+                    <Stack direction="row" alignItems="center" justifyContent="space-between"
+                           sx={{gridColumn: "1 / -1"}}>
+                        <Typography variant="body2" color="text.secondary">
+                            {slot}
+                        </Typography>
+                        {display}
+                    </Stack>
+                )}
+                {!muted.name && (
                     <NameField
                         value={caster.name || ""}
                         send={sendName}
                         players={players}
+                        profiles={profiles}
                         onPick={onPick}
+                        onProfile={(profile) => sendFields(slot, profileFields(profile))}
                     />
+                )}
+                {!muted.team && (
                     <StateText
                         label={i18n.t("commentary_team")}
                         value={caster.team || ""}
                         send={sendTeam}
-                        width={NARROW}
                     />
-                </Stack>
-                <Stack direction="row" spacing={1}>
+                )}
+                {!muted.role && (
                     <RoleField
                         value={caster.role || ""}
                         send={sendRole}
                         roles={options.roles}
                     />
-                    <TextField
-                        select
-                        size="small"
-                        label={i18n.t("commentary_icon")}
-                        value={icon}
-                        onChange={(event) => chooseIcon(event.target.value)}
-                        // 40+ options: scroll the menu instead of filling the screen
-                        slotProps={{select: {MenuProps: {slotProps: {paper: {sx: {maxHeight: 400}}}}}}}
-                        sx={{width: NARROW, flexShrink: 0}}
-                    >
-                        <MenuItem value="">
-                            {i18n.t("commentary_icon_none")}
-                        </MenuItem>
-                        {options.icons.map((option) => (
-                            <MenuItem key={option.id} value={option.id}>
-                                <ListItemIcon sx={{minWidth: 24}}>
-                                    <img
-                                        src={`${BASE_URL}/assets/icons/commentary/${encodeURIComponent(option.id)}.svg`}
-                                        alt=""
-                                        width={16}
-                                        height={16}
-                                    />
-                                </ListItemIcon>
-                                {iconLabel(option)}
-                            </MenuItem>
-                        ))}
-                    </TextField>
-                </Stack>
-                <Stack direction="row" spacing={1}>
+                )}
+                {!muted.icon && <IconField icons={options.icons} value={icon} choose={chooseIcon}/>}
+                {!muted.note && (
                     <StateText
                         label={i18n.t("commentary_note")}
                         value={caster.note || ""}
                         send={sendNote}
                     />
+                )}
+                {!muted.twitter && (
                     <StateText
                         label={i18n.t("commentary_twitter")}
                         value={caster.twitter || ""}
                         send={sendTwitter}
-                        width={NARROW}
                     />
-                </Stack>
-            </Stack>
+                )}
+                {inline && display}
+            </Box>
         </Card>
     );
 }

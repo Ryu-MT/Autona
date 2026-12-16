@@ -206,6 +206,9 @@ EXPECTED_API_V1_ROUTES = [
     ('/api/v1/commentary/<int:slot>/player', 'api_v1.commentary_player', 'OPTIONS,POST'),
     ('/api/v1/commentary/options', 'api_v1.get_commentary_options', 'GET,HEAD,OPTIONS'),
     ('/api/v1/commentary/reorder', 'api_v1.commentary_reorder', 'OPTIONS,POST'),
+    ('/api/v1/commentary/roster', 'api_v1.get_commentary_roster', 'GET,HEAD,OPTIONS'),
+    ('/api/v1/commentary/roster', 'api_v1.commentary_roster_save', 'OPTIONS,PUT'),
+    ('/api/v1/commentary/roster:delete', 'api_v1.commentary_roster_delete', 'OPTIONS,POST'),
     # What the guides show of the server and its files (SF-3a).
     ('/api/v1/connection', 'api_v1.get_connection', 'GET,HEAD,OPTIONS'),
     ('/api/v1/countries', 'api_v1.get_countries', 'GET,HEAD,OPTIONS'),
@@ -733,6 +736,7 @@ def test_the_classification_follows_the_rules():
     # folders), this PC's alone too (SF-3a; their API catalogue is a plain
     # read).
     playerDatabase = {"api_v1.get_players", "api_v1.get_player_entrants",
+                      "api_v1.get_commentary_roster",
                       "api_v1.get_result_post", "api_v1.get_board_files",
                       "api_v1.get_scoreboard_pending",
                       "api_v1.get_scoreboard_post",
@@ -891,7 +895,8 @@ def test_the_classification_follows_the_rules():
     # preview payload, a read guarded as the pending board (ADR-008 D7 R2:
     # v1 76 of 164), and the stream's chapters, this PC's (v1 76 of 166),
     # the Hivee API key's save and removal (v1 78 of 168), the post
-    # templates and scoreboard discard (v1 80 of 171).
+    # templates and scoreboard discard (v1 80 of 171), and the caster
+    # roster's protected read, save and delete (v1 82 of 174).
     # A change here is a change of the policy.
     # (The render's held images, ADR-007 D4, are a class of their own.)
     legacy = [e for _r, e, _m in EXPECTED_ROUTES
@@ -902,8 +907,8 @@ def test_the_classification_follows_the_rules():
     assert sum(k == WebAccess.WRITE
                for k in WebAccess.EVENT_ACCESS.values()) == 26
     assert sum(access[e] == WebAccess.WRITE
-               for _r, e, _m in EXPECTED_API_V1_ROUTES) == 80
-    assert len(EXPECTED_API_V1_ROUTES) == 171
+               for _r, e, _m in EXPECTED_API_V1_ROUTES) == 82
+    assert len(EXPECTED_API_V1_ROUTES) == 174
 
 
 def test_an_unknown_endpoint_or_event_is_guarded():

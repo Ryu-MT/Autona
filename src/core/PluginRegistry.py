@@ -9,6 +9,8 @@ Where plugins come from (``Scan``):
   Autona folder). Never checked against the schema, never disabled or
   blocked; its own way of starting (``version`` for describe,
   ``--cancel-on-stdin``) is ``BUILTIN_VODSPLIT``;
+- settings-only built-ins supplied by the host. These have no executable
+  or jobs. External manifests still require a worker and at least one job;
 - the installed ones: ``<Autona folder>/plugins/<id>/plugin.json`` (the
   folder's name is the id; ``<id>.new`` / ``<id>.old`` folders -- a swap's
   -- are skipped);
@@ -350,6 +352,7 @@ class PluginRegistry:
                  settingsMissing: Optional[Callable[..., Sequence[str]]] = None,
                  listedRepoId: Optional[Callable[[str], Optional[int]]] = None,
                  builtinVersion: Optional[Callable[[], Optional[str]]] = None,
+                 builtinSettings: Sequence[Manifest] = (),
                  environ: Optional[Callable[[], Mapping[str, str]]] = None,
                  which: Optional[Callable[[str], Optional[str]]] = None,
                  officialRepoIds=OFFICIAL_REPO_IDS):
@@ -364,6 +367,7 @@ class PluginRegistry:
         self._settingsMissing = settingsMissing or (lambda *_a, **_k: ())
         self._listedRepoId = listedRepoId
         self._builtinVersion = builtinVersion or (lambda: "")
+        self._builtinSettings = tuple(builtinSettings)
         self._environ = environ or (lambda: os.environ)
         self._which = which or shutil.which
         self._officialRepoIds = frozenset(officialRepoIds)
@@ -966,6 +970,11 @@ class PluginRegistry:
         refused: List[Tuple[str, Tuple[ManifestProblem, ...]]] = []
         builtin = self._Builtin()
         plugins[builtin.id] = builtin
+        for manifest in self._builtinSettings:
+            plugins[manifest.id] = RegisteredPlugin(
+                id=manifest.id, folder=os.path.join(self._appDir, manifest.id),
+                badge=Badge.BUILTIN, report=ManifestReport(manifest, ()),
+                state=PluginState.READY)
 
         root = self.PluginsRoot()
         try:
@@ -1007,7 +1016,7 @@ class PluginRegistry:
             live = {os.path.normcase(p.folder) for p in plugins.values()}
             self._describes = {k: v for k, v in self._describes.items()
                                if k in live}
-        logger.info(f"Plugins: {len(plugins) - 1} found "
+        logger.info(f"Plugins: {len(plugins) - 1 - len(self._builtinSettings)} found "
                     f"({len(devPlugins)} in dev folders)")
 
     def _CheckFolder(self, folder, source, *, dev):
@@ -1188,7 +1197,7 @@ class PluginRegistry:
         for the built-in, the worker's version now: the archive page
         probes it after the launch's scan)."""
         builtin, dev = plugin.badge == Badge.BUILTIN, plugin.badge == Badge.DEV
-        if builtin and plugin.report.manifest is not None:
+        if builtin and plugin.id == BUILTIN_ID and plugin.report.manifest is not None:
             version = self._Call(self._builtinVersion, "") or ""
             if version != plugin.report.manifest.version:
                 plugin = dataclasses.replace(plugin, report=dataclasses.replace(

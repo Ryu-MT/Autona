@@ -173,6 +173,7 @@ Autona は格闘ゲーム大会の配信支援ツール。利用シーンは 2 �
 | `top8` | Top 8 の選手・試合 | `Top8Service`（トポロジーは `Top8Model`） | ○ |
 | `top8_import` | Top 8 の取り込みの進み具合（`status` / `error`（`fetch_failed` / `no_bracket` / `no_top8` / `failed`）/ `revision`） | `Top8Service` | 起動で idle |
 | `commentary.{1..12}` | 実況者 12 スロット固定 | `CommentaryService`（形は `CommentaryModel`） | ○ |
+| `commentary_display` | 一覧の人数、名簿から呼び出す名前の優先表記、全員共通のミュート項目 | `CommentaryDisplay` | 起動時に同梱プラグイン `taguyan.commentary` の設定から復元 |
 | `analysis` / `set_selection` | 試合一覧・セット選択の取得の進み具合 | `AnalysisService`・`SetSelectionService` | 起動で idle |
 | `display_options` | 表示トグル | `AutonaActions` | ○ |
 | `provider_videogame` ほか | provider 由来 | `AutonaTournamentDataProvider`（`src/core` 外で state を書く唯一の例外） | |
@@ -272,6 +273,7 @@ held のボードは「反映」を押すまで配信自体が保留されるの
 | 一般設定・ホットキー上書き・各種 `*_config`・`TOURNAMENT_URL` | `./user_data/settings.json` | `core/SettingsManager`（編集は React の設定ページと各ページ） |
 | 前回の内容（state。`score` / `game` は起動時に破棄） | `./user_data/state.json`（`{"state_version": N, "state": {...}}`） | `core/StatePersistence`（間引いて自動保存・終了時に書き切る） |
 | 選手 DB | `./user_data/local_players.json` | `core/PlayerDB` |
+| 実況・解説者名簿（スロットや大会から独立。名簿全体は state に載せない） | `./user_data/local_commentators.json` | `core/CommentaryRoster` |
 | ゲームアセット | `./user_data/games/{game}/{asset_type}/config.json` | `core/GameAssetCatalog`（スキャン・ロードは `core/GameLoader`） |
 | 国・地域マスタ / カスタム国旗 | `./assets/countries+states.json`・`./assets/city_to_state.json`・`./user_data/additional_flag/*` | `core/CountryCatalog` |
 | テンプレートの定義・マニフェスト | `./layout/{フォルダ}/settings.json` ほか | `core/LayoutCatalog` |
@@ -327,7 +329,7 @@ held のボードは「反映」を押すまで配信自体が保留されるの
 | `thumbnail` | Thumbnail Settings | 試合サムネイルの設定・プレビュー・作成 | `ThumbnailService` |
 | `result` | Result Settings | 大会リザルトの行・レイアウト・プレビュー・作成・X 投稿 | `ResultService` |
 | `top8` | Top 8 Display Settings | Top 8 の選手・スコア・Start.gg 取り込み・デザイン選択 | `Top8Service` |
-| `commentary` | Commentary | 実況者 12 スロットの編集・デザイン選択 | `CommentaryService` |
+| `commentary` | Commentary | 実況・解説者の名簿・スロットの編集、表示設定・デザイン選択 | `CommentaryService`・`CommentaryRoster`・`CommentaryDisplay` |
 | `statsPreview` | Stats Display Settings | 統計オーバーレイの選択・プレビュー・OBS 用 URL | `StatsOverlays`・`ColorService` |
 | `stats` | Statistics | 統計の取得と 4 タブ（直近の対戦・戦績・大会履歴・この大会の試合一覧）。read-only | `StatsService`・`AnalysisService` |
 | `playerBrowser` | Player List | 参加者と登録済み選手の一覧・編集（state に書かない） | `PlayerDirectory`・`PlayerDB` |

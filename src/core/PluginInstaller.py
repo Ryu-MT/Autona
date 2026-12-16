@@ -84,7 +84,7 @@ from typing import (Any, Callable, Iterable, List, Mapping, Optional,
 
 from loguru import logger
 
-from . import ZipSafety
+from . import CommentaryDisplay, ZipSafety
 from .PluginSettings import PLUGINS_DIR, UserDir
 from .PluginTypes import (MANIFEST_FILE, MANIFEST_MAX_BYTES,
                           OFFICIAL_REPO_IDS,
@@ -109,7 +109,7 @@ _GITHUB = InstallSourceKind.GITHUB.value
 _MANUAL = InstallSourceKind.MANUAL.value
 
 # The built-in plugins: never removed by the installer (ADR-009 D9).
-BUILTIN_IDS: frozenset = frozenset({"taguyan.vodsplit"})
+BUILTIN_IDS: frozenset = frozenset({"taguyan.vodsplit", CommentaryDisplay.PLUGIN_ID})
 
 # What a download, a copy or an unpacking leaves free on the drive.
 DISK_MARGIN_BYTES = 64 * 1024 * 1024

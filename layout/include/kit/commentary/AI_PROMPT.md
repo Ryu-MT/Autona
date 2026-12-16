@@ -141,7 +141,7 @@ if (view.tournament.themeColor) {
 
 | キー | 型 | 値が無いとき | 説明 |
 |---|---|---|---|
-| `commentary` | array | `[]` | 表示する実況・解説の人（表示が 0 でなく名前のある人を、表示順に） |
+| `commentary` | array | `[]` | 配信に表示する実況・解説者を表示順に並べる。ミュートした項目は空文字。通常は名前が必要で、名前のミュート中は他の表示項目がある人だけを含む |
 | `commentary[].name` | string | `""` | 名前 |
 | `commentary[].sponsor` | string | `""` | 所属 |
 | `commentary[].twitter` | string | `""` | X（Twitter）のハンドル（先頭の @ は除く） |
@@ -352,10 +352,17 @@ body {
     // array when nobody is shown).
     var casters = document.getElementById("casters");
     casters.replaceChildren();
-    view.commentary.forEach(function (caster) {
+    // This sample does not draw icons or notes. Skip an empty box if
+    // those are the only fields left after muting the name.
+    var shown = view.commentary.filter(function (caster) {
+      return caster.name || caster.role ||
+        (view.options.showSponsor && caster.sponsor) ||
+        (view.options.showSocial && caster.twitter);
+    });
+    shown.forEach(function (caster) {
       casters.appendChild(casterCard(caster, view.options));
     });
-    document.getElementById("bar").hidden = view.commentary.length === 0;
+    document.getElementById("bar").hidden = shown.length === 0;
   });
 })();
 ```
