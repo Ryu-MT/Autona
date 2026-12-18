@@ -241,7 +241,8 @@ class _Ticket:
                  "loadAfterEnd", "started",
                  "number", "ready", "painted", "marked", "markSeen",
                  "frameDeadline", "begun", "readyAt", "paintedAt",
-                 "paintDetails", "held", "contract", "timedOut")
+                 "paintDetails", "held", "contract", "timedOut",
+                 "fittedHeight", "fitDeadline")
 
     def __init__(self, payload, templateId, done):
         self.payload = payload
@@ -283,6 +284,11 @@ class _Ticket:
         # Its stage's time is over, and what its page caught is being read
         # (contract 2, _on_timeout).
         self.timedOut = False
+        # A fitHeight template's (_fit_height): the picture's height, as its
+        # page's content measured once drawn, and until when the page is
+        # waited for to take the view's new height.
+        self.fittedHeight = None
+        self.fitDeadline = None
 
 
 class AutonaOffscreenRenderer(QObject):
@@ -371,6 +377,15 @@ class AutonaOffscreenRenderer(QObject):
     - Each render draws its payload with the images the listener does not
       serve held for it (RenderAssets.ForRender, in _start_render), and lets
       them go when it ends, however (_finish).
+    - A package whose manifest says `fitHeight` (a result's: LayoutCatalog)
+      is drawn at its size, and once its page said it drew, its content is
+      measured (MEASURE_SCRIPT: the body's bottom, rounded up), the view is
+      made that tall (at most _fit_height_max(), with a warning), and the
+      page is waited for to take it (its innerHeight, within a pixel: a
+      screen scale rounds; FIT_WAIT_MS at most) before the wait for its
+      paint: the picture is the package's width and the content's height. The next render starts at the
+      package's size again (_fit_view). A package without it is drawn as
+      before.
 
     A subclass gives the class attributes below and _resolve_template_id, and
     a way in that calls _submit(), all on the GUI thread.
@@ -414,6 +429,22 @@ class AutonaOffscreenRenderer(QObject):
     FRAME_WAIT_MS = 6000
     FRAME_RESERVE_MS = 1500
     FRAME_POLL_MS = 30
+    # A fitHeight page's content's height (_fit_height): the body's bottom,
+    # rounded up, in CSS pixels (null: no body). How long the page may take
+    # to take the view's new height, and how often it is asked meanwhile.
+    MEASURE_SCRIPT = ("(function () { var body = document.body;"
+                      " if (!body) { return null; }"
+                      " return Math.ceil(body.getBoundingClientRect().bottom"
+                      " + window.scrollY); })()")
+    FIT_WAIT_MS = 2000
+    # The tallest view a fitHeight page is drawn in, in the screen's pixels:
+    # Chromium aborts the whole process when its surface is taller than the
+    # GPU's largest texture (16384 on Direct3D 11; measured: 1262 x 17502 at
+    # a scale of 1.75 was a FATAL in skia_output_surface_impl.cc).
+    FIT_DEVICE_MAX = 16000
+    # The hidden host's size: the largest a fixed-size picture usually is
+    # (a template larger, or a fitHeight one, grows it for its render).
+    HOST_SIZE = (1920, 1080)
     # The frame mark: two blocks MARK_SIZE pixels square side by side in the
     # top left corner (_mark_blocks: the page draws what they say; _marked:
     # found within MARK_TOLERANCE levels a channel), its style its own over
@@ -557,7 +588,7 @@ class AutonaOffscreenRenderer(QObject):
         # Keep this backstage window out of the "last window closed" check,
         # otherwise it prevents the application from quitting.
         self._host.setAttribute(Qt.WidgetAttribute.WA_QuitOnClose, False)
-        self._host.resize(1920, 1080)
+        self._host.resize(*self.HOST_SIZE)
         self._view = QWebEngineView(self._host)
         self._view.setPage(self._page)
         self._view.resize(1920, 1080)
@@ -826,10 +857,15 @@ class AutonaOffscreenRenderer(QObject):
     def _fit_view(self, template_id):
         """The view at the template's size: its manifest's may say another
         one than when its page was loaded (_refresh_pages), and a picture of
-        another size would be scaled to it, not drawn at it."""
+        another size would be scaled to it, not drawn at it. The hidden host
+        back to HOST_SIZE, or the size if larger: a fitHeight picture
+        (_measured) grew it, and it would keep a surface that tall."""
         width, height = self._size(template_id)
         if (self._view.width(), self._view.height()) != (width, height):
             self._view.resize(width, height)
+        host = (max(self.HOST_SIZE[0], width), max(self.HOST_SIZE[1], height))
+        if (self._host.width(), self._host.height()) != host:
+            self._host.resize(*host)
 
     def _start_render(self, ticket):
         ticket.started = True
@@ -1003,7 +1039,103 @@ class AutonaOffscreenRenderer(QObject):
             return  # It timed out meanwhile.
         self._finish(ticket, None, self._template_error(errors))
 
+    def _fits_height(self, template_id):
+        """Whether the template's picture is as tall as its content (its
+        package's `fitHeight`)."""
+        page = self._pages.get(template_id) or {}
+        return page.get("fitHeight") is True
+
+    def _fit_height_max(self) -> int:
+        """The tallest a fitHeight picture is (CSS pixels): FIT_HEIGHT_MAX,
+        or less on a scaled screen (FIT_DEVICE_MAX)."""
+        scale = max(1.0, self._view.devicePixelRatioF())
+        return min(LayoutCatalog.FIT_HEIGHT_MAX,
+                   int(self.FIT_DEVICE_MAX / scale))
+
+    def _fit_height(self, ticket):
+        """A fitHeight page said it drew: its content is measured, and the
+        view made that tall (_measured), before the wait for its paint."""
+        try:
+            self._view.page().runJavaScript(
+                self.MEASURE_SCRIPT,
+                lambda result: QTimer.singleShot(
+                    0, lambda: self._measured(ticket, result)))
+        except Exception:
+            logger.opt(exception=True).warning(
+                f"{self.LOG_NAME}: could not measure the page; drawing it at "
+                "its size")
+            # Out of the signal that said it drew, as the answer would be.
+            QTimer.singleShot(0, lambda: self._measured(ticket, None))
+
+    def _measured(self, ticket, result):
+        if ticket is not self._active:
+            return  # It timed out meanwhile.
+        width, height = self._size(ticket.templateId)
+        if isinstance(result, (int, float)) and not isinstance(result, bool) \
+                and result >= 1:
+            height = math.ceil(result)
+        else:
+            logger.warning(f"{self.LOG_NAME}: the page's content could not be "
+                           "measured; drawing it at its size")
+        limit = self._fit_height_max()
+        if height > limit:
+            logger.warning(
+                f"{self.LOG_NAME}: the page's content is {height} px tall; "
+                f"the picture is cut at {limit}")
+            height = limit
+        ticket.fittedHeight = height
+        if (self._view.width(), self._view.height()) == (width, height):
+            self._wait_for_paint(ticket)
+            return
+        # The hidden host as large as the view, so that nothing of it is
+        # outside its parent.
+        self._host.resize(max(self._host.width(), width),
+                          max(self._host.height(), height))
+        self._view.resize(width, height)
+        # A new stage: a tall page's resize and its relayout are not the
+        # script's time, whatever the script left of its own.
+        if not ticket.timedOut:
+            self._watchdog.start(self.STAGE_TIMEOUT_MS)
+        ticket.fitDeadline = time.monotonic() + self.FIT_WAIT_MS / 1000
+        self._await_fitted(ticket)
+
+    def _await_fitted(self, ticket):
+        """Ask the page whether it has taken the view's new height."""
+        if ticket is not self._active:
+            return
+        try:
+            self._view.page().runJavaScript(
+                "window.innerHeight",
+                lambda result: QTimer.singleShot(
+                    0, lambda: self._fitted_said(ticket, result)))
+        except Exception:
+            logger.opt(exception=True).warning(
+                f"{self.LOG_NAME}: could not ask the page for its height")
+            self._wait_for_paint(ticket)
+
+    def _fitted_said(self, ticket, result):
+        if ticket is not self._active:
+            return
+        if isinstance(result, (int, float)) and not isinstance(result, bool) \
+                and abs(result - ticket.fittedHeight) <= 1:
+            self._wait_for_paint(ticket)
+            return
+        if time.monotonic() >= ticket.fitDeadline:
+            logger.warning(
+                f"{self.LOG_NAME}: the page did not take the view's height "
+                f"({result!r} of {ticket.fittedHeight}); taking the picture "
+                "all the same")
+            self._wait_for_paint(ticket)
+            return
+        QTimer.singleShot(self.FRAME_POLL_MS, self,
+                          lambda: self._await_fitted(ticket))
+
     def _wait_for_paint(self, ticket):
+        # A fitHeight page's content is measured first (_fit_height), once.
+        if ticket.fittedHeight is None and not ticket.timedOut \
+                and self._fits_height(ticket.templateId):
+            self._fit_height(ticket)
+            return
         # The picture's stage (the page said its script is done): its wait
         # for the frame (_frame_wait_ms) is FRAME_WAIT_MS, not what a slow
         # script left of its own stage. Under load on CI a first page's
@@ -1133,9 +1265,16 @@ class AutonaOffscreenRenderer(QObject):
             pixmap = self._without_mark(pixmap, ticket.number)
 
         width, height = self._size(ticket.templateId)
+        aspect = self.ASPECT_MODE
+        if ticket.fittedHeight is not None:
+            # A fitHeight template's: as tall as its content was measured.
+            # Its view was made that shape: what differs is a screen scale's
+            # rounding, which KeepAspectRatio would take a column off for.
+            height = ticket.fittedHeight
+            aspect = Qt.AspectRatioMode.IgnoreAspectRatio
         if pixmap.width() != width or pixmap.height() != height:
             pixmap = pixmap.scaled(
-                width, height, self.ASPECT_MODE,
+                width, height, aspect,
                 Qt.TransformationMode.SmoothTransformation)
 
         if ticket.contract == RENDER_CONTRACT:

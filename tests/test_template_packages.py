@@ -55,6 +55,8 @@ RESULT_LAYOUTS = {
     "horizontal_16": ("result_top16", (1920, 1080), 16, False),
     "vertical": ("result_vertical", (960, 1080), 8, False),
     "vertical_geki": ("result_vertical_geki", (960, 1080), 8, False),
+    # Its rows are the count's (result_config.count, 8 until set).
+    "vertical_list": ("result_vertical_list", (720, 1350), 8, False),
     "team": ("result_team", (1920, 1080), 8, True),
     "team_split": ("result_team_split", (1920, 1080), 8, True),
 }
@@ -163,6 +165,36 @@ def test_the_shipped_thumbnail_templates_are_as_they_were():
         assert isinstance(layout, dict) and "base_ratio" in layout
 
 
+def test_vertical_list_draws_the_count_up_to_its_max_and_fits_its_height():
+    entries = LayoutCatalog.Templates(KIND_RESULT, SHIPPED_ROOT)
+    entry = entries["vertical_list"]
+    assert (entry["maxRows"], entry["fitHeight"]) == (64, True)
+    assert "vertical_list" not in LayoutCatalog.BUNDLED_EIGHT_ROW_RESULTS
+    for count, slots in ((1, 1), (8, 8), (33, 33), (64, 64), (99, 64)):
+        assert results.SlotsFor("vertical_list", entries, count) == slots
+    # The other shipped ones say neither, and keep their rows.
+    for templateId, other in entries.items():
+        if templateId != "vertical_list" and other["bundled"]:
+            assert "maxRows" not in other and "fitHeight" not in other
+            assert results.SlotsFor(templateId, entries, 64) \
+                == RESULT_LAYOUTS[templateId][2]
+
+
+def test_a_package_declares_its_max_rows_and_fit_height(layoutRoot):
+    package(layoutRoot, "tall", result_block(maxRows=32, fitHeight=True))
+    package(layoutRoot, "plain", result_block(fitHeight=False))
+
+    entries = LayoutCatalog.Templates(KIND_RESULT, layoutRoot)
+
+    assert (entries["tall"]["maxRows"], entries["tall"]["fitHeight"]) \
+        == (32, True)
+    assert entries["plain"]["fitHeight"] is False
+    assert "maxRows" not in entries["plain"]
+    assert results.SlotsFor("tall", entries, 8) == 8
+    assert results.SlotsFor("tall", entries, 50) == 32
+    assert results.SlotsFor("plain", entries, 50) == 16
+
+
 def test_an_unknown_layout_reads_as_eight_players_rows_as_it_always_did():
     entries = LayoutCatalog.Templates(KIND_RESULT, SHIPPED_ROOT)
     for layout in ("gone", None, 3):
@@ -183,7 +215,8 @@ def test_the_shipped_manifests_declare_the_contract():
             # A shipped package is named in core's words, not by its block.
             assert "displayName" not in block, folder
             assert set(block) <= {"kind", "contract", "entry", "size", "rows",
-                                  "template", "author", "license"}, folder
+                                  "maxRows", "fitHeight", "template",
+                                  "author", "license"}, folder
 
 
 @pytest.mark.parametrize("locale, language", [
@@ -363,6 +396,18 @@ def test_a_template_folder_is_read_again_only_when_its_manifest_changed(
     (result_block(size="1920x1080"), ()),
     (result_block(rows=None), ()),
     (result_block(rows="pairs"), ()),
+    (result_block(maxRows=0), ()),
+    (result_block(maxRows=65), ()),
+    (result_block(maxRows="8"), ()),
+    (result_block(maxRows=8.0), ()),
+    (result_block(maxRows=True), ()),
+    (result_block(maxRows=None), ()),
+    (result_block(rows="teams", maxRows=8), ()),
+    (result_block(fitHeight="true"), ()),
+    (result_block(fitHeight=1), ()),
+    (result_block(fitHeight=None), ()),
+    (thumbnail_block(fitHeight=True), ("layout.json",)),
+    (thumbnail_block(maxRows=8), ("layout.json",)),
     (result_block(entry="../result/result.html"), ()),
     (result_block(entry="..\\result\\result.html"), ()),
     (result_block(entry="C:\\result.html"), ()),

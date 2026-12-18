@@ -37,9 +37,11 @@ from src.core import ResultService as results
 from src.core import StateSchema as schema
 from src.core import Top8Service
 from src.core import WebAccess
+from src.core.CountryCatalog import CountryCatalog, CountrySnapshot
 from src.core.SettingsManager import SettingsManager
 from src.core.StateManager import StateManager as SM
 from tests.test_api_v1 import _assertRejected, client, webApp  # noqa: F401
+from tests.test_api_v1_top8 import CUSTOM_FLAG, countryData  # noqa: F401
 from tests.test_result_service import (  # noqa: F401
     WAIT, _standing, env, executor)
 
@@ -91,22 +93,30 @@ def test_the_page_reads_everything_it_shows(desktop, client):
     data = body["data"]
 
     assert body["revision"] == SM.revision
-    assert set(data) == {"layout", "layouts", "players", "teams", "sample",
-                         "game", "render", "standings", "canRender"}
+    assert set(data) == {"layout", "layouts", "count", "players", "teams",
+                         "sample", "game", "render", "standings", "canRender"}
     assert data["layout"] == "horizontal"
+    assert data["count"] == results.DEFAULT_COUNT == 8
     assert data["layouts"][0] == {"id": "horizontal",
                                   "name": "Horizontal (1920x1080)",
                                   "width": 1920, "height": 1080, "slots": 8,
-                                  "team": False}
-    assert {layout["id"]: (layout["width"], layout["slots"], layout["team"])
+                                  "team": False, "maxRows": None,
+                                  "fitHeight": False}
+    assert {layout["id"]: (layout["width"], layout["slots"], layout["team"],
+                           layout["maxRows"], layout["fitHeight"])
             for layout in data["layouts"]} == {
-        "horizontal": (1920, 8, False), "horizontal_16": (1920, 16, False),
-        "vertical": (960, 8, False), "vertical_geki": (960, 8, False),
-        "team": (1920, 8, True), "team_split": (1920, 8, True)}
-    assert len(data["players"]) == 16
+        "horizontal": (1920, 8, False, None, False),
+        "horizontal_16": (1920, 16, False, None, False),
+        "vertical": (960, 8, False, None, False),
+        "vertical_geki": (960, 8, False, None, False),
+        "vertical_list": (720, 8, False, 64, True),
+        "team": (1920, 8, True, None, False),
+        "team_split": (1920, 8, True, None, False)}
+    assert len(data["players"]) == 64
     assert len(data["teams"]) == 8
     assert data["players"][0] == {
         "slot": 1, "rank": 1, "name": "Alpha", "sponsor": "", "twitter": "@a",
+        "country": "",
         "characters": [{"en_name": "Mario", "skin": 2}, None, None],
         "fromScoreboard": None}
     assert data["teams"][1] == {
@@ -191,9 +201,56 @@ def test_the_headless_shell_cannot_draw_but_answers(headless, client):
 def test_the_layout_comes_back_as_saved(desktop, client):
     body = _ok(client.patch("/api/v1/result", json={"layout": "vertical"}))
 
-    assert body["data"] == {"layout": "vertical"}
+    assert body["data"] == {"layout": "vertical", "count": 8}
     assert SettingsManager.settings[results.CONFIG_SETTING]["layout"] \
         == "vertical"
+
+
+def test_the_count_is_saved_and_draws_that_many_rows(desktop, client):
+    """A layout with maxRows (vertical_list) draws the count's rows; the rows
+    after it stay, and come back with a count that shows them."""
+    _ok(client.patch("/api/v1/result/players/40", json={"name": "Fortieth"}))
+    body = _ok(client.patch("/api/v1/result",
+                            json={"layout": "vertical_list", "count": 32}))
+
+    assert body["data"] == {"layout": "vertical_list", "count": 32}
+    assert SettingsManager.settings[results.CONFIG_SETTING]["count"] == 32
+    assert SM.Get("result_count") == 32
+    data = _ok(client.get("/api/v1/result"))["data"]
+    assert data["count"] == 32
+    shown = {layout["id"]: layout["slots"] for layout in data["layouts"]}
+    # The count is vertical_list's alone; the others draw what they did.
+    assert (shown["vertical_list"], shown["horizontal"],
+            shown["horizontal_16"]) == (32, 8, 16)
+    payload = _ok(client.get("/api/v1/result/payload"))["data"]["payload"]
+    assert len(payload["data"]["players"]) == 32
+    assert SM.Get("result_players.40.name") == "Fortieth"
+
+    _ok(client.patch("/api/v1/result", json={"count": 64}))
+    payload = _ok(client.get("/api/v1/result/payload"))["data"]["payload"]
+    assert len(payload["data"]["players"]) == 64
+    assert payload["data"]["players"][39]["name"] == "Fortieth"
+
+
+@pytest.mark.parametrize("body", [
+    {"count": 0},
+    {"count": 65},
+    {"count": "8"},
+    {"count": 8.0},
+    {"count": True},
+    {"count": None},
+    # A layout without maxRows: its count is 1..64, and a bad one writes
+    # neither field.
+    {"layout": "vertical_list", "count": 65},
+    {"layout": "nope", "count": 8},
+])
+def test_a_bad_count_is_refused_and_nothing_is_written(desktop, client, body):
+    settings = copy.deepcopy(SettingsManager.settings)
+
+    response = client.patch("/api/v1/result", json=body)
+
+    _assertRejected(response, "INVALID_ARGUMENT", 400)
+    assert SettingsManager.settings == settings
 
 
 @pytest.mark.parametrize("body", [
@@ -279,7 +336,7 @@ def test_the_last_slot_can_be_written(desktop, client):
 
 @pytest.mark.parametrize("slot, body", [
     (0, {"name": "x"}),
-    (17, {"name": "x"}),
+    (65, {"name": "x"}),
     (1, {}),
     (1, ["name"]),
     (1, {"unknown": 1}),
@@ -322,6 +379,61 @@ def test_a_bad_player_is_refused_and_nothing_is_written(
 
     _assertRejected(response, "INVALID_ARGUMENT", 400)
     assert _rows() == before
+
+
+def test_a_players_country_is_the_top_8s_value(countryData, desktop, client):
+    # The country data is read before `env` moves to its own directory.
+    _ok(client.patch("/api/v1/result/players/2", json={
+        "name": "Alpha", "country": "JP"}))
+
+    assert SM.Get("result_players.2.country") == Top8Service.CountryValue(
+        "JP", countryData)
+    assert SM.Get("result_players.2.country")["asset"] \
+        == "./assets/country_flag/jp.png"
+    assert _ok(client.get("/api/v1/result"))["data"]["players"][1][
+        "country"] == "JP"
+    # A custom flag, by its name, as the Top 8's.
+    _ok(client.patch("/api/v1/result/players/2",
+                     json={"country": CUSTOM_FLAG}))
+    assert SM.Get("result_players.2.country")["code"] == CUSTOM_FLAG
+
+
+@pytest.mark.parametrize("empty", [None, ""])
+def test_a_players_country_is_emptied(countryData, desktop, client, empty):
+    _ok(client.patch("/api/v1/result/players/2", json={"country": "JP"}))
+
+    _ok(client.patch("/api/v1/result/players/2", json={"country": empty}))
+
+    assert SM.Get("result_players.2.country") == {}
+    assert _ok(client.get("/api/v1/result"))["data"]["players"][1][
+        "country"] == ""
+
+
+@pytest.mark.parametrize("country", ["ZZ", "jp", 1, ["JP"], {"code": "JP"}])
+def test_a_bad_country_is_refused_and_nothing_is_written(
+        countryData, desktop, client, country):
+    results.UpdatePlayer(1, {"name": "Kept"})
+    before = _rows()
+
+    response = client.patch("/api/v1/result/players/1", json={
+        "name": "Changed", "country": country})
+
+    _assertRejected(response, "INVALID_ARGUMENT", 400)
+    assert _rows() == before
+
+
+def test_a_country_before_the_data_is_loaded_is_not_ready(
+        desktop, client, monkeypatch):
+    monkeypatch.setattr(CountryCatalog.instance, "_current", CountrySnapshot())
+    before = _rows()
+
+    _assertRejected(client.patch("/api/v1/result/players/1",
+                                 json={"country": "JP"}), "NOT_READY", 409)
+
+    assert _rows() == before
+    # Emptying needs no data.
+    _ok(client.patch("/api/v1/result/players/1", json={"country": None}))
+    assert SM.Get("result_players.1.country") == {}
 
 
 def test_a_character_of_another_game_is_a_conflict(desktop, client):
@@ -469,7 +581,7 @@ def test_reorder(desktop, client):
     {"kind": "players", "order": ["1"]},
     {"kind": "players", "order": [True]},
     {"kind": "players", "order": []},
-    {"kind": "players", "order": list(range(1, 18))},
+    {"kind": "players", "order": list(range(1, 66))},
     {"kind": "teams", "order": list(range(1, 10))},
     {"kind": "players", "order": [1], "unknown": 1},
 ])

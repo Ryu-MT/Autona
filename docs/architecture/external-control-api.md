@@ -223,7 +223,7 @@
 | POST | `/tournament` | | 大会を設定（202。`url` が空なら解除。読み込み済みの URL は `force` で再取得、`fetchMedia` でアイコン / バナーも取得） |
 | DELETE | `/tournament` | | 大会を解除 |
 | PUT / DELETE | `/tournament/hivee-key` | | 大会の Hivee のサイト（origin）の API キー（`{"key": "hv_…"}`）を保存 / 削除し、大会を読み込み直す（202 + `operation`（`tournament.hivee_key.set` / `.clear`）+ `loadRevision`）。キーはこの Windows ユーザー用に暗号化して保存。操作ログは本文のキー名だけ（本文がオブジェクトでなくても値は出さない）。形が違えば 400、Hivee の大会でなければ 409 `NOT_READY`、`POST /tournament` の読み込みを渡している最中は 409 `CONFLICT`。Hivee がキーを断ると `tournamentInfo.load` が `error` / `key_rejected` |
-| PATCH | `/tournament/info` | | 大会名・イベント名・場所・参加人数・開催日など |
+| PATCH | `/tournament/info` | | 大会名・イベント名・場所（`address`）・開催地（`location`。リザルトに出す短い表記）・参加人数・開催日など |
 | PUT / DELETE | `/tournament/media/{kind}` / `/tournament/media` | | 大会アイコン / バナーの取り込み / 既定に戻す。PUT が受け付けるのは PNG・JPEG・BMP・WEBP（WEBP は大会メディアだけ。配信者ロゴとサムネイル背景は PNG・JPEG・BMP のまま）。どれも PNG に変換・縮小して保存する |
 | POST | `/tournament/media/fetch` | | 大会からアイコン / バナーを取得（実行中フラグ）。取得した画像も PUT と同じ形式を受け付け（Hivee の WEBP を含む）、PNG で保存する |
 | PATCH | `/colors/tournament` | | 大会カラー（`{"reset": true}` で既定に戻す。全 feature の同じ kind の上書きを消す） |
@@ -245,7 +245,7 @@
 
 | メソッド | パス | 区分 | 説明 |
 |---------|------|------|------|
-| GET | `/layouts?kind=` | | デザイン一覧（`scoreboard` / `designer` / `commentary` / `top8` / `result` / `thumbnail`）。オーバーレイの項目は `settings.json` が `contract` を宣言していれば `contract` を持ち、フォルダ名の規約で一覧に出したが manifest に問題があった項目は `warnings: [{reason, detail}]`（`unlisted` と同じコード。`bad_settings` / `bad_block` / `unknown_kind` と、`entry` がファイル名でない `bad_entry`）を持つ（無ければキーごと無い）。`data` の隣に `unlisted`（ADR-008 D3）: 一覧に出さなかったフォルダと理由の配列 `{folder, kind, reason, detail}`。`kind` は分かれば種類・分からなければ `null`（どの `kind=` でも返る）。`reason` は `no_entry`（入口のファイルが無い）/ `bad_settings`（`settings.json` が JSON のオブジェクトでない）/ `bad_block`（`autona` ブロックがオブジェクトでない）/ `unknown_kind` / `unknown_contract` / `bad_template`（テンプレートの必須項目の不備）/ `bundled_id`（同梱テンプレートの id と同じ名前）/ `no_manifest`（ブロックもフォルダ名の接頭辞も無い。`settings.json` か `.html` があるフォルダだけ）/ `bad_entry`（`warnings` だけ）で、追加だけ。`detail` は英語の短い説明（ファイル名・受けなかった値・JSON のエラー。パスは含めない。200 文字まで）か `null`。予約フォルダ・Designer のプロジェクト（`custom/`）・作成中の作業フォルダ・同梱の非デザインのフォルダ・旧版で同梱して削除したフォルダ（自動更新は消さないので手元に残る）は出さない |
+| GET | `/layouts?kind=` | | デザイン一覧（`scoreboard` / `designer` / `commentary` / `top8` / `result` / `thumbnail`）。オーバーレイの項目は `settings.json` が `contract` を宣言していれば `contract` を持ち、`result` の項目は manifest が宣言していれば `maxRows`（人数で描く行の数の上限）と `fitHeight`（画像の高さが中身の高さ）を持ち（無ければキーごと無い）、フォルダ名の規約で一覧に出したが manifest に問題があった項目は `warnings: [{reason, detail}]`（`unlisted` と同じコード。`bad_settings` / `bad_block` / `unknown_kind` と、`entry` がファイル名でない `bad_entry`）を持つ（無ければキーごと無い）。`data` の隣に `unlisted`（ADR-008 D3）: 一覧に出さなかったフォルダと理由の配列 `{folder, kind, reason, detail}`。`kind` は分かれば種類・分からなければ `null`（どの `kind=` でも返る）。`reason` は `no_entry`（入口のファイルが無い）/ `bad_settings`（`settings.json` が JSON のオブジェクトでない）/ `bad_block`（`autona` ブロックがオブジェクトでない）/ `unknown_kind` / `unknown_contract` / `bad_template`（テンプレートの必須項目の不備）/ `bundled_id`（同梱テンプレートの id と同じ名前）/ `no_manifest`（ブロックもフォルダ名の接頭辞も無い。`settings.json` か `.html` があるフォルダだけ）/ `bad_entry`（`warnings` だけ）で、追加だけ。`detail` は英語の短い説明（ファイル名・受けなかった値・JSON のエラー。パスは含めない。200 文字まで）か `null`。予約フォルダ・Designer のプロジェクト（`custom/`）・作成中の作業フォルダ・同梱の非デザインのフォルダ・旧版で同梱して削除したフォルダ（自動更新は消さないので手元に残る）は出さない |
 | GET / PUT | `/layouts/selected/{kind}` | | 選択中のデザイン（`commentary` / `top8` / `board`）の取得 / 選択 |
 | GET | `/layouts/selected/board/obs-path` | PLAYERDB | OBS に指定するファイルの絶対パス。Web UI は使わない（OBS には http の URL を入れる）。API としては残る |
 | POST | `/layouts/selected/board:reveal` | THIS_PC | Board の OBS ファイルをエクスプローラで開く |
@@ -283,11 +283,11 @@
 | POST | `/thumbnail:preview` / `:generate` | | 描画（202。`:generate` は `board` = 1 / 2 を取れる） |
 | GET | `/thumbnail/preview` | | 最新のプレビュー PNG |
 | GET | `/thumbnail/payload` | PLAYERDB | 選んだテンプレートの payload（ページのブラウザでのプレビュー用。ADR-008 D7 R2）: `{templateId, folder, entry, contract, size, payload: {data, config, template}, omitted}`。未反映の編集を含む。描画しないのでヘッドレスでも答える。プレビュー用のサーバーが出さない画像（アップロードした背景など）は `""` にしてキーを `omitted` に入れる。テンプレートが読めなければ 404 |
-| GET | `/result` | | リザルトのレイアウト・行・描画と取り込みの状態 |
+| GET | `/result` | | リザルトのレイアウト・行・描画と取り込みの状態。`count` は人数（`maxRows` のあるレイアウトが描く行の数）。`layouts[]` は `maxRows`（`null`: 行の数が決まっている）と `fitHeight`（画像の高さが中身の高さ）を持つ。`players` は単独の行の枠すべて（64） |
 | GET | `/result/post` | PLAYERDB | X の投稿文 |
 | GET | `/result/payload` | PLAYERDB | 選んだレイアウトの payload（ページのブラウザでのプレビュー用。ADR-008 D7 R4）: `{layout, folder, entry, contract, size, rows, payload: {data, config, layout}, omitted}`。行に入力が無ければ見本の行。未反映の編集を含む・選手名を含むので PLAYERDB。描画しないのでヘッドレスでも答える。プレビュー用のサーバーが出さない画像は `""` にしてキーを `omitted` に入れる。レイアウトが読めなければ 404 |
-| PATCH | `/result` | | レイアウトの選択 |
-| PATCH | `/result/players/{n}` / `/result/teams/{n}` | | 単独 / 団体の行 |
+| PATCH | `/result` | | レイアウトの選択（`layout`）と人数（`count`: 1〜そのレイアウトの `maxRows`、無ければ 1〜64）。同じ本文のレイアウトを先に決め、どちらかが不正なら何も書かずに 400 |
+| PATCH | `/result/players/{n}` / `/result/teams/{n}` | | 単独 / 団体の行。単独の行の `country` は `GET /countries` のコード（`""` / `null` で外す。知らないコードは 400、国のデータの読み込み前は 409 `NOT_READY`） |
 | POST | `/result:reorder` | | 行の並べ替え |
 | POST | `/result:clear` | | 今の種類の行を全部クリア（confirm） |
 | POST | `/result:loadStandings` | | 大会結果の読み込み（入力があれば confirm。202） |

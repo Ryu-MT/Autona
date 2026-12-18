@@ -135,8 +135,15 @@ TEMPLATE_DEFAULT_ENTRY = {KIND_RESULT: "result.html",
                           KIND_THUMBNAIL: "thumbnail.html"}
 # The longest side a package's picture may declare (px).
 TEMPLATE_MAX_SIDE = 4096
-# What a result package draws (`rows`): players' rows (16 of them are kept)
-# or teams' (8).
+# A result package's optional `maxRows` (a players' one): it draws as many rows
+# as the operator says (ResultService's count), 1 to it, at most RESULT_MAX_ROWS.
+RESULT_MAX_ROWS = 64
+# A result package's optional `fitHeight`: its picture is `size`'s width and
+# as tall as its page's content once drawn (`size`'s height is the view's
+# before that), at most FIT_HEIGHT_MAX (cut there, with a warning).
+FIT_HEIGHT_MAX = 10000
+# What a result package draws (`rows`): players' rows (RESULT_MAX_ROWS of them
+# are kept) or teams' (8).
 ROWS_PLAYERS = "players"
 ROWS_TEAMS = "teams"
 RESULT_ROWS = (ROWS_PLAYERS, ROWS_TEAMS)
@@ -152,6 +159,7 @@ BUNDLED_TEMPLATES = {
         "horizontal_16": "result_top16",
         "vertical": "result_vertical",
         "vertical_geki": "result_vertical_geki",
+        "vertical_list": "result_vertical_list",
         "team": "result_team",
         "team_split": "result_team_split",
     },
@@ -160,9 +168,11 @@ BUNDLED_TEMPLATES = {
         "type_b": "thumbnail_type_b",
     },
 }
-# The shipped result layouts of players that are given eight rows, as they
-# always were (the payload's golden); any other layout of players is given
-# all sixteen (ResultService.SlotsFor). Frozen with the ids above.
+# The shipped result layouts of players that draw eight rows (the first three
+# always did: the payload's golden); any other layout of players is given
+# all sixteen (ResultService.SlotsFor), but one whose manifest says `maxRows`
+# (vertical_list), which draws as many as the operator says. Frozen with the
+# ids above.
 BUNDLED_EIGHT_ROW_RESULTS = ("horizontal", "vertical", "vertical_geki")
 # A shipped package's name in core's words (CoreWords), by its id.
 _BUNDLED_NAME_KEYS = {KIND_RESULT: "result_layout_{}",
@@ -855,8 +865,10 @@ def _KnownOverlayContract(name, block):
 def _TemplateEntry(name, directory, block, skip):
     """A template package's entry (ADR-007 D1), or None, with a warning, when
     its manifest does not hold what the template contract needs: a known
-    ``contract``, a ``size`` within TEMPLATE_MAX_SIDE, a result's ``rows``, a
-    thumbnail's ``template`` file in the folder, and its entry page. One such
+    ``contract``, a ``size`` within TEMPLATE_MAX_SIDE, a result's ``rows`` (and
+    its optional ``maxRows`` / ``fitHeight``, as RESULT_MAX_ROWS /
+    FIT_HEIGHT_MAX say), a thumbnail's ``template`` file in the folder, and its
+    entry page. One such
     folder costs its own entry only (and is handed to ``skip``)."""
     kind = block["kind"]
 
@@ -880,6 +892,22 @@ def _TemplateEntry(name, directory, block, skip):
         if rows not in RESULT_ROWS:
             return refuse(f"rows must be one of {RESULT_ROWS}, got {rows!r}")
         extra["rows"] = rows
+        # Both optional, and only in the entry when declared.
+        if "maxRows" in block:
+            maxRows = block["maxRows"]
+            if rows != ROWS_PLAYERS or not _IsInt(maxRows) \
+                    or not 1 <= maxRows <= RESULT_MAX_ROWS:
+                return refuse(f"maxRows must be 1 to {RESULT_MAX_ROWS}, of a "
+                              f"players' layout, got {maxRows!r}")
+            extra["maxRows"] = maxRows
+        if "fitHeight" in block:
+            fitHeight = block["fitHeight"]
+            if not isinstance(fitHeight, bool):
+                return refuse(f"fitHeight must be true or false, "
+                              f"got {fitHeight!r}")
+            extra["fitHeight"] = fitHeight
+    elif "maxRows" in block or "fitHeight" in block:
+        return refuse("maxRows and fitHeight are a result layout's")
     else:
         template = block.get("template")
         if not _IsFileName(template) \

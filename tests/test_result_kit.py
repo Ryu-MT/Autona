@@ -44,7 +44,7 @@ RESULT_KIT = KIT / "result"
 NoneType = type(None)
 TYPES = {"string": str, "number": (int, float), "object": dict,
          "array": list, "string|number|null": (str, int, float, NoneType),
-         "array|string": (list, str)}
+         "array|string": (list, str), "string|null": (str, NoneType)}
 GROUPS = ("data", "config", "layout")
 # The sources a key may have besides a state key: this folder's
 # settings.json (the rows, the id) and the result's settings.
@@ -53,11 +53,13 @@ OTHER_SOURCES = {"manifest", "config"}
 ROW_ROOTS = {"result_players": set(results.DefaultPlayer(1)),
              "result_teams": set(results.DefaultTeam(1))}
 # The keys the sample of a preview (no row has an input) does not have, as
-# the table says: the tournament's date and entrants, a team row's
-# characters, the characters of a players' row, a players' row's members.
-SAMPLE_MISSING = {"data.startAt", "data.numEntrants",
+# the table says: the tournament's date, entrants and place, a team row's
+# characters, the characters of a players' row, a players' row's members, a
+# row's country.
+SAMPLE_MISSING = {"data.startAt", "data.startAtDate", "data.numEntrants",
+                  "data.location",
                   "data.players[{R}].character", "data.players[{R}].characters",
-                  "data.players[{R}].members"}
+                  "data.players[{R}].members", "data.players[{R}].country"}
 
 # The table's keys, frozen: contract 2 only adds keys (a renamed or removed
 # one is contract 3). A key added to the table is added here too.
@@ -65,12 +67,19 @@ TABLE_KEYS = (
     "data.tournamentName",
     "data.eventName",
     "data.startAt",
+    "data.startAtDate",
     "data.numEntrants",
+    "data.location",
     "data.rows",
     "data.players",
     "data.players[{R}].rank",
     "data.players[{R}].name",
     "data.players[{R}].sponsor",
+    "data.players[{R}].country",
+    "data.players[{R}].country.code",
+    "data.players[{R}].country.asset",
+    "data.players[{R}].country.display_name",
+    "data.players[{R}].country.en_name",
     "data.players[{R}].character",
     "data.players[{R}].character.assets.{A}.asset",
     "data.players[{R}].character.assets.{A}.eyesight",
@@ -169,6 +178,9 @@ def _checked(payload, missing=frozenset()):
         if "[]" not in pattern:
             if not any(_matches(pattern, path) for path, _v in _nodes(payload)):
                 lacking.append(key)
+            continue
+        if pattern[-2] != "[]":
+            # A key of a row's value: not there when it is {} (a country).
             continue
         for row in payload["data"]["players"]:
             if pattern[-1] not in row:
@@ -301,6 +313,7 @@ def test_the_sample_payloads_hold_the_rows_with_their_types(name, rows, slots):
         assert len(row["members"]) <= results.MAX_MEMBERS
         if rows == "teams":
             assert row["character"] == {} and row["characters"] == []
+            assert row["country"] == {}
         else:
             assert row["members"] == []
             assert row["character"] == (row["characters"] or [{}])[0]

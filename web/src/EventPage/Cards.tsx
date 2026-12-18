@@ -54,6 +54,8 @@ export interface InfoFields {
     tournamentName: string;
     eventName: string;
     address: string;
+    // The place in short, for a result's picture (tournamentInfo.location).
+    location: string;
     numEntrants: number;
     startAtDate: string;
 }
@@ -406,6 +408,9 @@ export function InfoCard({info, games, game, sendField, chooseGame,
     const {pick: _a, replace: _ar, ...addressField} = useStateField(
         text("address"), React.useCallback(
             (value: string) => sendField({address: value}), [sendField]));
+    const {pick: _l, replace: _lr, ...locationField} = useStateField(
+        text("location"), React.useCallback(
+            (value: string) => sendField({location: value}), [sendField]));
     // An emptied field is not sent (S4g review L7: it used to send 0);
     // leaving it shows the state again. Anything else not a count is
     // refused aloud.
@@ -465,6 +470,9 @@ export function InfoCard({info, games, game, sendField, chooseGame,
             </Stack>
             <TextField size="small" label={i18n.t("event_address")}
                        {...addressField}/>
+            <TextField size="small" label={i18n.t("event_location")}
+                       placeholder={i18n.t("event_location_placeholder")}
+                       {...locationField}/>
             <TextField
                 select
                 size="small"

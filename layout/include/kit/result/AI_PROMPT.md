@@ -60,6 +60,12 @@ Autona はこのフォルダの `result.html` を画面に出さずに開き、�
     （X に載せるなら 1920×1080・縦長なら 1080×1350 など）
   - `"rows"`: `"players"`（個人の順位。16 行）か `"teams"`（チームの順位。8 行）。チーム戦（クルーバトルなど）のレイアウトにするときだけ `"teams"` にする。
     個人とチームの両方を 1 つのフォルダで出すことはできない（もう 1 つ作る）
+- 足してよいキーが 2 つある（無ければ今までどおり）。足すときも上と同じく、その行だけを伝える:
+  - `"maxRows"`: `rows` が `"players"` のときだけ。`1`〜`64` の整数。あると、来る行の数は利用者がリザルトのページの「人数」で決めた数
+    （1〜この値。既定 8）になる。Top 32・Top 64 まで出す一覧のレイアウトに使う
+  - `"fitHeight"`: `true` にすると、画像の高さが描き終わったページの中身の高さ（`body` の下端）になる。幅は `size` の幅のまま、`size` の高さは
+    測る前の画面の高さ。人数で縦に伸びる一覧に使う。このときの `html, body` の書き方は下の「大きさ」。
+    高さの上限は 10000 px（画面の拡大率が大きい PC ではそれより低い）で、超えた分は切れる
 - `kind`・`contract`・`entry` は変えない（`result.html` の名前も変えない）。表示名・作者・ライセンスは利用者が自分で直す
 
 ### データの受け取り方（テンプレート契約 2）
@@ -85,6 +91,7 @@ Autona はこのフォルダの `result.html` を画面に出さずに開き、�
 ここを読み違えるとエラーや崩れの元になる。
 
 - **行の数はいつも同じ**: このフォルダのレイアウトには、`rows` が `"players"` なら **16 行**、`"teams"` なら **8 行**来る。Top 8 しか入れていなくても 16 行来る
+  （`settings.json` に `maxRows` を足したなら、利用者が決めた「人数」の行。1〜64 行のどれでも描けるように作る）
   （`CONTRACT.md` にある「同梱の 3 つは 8 行」は Autona に同梱のレイアウトだけの話で、このフォルダには関係ない）。
   **入力の無い枠も空の行として入る**（`name` が `""`、`character` が `{}`、`characters` / `members` が `[]`）。空の行は描かない（サンプルの `filled`）か、
   `???` などの空欄として描く。Top 16・Top 24 の大会にも使えるように、出す行の数をデザインが決める（サンプルは最大 16 行）
@@ -167,7 +174,10 @@ Autona はこのフォルダの `result.html` を画面に出さずに開き、�
      このフォルダに置いてもらい、相対パスで読む: `@font-face { font-family: "MyFont"; src: url("./MyFont.woff2") format("woff2"); }`。
      チャットの AI は次のように頼む: 「使いたいフォントのファイル（.ttf / .otf / .woff2）と、そのライセンスのファイルを
      このデザインのフォルダ（result_<名前>）に置いて、ファイル名を教えてください」。置かれるまでは同梱フォントで代わりに作る
-4. **大きさは `settings.json` の `size`**（既定 1920×1080）。`html, body` をその幅・高さにして `overflow: hidden`。背景は透明にしない（画像になる）
+4. **大きさは `settings.json` の `size`**（既定 1920×1080）。`html, body` をその幅・高さにして `overflow: hidden`。背景は透明にしない（画像になる）。
+   `fitHeight` が `true` なら、`html, body` は幅だけを `size` の幅にして**高さは指定しない**（中身の高さが画像の高さになる）。
+   `overflow: hidden` は付ける（スクロールバーが写らないように）。Autona が測るのは `body` の下端なので、`body` に `margin` を付けず
+   （`margin: 0`）、上下の余白は `padding` で取る
 5. `hidden` 属性で隠すなら CSS に `[hidden] { display: none !important; }` を置く（サンプルにある）。`display: flex` などを書いた要素は、これが無いと消えない
 6. **トップレベルで `Autona` という名前を使わない**。コードは全部 `(function () { ... })();` の中に書く
 7. **`document.title` を変えない**（Autona が描き終わりの合図に使っている。`<head>` に `<title>` を書くのはよい）
@@ -214,12 +224,19 @@ Autona はこのフォルダの `result.html` を画面に出さずに開き、�
 | `data.tournamentName` | string | 大会名。空のことがある。見本のデータ（入力の無いとき）では「サンプル大会」などの言葉 |
 | `data.eventName` | string | イベント名（例: スマブラSP シングルス）。空のことがある。見本のデータでは「Top 8」「Top 16」 |
 | `data.startAt` | string\|number\|null | 大会の日付。日付の文字列（例: 2026/11/24・ISO 8601）か Unix 時刻の数（秒かミリ秒）か null。見本のデータには無い（キーごと無い） |
+| `data.startAtDate` | string\|null | 大会の日付を "YYYY-MM-DD"（例: "2026-11-24"）で。無ければ null。日付を描くならこちらを読む（startAt の文字列は PC の地域の書き方で、形が決まっていない）。見本のデータには無い（キーごと無い） |
 | `data.numEntrants` | number | 参加者の数。0 は不明。見本のデータには無い（キーごと無い） |
+| `data.location` | string | 開催地の短い表記（例: "Shibuya, Tokyo (Japan)"・"Online"・"東京都"）。空のことがある。start.gg の大会は「市, 州 (国の英語名)」（欠けた部分は区切りごと詰める）かオンラインなら "Online"、Hivee の大会は都道府県名かオンラインなら "Online"。Autona の大会の設定ページの「開催地」で書き換えられる。見本のデータには無い（キーごと無い） |
 | `data.rows` | string | 行の種類: "players"（個人の順位）か "teams"（チームの順位）。このフォルダの settings.json の rows と同じ |
-| `data.players` | array | 順位の行の配列。Autona のリザルトのページの枠の順（1 枠目から）で、順位の順とは限らない。数はいつも同じで、「新しいデザインを作る」で作ったレイアウトは rows が players なら 16 行、teams なら 8 行（Top 8 しか入れていなくても 16 行）。入力の無い枠も空の行（name が ""）として入る。（同梱の horizontal / vertical / vertical_geki の 3 つだけは昔からの 8 行。新しく作るレイアウトには関係ない） |
+| `data.players` | array | 順位の行の配列。Autona のリザルトのページの枠の順（1 枠目から）で、順位の順とは限らない。数はいつも同じで、「新しいデザインを作る」で作ったレイアウトは rows が players なら 16 行、teams なら 8 行（Top 8 しか入れていなくても 16 行）。ただし settings.json に maxRows（1〜64）があるレイアウトは、リザルトのページで利用者が決めた人数（1〜maxRows。既定 8）の行。入力の無い枠も空の行（name が ""）として入る。（同梱の horizontal / vertical / vertical_geki の 3 つは 8 行、vertical_list は人数の行で描く。新しく作るレイアウトには関係ない） |
 | `data.players[{R}].rank` | number | 順位（1〜999 の整数。いつも整数）。同じ順位が続くことがある（5 位が 2 人・7 位が 2 人など）。行の位置（{R} + 1）と同じとは限らない |
 | `data.players[{R}].name` | string | 選手名（teams の行ではチーム名）。"" なら入力の無い枠 |
 | `data.players[{R}].sponsor` | string | スポンサー（チームの略称など）。空のことが多い。teams の行ではいつも "" |
+| `data.players[{R}].country` | object | players の行: 選手の国 {code, name, display_name, en_name, asset, …}（ほかのキーもありうる）。行に国が無ければ、スコアボードの同じ名前の選手の国。それも無ければ {}。teams の行ではいつも {}。見本のデータ（入力の無いとき）の行にはキーごと無い |
+| `data.players[{R}].country.code` | string | 国のコード（ISO 3166-1 alpha-2 の大文字。例: "JP"）。カスタムの旗ではその旗の名前。country が {} なら無い |
+| `data.players[{R}].country.asset` | string | 国旗の画像のパス（Autona のフォルダ基準。例: ./assets/country_flag/jp.png。サンプルの resolve() で URL にする）。country が {} なら無い |
+| `data.players[{R}].country.display_name` | string | 国名（Autona の表示言語。例: "日本"）。country が {} なら無い |
+| `data.players[{R}].country.en_name` | string | 国名（英語。例: "Japan"）。country が {} なら無い |
 | `data.players[{R}].character` | object | players の行: 主に使うキャラ（characters の 1 体目と同じ。characters が空でなければいつもその 1 体目）。{name, en_name, display_name, codename, skin, assets}（見本のデータも同じキー。ほかのキーもありうる）。キャラが無ければ {}。teams の行では {}（見本のデータの teams の行にはキーごと無い） |
 | `data.players[{R}].character.assets.{A}.asset` | string | キャラの画像のパス（Autona のフォルダ基準。サンプルの resolve() で URL にする）。{A} は画像の種類で、種類はゲームのアセットで違う（スマブラSP: full が全身、portrait が胸から上、base_files/icon が 64×64 のストックアイコン）。大きく出すなら full、無ければほかの種類。小さく出すなら type に "icon" を含む種類（base_files/icon）、無ければ portrait、無ければ full |
 | `data.players[{R}].character.assets.{A}.eyesight` | object | その画像の中のキャラの目の位置 {x, y}（画像の px）。無いこともある。使わなくてよい（object-fit: cover と object-position で上寄せにすれば足りる）。使うなら image_size（無ければ読み込んだ <img> の naturalWidth / naturalHeight）で割って割合にする |
@@ -698,12 +715,21 @@ html, body {
     "tournamentName": "Autona Cup 2026",
     "eventName": "Singles",
     "startAt": "2026/11/21",
+    "startAtDate": "2026-11-21",
     "numEntrants": 128,
+    "location": "Shibuya, Tokyo (Japan)",
     "players": [
       {
         "rank": 1,
         "name": "Alpha",
         "sponsor": "TEAM A",
+        "country": {
+          "code": "JP",
+          "name": "Japan",
+          "display_name": "日本",
+          "en_name": "Japan",
+          "asset": "./assets/country_flag/jp.png"
+        },
         "character": {
           "name": "Fighter 1",
           "en_name": "Fighter 1",
@@ -790,6 +816,13 @@ html, body {
         "rank": 2,
         "name": "Bravo",
         "sponsor": "",
+        "country": {
+          "code": "US",
+          "name": "United States",
+          "display_name": "アメリカ合衆国",
+          "en_name": "United States",
+          "asset": "./assets/country_flag/us.png"
+        },
         "character": {
           "name": "Fighter 2",
           "en_name": "Fighter 2",
@@ -850,6 +883,13 @@ html, body {
         "rank": 3,
         "name": "Charlie",
         "sponsor": "",
+        "country": {
+          "code": "JP",
+          "name": "Japan",
+          "display_name": "日本",
+          "en_name": "Japan",
+          "asset": "./assets/country_flag/jp.png"
+        },
         "character": {
           "name": "Fighter 3",
           "en_name": "Fighter 3",
@@ -910,6 +950,7 @@ html, body {
         "rank": 4,
         "name": "Delta",
         "sponsor": "SP",
+        "country": {},
         "character": {
           "name": "Fighter 0",
           "en_name": "Fighter 0",
@@ -970,6 +1011,13 @@ html, body {
         "rank": 5,
         "name": "Echo",
         "sponsor": "",
+        "country": {
+          "code": "US",
+          "name": "United States",
+          "display_name": "アメリカ合衆国",
+          "en_name": "United States",
+          "asset": "./assets/country_flag/us.png"
+        },
         "character": {
           "name": "Fighter 1",
           "en_name": "Fighter 1",
@@ -1030,6 +1078,13 @@ html, body {
         "rank": 5,
         "name": "Foxtrot",
         "sponsor": "",
+        "country": {
+          "code": "JP",
+          "name": "Japan",
+          "display_name": "日本",
+          "en_name": "Japan",
+          "asset": "./assets/country_flag/jp.png"
+        },
         "character": {
           "name": "Fighter 2",
           "en_name": "Fighter 2",
@@ -1090,6 +1145,7 @@ html, body {
         "rank": 7,
         "name": "Golf",
         "sponsor": "",
+        "country": {},
         "character": {
           "name": "Fighter 3",
           "en_name": "Fighter 3",
@@ -1202,6 +1258,13 @@ html, body {
         "rank": 7,
         "name": "Hotel",
         "sponsor": "",
+        "country": {
+          "code": "JP",
+          "name": "Japan",
+          "display_name": "日本",
+          "en_name": "Japan",
+          "asset": "./assets/country_flag/jp.png"
+        },
         "character": {},
         "characters": [],
         "members": []
@@ -1210,6 +1273,7 @@ html, body {
         "rank": 9,
         "name": "",
         "sponsor": "",
+        "country": {},
         "character": {},
         "characters": [],
         "members": []
@@ -1218,6 +1282,7 @@ html, body {
         "rank": 10,
         "name": "",
         "sponsor": "",
+        "country": {},
         "character": {},
         "characters": [],
         "members": []
@@ -1226,6 +1291,7 @@ html, body {
         "rank": 11,
         "name": "",
         "sponsor": "",
+        "country": {},
         "character": {},
         "characters": [],
         "members": []
@@ -1234,6 +1300,7 @@ html, body {
         "rank": 12,
         "name": "",
         "sponsor": "",
+        "country": {},
         "character": {},
         "characters": [],
         "members": []
@@ -1242,6 +1309,7 @@ html, body {
         "rank": 13,
         "name": "",
         "sponsor": "",
+        "country": {},
         "character": {},
         "characters": [],
         "members": []
@@ -1250,6 +1318,7 @@ html, body {
         "rank": 14,
         "name": "",
         "sponsor": "",
+        "country": {},
         "character": {},
         "characters": [],
         "members": []
@@ -1258,6 +1327,7 @@ html, body {
         "rank": 15,
         "name": "",
         "sponsor": "",
+        "country": {},
         "character": {},
         "characters": [],
         "members": []
@@ -1266,6 +1336,7 @@ html, body {
         "rank": 16,
         "name": "",
         "sponsor": "",
+        "country": {},
         "character": {},
         "characters": [],
         "members": []
@@ -1292,6 +1363,7 @@ html, body {
   "rank": 1,
   "name": "Crew Alpha",
   "sponsor": "",
+  "country": {},
   "character": {},
   "characters": [],
   "members": [

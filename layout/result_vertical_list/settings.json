@@ -1,0 +1,12 @@
+{
+  "autona": {
+    "kind": "result",
+    "contract": 2,
+    "entry": "result.html",
+    "size": [720, 1350],
+    "rows": "players",
+    "maxRows": 64,
+    "fitHeight": true,
+    "license": "MIT"
+  }
+}

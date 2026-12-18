@@ -30,6 +30,7 @@ from src.core import StateMigrations
 from src.core import StateSchema as schema
 from src.core import Top8Service
 from src.core.Actions import AutonaActions
+from src.core.CountryCatalog import CountryCatalog
 from src.core.DictHelper import deep_clone
 from src.core.GameAssetCatalog import (
     GAMES_DIR, GameAssetCatalog, GameAssetSnapshot)
@@ -284,10 +285,13 @@ def env(autonaApp, tmp_path, monkeypatch):
     monkeypatch.setattr(ResultService, "instance", service)
     catalog = _Catalog()
     monkeypatch.setattr(GameAssetCatalog, "instance", catalog)
-    database = SimpleNamespace(given=[], records={})
-    database.AddPlayers = lambda players, overwrite=False: database.given.append(
-        {"players": players, "overwrite": overwrite})
+    database = SimpleNamespace(given=[], records={}, lock=threading.RLock(),
+                               saved=[])
+    database.AddPlayers = lambda players, overwrite=False, **_kwargs: \
+        database.given.append({"players": players, "overwrite": overwrite})
     database.Get = lambda tag, default=None: database.records.get(tag, default)
+    database.SaveDB = lambda: database.saved.append("saved")
+    database.NotifyChanged = lambda: database.saved.append("told")
     monkeypatch.setattr(PlayerDB, "instance", database)
     try:
         yield _Env(service=service, queued=queued, locale=locale,
@@ -664,6 +668,7 @@ def test_the_sample_words_follow_the_program_locale(env):
         "horizontal_16": "横向き TOP16 (1920x1080)",
         "vertical": "縦向き (960x1080)",
         "vertical_geki": "縦向き Dark Gold 激 (960x1080)",
+        "vertical_list": "縦 リスト（横 720）",
         "team": "チーム / クルー (1920x1080)",
         "team_split": "Team / Crew 縦並び (1920x1080)",
     }
@@ -677,6 +682,7 @@ def test_the_sample_words_follow_the_program_locale(env):
         "horizontal_16": "Horizontal TOP16 (1920x1080)",
         "vertical": "Vertical (960x1080)",
         "vertical_geki": "Vertical Dark Gold 激 (960x1080)",
+        "vertical_list": "Vertical list (720 wide)",
         "team": "Team / Crew (1920x1080)",
         "team_split": "Team / Crew vertical (1920x1080)",
     }
@@ -751,7 +757,7 @@ def test_a_new_row_has_every_key_with_its_rank_from_the_slot(env):
 
     assert SM.Get("result_players.5") == {
         "rank": 5, "name": "Alpha", "sponsor": "", "twitter": "",
-        "character": {}, "characters": []}
+        "country": {}, "character": {}, "characters": []}
 
 
 @pytest.mark.parametrize("pick, code", [
@@ -917,7 +923,7 @@ def test_reorder_teams(env):
     (results.PLAYERS, [2, 3]),
     (results.PLAYERS, []),
     (results.PLAYERS, "12"),
-    (results.PLAYERS, list(range(1, 18))),
+    (results.PLAYERS, list(range(1, 66))),
     (results.TEAMS, list(range(1, 10))),
     ("nobody", [1]),
 ])
@@ -937,7 +943,7 @@ def test_clear_empties_every_row_of_the_kind(env):
     assert results.Clear(results.PLAYERS)
 
     rows = SM.Get("result_players")
-    assert list(rows) == [str(slot) for slot in range(1, 17)]
+    assert list(rows) == [str(slot) for slot in range(1, 65)]
     assert rows["1"] == results.DefaultPlayer(1)
     assert not results.HasInput(results.PLAYERS)
     assert not results.Clear("nobody")
@@ -1090,7 +1096,7 @@ def test_describe_fills_every_slot(env):
     described = env.service.Describe()
 
     assert [row["slot"] for row in described["players"]] \
-        == list(range(1, 17))
+        == list(range(1, 65))
     assert [row["slot"] for row in described["teams"]] == list(range(1, 9))
     assert described["sample"] is True
     assert described["layout"] == "horizontal"
@@ -1683,16 +1689,28 @@ def test_the_seed_empties_the_layouts_echo(env):
     assert env.service.Layout() == "vertical"
 
 
+def test_the_seed_zeroes_the_counts_echo(env):
+    _setLayout("vertical_list")
+    assert env.service.SetCount(30)
+    assert SM.Get(schema.RESULT_COUNT_ROOT) == 30
+
+    schema.SeedPanelState()
+
+    assert SM.Get(schema.RESULT_COUNT_ROOT) == 0
+    assert results.Count() == 30
+
+
 # ── the layouts are the catalog's result packages (ADR-007 T1) ──────────
 
 def _placeLayout(env, name, rows="players", displayName=None,
-                 size=(1280, 720)):
-    """A result package placed by hand in the env's layout/."""
+                 size=(1280, 720), **more):
+    """A result package placed by hand in the env's layout/ (`more`: other
+    keys of its manifest)."""
     directory = env.dir / "layout" / name
     directory.mkdir()
     (directory / "result.html").write_text("", encoding="utf-8")
     block = {"kind": "result", "contract": 1, "size": list(size),
-             "rows": rows}
+             "rows": rows, **more}
     if displayName is not None:
         block["displayName"] = displayName
     (directory / "settings.json").write_text(json.dumps({"autona": block}),
@@ -1720,10 +1738,11 @@ def test_a_layout_placed_by_hand_is_offered_and_drawn(env):
     assert [layout["id"] for layout in layouts] == [
         *template_packages.BUNDLED["result"], "crew_board", "neon"]
     assert layouts[-1] == {"id": "neon", "name": "ネオン", "width": 1280,
-                           "height": 720, "slots": 16, "team": False}
+                           "height": 720, "slots": 16, "team": False,
+                           "maxRows": None, "fitHeight": False}
     assert layouts[-2] == {"id": "crew_board", "name": "Crew Board",
                            "width": 1920, "height": 1080, "slots": 8,
-                           "team": True}
+                           "team": True, "maxRows": None, "fitHeight": False}
     env.locale["value"] = "en-US"
     assert env.service.Layouts()[-1]["name"] == "Neon"
 
@@ -1834,7 +1853,7 @@ def test_no_lock_is_held_when_the_database_is_called(env):
     _named("A")
     held = []
 
-    def add(players, overwrite=False):
+    def add(players, overwrite=False, **_kwargs):
         # Another thread must be able to take the lock meanwhile.
         got = threading.Event()
 
@@ -1851,6 +1870,259 @@ def test_no_lock_is_held_when_the_database_is_called(env):
     env.service.SaveToDb()
 
     assert held == [True]
+
+
+def test_a_rows_country_goes_to_the_database(env, countries):
+    results.UpdatePlayer(1, {"name": "Alpha", "country": "JP"})
+    results.UpdatePlayer(2, {"name": "Bravo"})
+
+    assert env.service.SaveToDb() == 2
+
+    assert env.database.given == [{"players": [
+        {"gamerTag": "Alpha", "country_code": "JP"},
+        {"gamerTag": "Bravo"}], "overwrite": False}]
+
+
+# ── the countries and the place ──────────────────────────────────────────
+
+JAPAN = {"name": "Japan", "display_name": "日本", "en_name": "Japan",
+         "code": "JP", "latitude": "36", "longitude": "138",
+         "asset": "./assets/country_flag/jp.png", "emoji": "🇯🇵"}
+
+
+@pytest.fixture
+def countries(monkeypatch):
+    """The country data the rows' countries are built from: Japan alone."""
+    catalog = SimpleNamespace(
+        BasicCountryInfo=lambda code: dict(JAPAN) if code == "JP" else {},
+        CountryByCode=lambda code: dict(JAPAN) if code == "JP" else None)
+    monkeypatch.setattr(CountryCatalog, "instance", catalog)
+    return catalog
+
+
+def test_only_the_rows_drawn_go_to_the_database(env):
+    # A count lowered keeps the rows after it (not drawn): not saved either.
+    _setLayout("vertical_list")
+    results.UpdatePlayer(1, {"name": "Alpha"})
+    results.UpdatePlayer(3, {"name": "Charlie"})
+    results.UpdatePlayer(20, {"name": "Twentieth"})
+    assert env.service.SetCount(3)
+
+    assert env.service.SaveToDb() == 2
+
+    assert [record["gamerTag"] for record in env.database.given[0]["players"]] \
+        == ["Alpha", "Charlie"]
+    assert env.database.saved == ["saved", "told"]
+
+    env.database.given.clear()
+    assert env.service.SaveToDb(entries=None) == 2
+    _setLayout("horizontal_16")
+    assert env.service.SaveToDb() == 2
+    _setLayout("vertical_list")
+    assert env.service.SetCount(20)
+    assert env.service.SaveToDb() == 3
+
+
+KOREA = {"name": "Korea", "display_name": "韓国", "en_name": "Korea",
+         "code": "KR", "latitude": "37", "longitude": "127",
+         "asset": "./assets/country_flag/kr.png", "emoji": "🇰🇷"}
+
+
+@pytest.fixture
+def realDb(env, monkeypatch, tmp_path):
+    """A player database of its own (the merge is PlayerDB's), and the
+    countries Japan and Korea."""
+    countries = {"JP": JAPAN, "KR": KOREA}
+    monkeypatch.setattr(CountryCatalog, "instance", SimpleNamespace(
+        BasicCountryInfo=lambda code: dict(countries.get(code, {})),
+        CountryByCode=lambda code: dict(countries[code])
+        if code in countries else None))
+    database = PlayerDB(path=str(tmp_path / "local_players.json"),
+                        legacyCsvPath=str(tmp_path / "local_players.csv"))
+    monkeypatch.setattr(PlayerDB, "instance", database)
+    return database
+
+
+@pytest.mark.parametrize("keepStored", [False, True])
+def test_a_country_changed_in_the_database_drops_its_region(
+        env, realDb, keepStored):
+    # general.disable_overwrite: the stored values win over the row's.
+    SettingsManager.Set("general.disable_overwrite", keepStored)
+    realDb.AddPlayers([
+        {"gamerTag": "Alpha", "country_code": "JP", "state_code": "13"},
+        {"gamerTag": "Bravo", "country_code": "KR", "state_code": "11"},
+        {"gamerTag": "Delta", "state_code": "13"}])
+    results.UpdatePlayer(1, {"name": "Alpha", "country": "KR"})
+    results.UpdatePlayer(2, {"name": "Bravo", "country": "KR"})
+    results.UpdatePlayer(3, {"name": "Charlie", "country": "JP"})
+    results.UpdatePlayer(4, {"name": "Delta", "country": "JP"})
+
+    assert env.service.SaveToDb() == 4
+
+    alpha = realDb.Get("Alpha")
+    if keepStored:
+        # The stored country stays: so does its region.
+        assert (alpha["country_code"], alpha["state_code"]) == ("JP", "13")
+    else:
+        assert alpha["country_code"] == "KR" and "state_code" not in alpha
+    # The same country: the region stays.
+    bravo = realDb.Get("Bravo")
+    assert (bravo["country_code"], bravo["state_code"]) == ("KR", "11")
+    # A new record: the row's country, no region.
+    charlie = realDb.Get("Charlie")
+    assert charlie["country_code"] == "JP" and "state_code" not in charlie
+    # A region with no country: the country it gets is new to it.
+    delta = realDb.Get("Delta")
+    assert delta["country_code"] == "JP" and "state_code" not in delta
+
+
+def test_a_row_without_a_country_keeps_the_stored_region(env, realDb):
+    SettingsManager.Set("general.disable_overwrite", False)
+    realDb.AddPlayers([
+        {"gamerTag": "Alpha", "country_code": "JP", "state_code": "13"}])
+    results.UpdatePlayer(1, {"name": "Alpha"})
+
+    assert env.service.SaveToDb() == 1
+
+    alpha = realDb.Get("Alpha")
+    assert (alpha["country_code"], alpha["state_code"]) == ("JP", "13")
+
+
+def test_a_country_is_written_by_its_code(env, countries):
+    assert results.UpdatePlayer(1, {"name": "Alpha", "country": "JP"}) is None
+
+    assert SM.Get("result_players.1.country") == JAPAN
+    assert env.service.Describe()["players"][0]["country"] == "JP"
+    assert env.service.BuildPayload()[0]["players"][0]["country"] == JAPAN
+    assert results.HasInput(results.PLAYERS)
+
+    assert results.UpdatePlayer(1, {"country": None}) is None
+    assert SM.Get("result_players.1.country") == {}
+
+
+def test_an_unknown_country_is_refused_and_nothing_is_written(env, countries):
+    results.UpdatePlayer(1, {"name": "Alpha", "country": "JP"})
+    before = deep_clone(SM.Get("result_players"))
+
+    refused = results.UpdatePlayer(1, {"name": "Bravo", "country": "ZZ"})
+
+    assert refused == results.Refusal(results.UNKNOWN_COUNTRY, "ZZ")
+    assert SM.Get("result_players") == before
+
+
+def test_a_row_saved_without_a_country_is_read_without_one(env):
+    row = results.DefaultPlayer(1)
+    del row["country"]
+    SM.Set("result_players.1", dict(row, name="Alpha"))
+
+    assert env.service.BuildPayload()[0]["players"][0]["country"] == {}
+    assert env.service.Describe()["players"][0]["country"] == ""
+    results.UpdatePlayer(1, {"sponsor": "SPN"})
+    assert SM.Get("result_players.1.country") == {}
+
+
+def test_the_scoreboard_lends_its_country(env, countries):
+    results.UpdatePlayer(1, {"name": "Alpha"})
+    results.UpdatePlayer(2, {"name": "Bravo", "country": "JP"})
+    usa = {"code": "US", "asset": "./assets/country_flag/us.png"}
+    SM.Set("score.1.team.1.player.1", {"name": " alpha ", "country": usa})
+    SM.Set("score.1.team.2.player.1", {"name": "Bravo", "country": usa})
+
+    players = env.service.BuildPayload()[0]["players"]
+
+    assert players[0]["country"] == usa
+    # A row's own country is drawn over the scoreboard's.
+    assert players[1]["country"] == JAPAN
+    # Looked up when drawing, never written.
+    assert SM.Get("result_players.1.country") == {}
+
+
+def test_a_team_row_has_no_country(env):
+    results.UpdateTeam(1, {"name": "Reds"})
+    _setLayout("team")
+
+    assert env.service.BuildPayload()[0]["players"][0]["country"] == {}
+
+
+def test_the_place_is_the_tournaments(env):
+    results.UpdatePlayer(1, {"name": "Alpha"})
+    SM.Set("tournamentInfo.location", "Shibuya, Tokyo (Japan)")
+
+    data = env.service.BuildPayload()[0]
+
+    assert data["location"] == "Shibuya, Tokyo (Japan)"
+    assert list(data)[:6] == ["tournamentName", "eventName", "startAt",
+                              "startAtDate", "numEntrants", "location"]
+
+
+@pytest.mark.parametrize("day, said", [
+    ("2026-11-24", "2026-11-24"),
+    (None, None),
+    ("", None),
+    ("2026/11/24", None),
+    (1735689600, None),
+])
+def test_the_payload_has_the_tournaments_day(env, day, said):
+    # The raw day beside the PC's short date (tournamentInfo.startAtDate): a
+    # layout reads the date from it, not from a locale's string.
+    results.UpdatePlayer(1, {"name": "Alpha"})
+    SM.Set("tournamentInfo.startAt", "2026/11/24")
+    SM.Set("tournamentInfo.startAtDate", day)
+
+    data = env.service.BuildPayload()[0]
+
+    assert data["startAtDate"] == said
+    assert data["startAt"] == "2026/11/24"
+    # The sample (no row to draw) has neither.
+    results.UpdatePlayer(1, {"name": ""})
+    sample = env.service.BuildPayload(preview=True)[0]
+    assert "startAtDate" not in sample and "startAt" not in sample
+
+
+def test_the_import_writes_the_standings_country(env, countries):
+    standing = _standing(1, "Alpha")
+    standing["players"][0]["country_code"] = "JP"
+    env.fetcher.provider.answer = [standing, _standing(2, "Bravo")]
+    _setLayout("horizontal")
+
+    env.service.LoadStandings()
+    env.fetcher.run()
+
+    assert SM.Get("result_players.1.country") == JAPAN
+    assert SM.Get("result_players.2.country") == {}
+
+
+def test_the_import_takes_the_databases_country_for_one_without(
+        env, countries):
+    env.database.records["SPN Alpha"] = {"gamerTag": "Alpha",
+                                         "country_code": "JP"}
+    env.database.records["Bravo"] = {"gamerTag": "Bravo",
+                                     "country_code": "JP"}
+    env.database.records["Charlie"] = {"gamerTag": "Charlie",
+                                       "country_code": "ZZ"}
+    given = _standing(4, "Delta")
+    given["players"][0]["country_code"] = "JP"
+    env.database.records["Delta"] = {"gamerTag": "Delta",
+                                     "country_code": "US"}
+    answer = [_standing(1, "Alpha", "SPN"), _standing(2, "Bravo"),
+              _standing(3, "Charlie"), given, _standing(5, "Echo")]
+    env.fetcher.provider.answer = answer
+    _setLayout("horizontal")
+
+    env.service.LoadStandings()
+    env.fetcher.run()
+
+    rows = SM.Get("result_players")
+    # By "prefix gamerTag", then by gamerTag.
+    assert rows["1"]["country"] == JAPAN
+    assert rows["2"]["country"] == JAPAN
+    # A code the country data does not know is none.
+    assert rows["3"]["country"] == {}
+    # The standing's own country is kept over the database's.
+    assert rows["4"]["country"] == JAPAN
+    assert rows["5"]["country"] == {}
+    # The provider's answer is not written to.
+    assert "country_code" not in answer[0]["players"][0]
 
 
 # ── the post ─────────────────────────────────────────────────────────────
@@ -2084,7 +2356,7 @@ def test_the_import_fills_the_rows(env):
     # A row the standings have no player for keeps its place.
     assert (rows["3"]["rank"], rows["3"]["name"]) == (3, "")
     assert rows["4"] == results.DefaultPlayer(4)
-    assert len(rows) == 16
+    assert len(rows) == results.SLOT_COUNTS[results.PLAYERS] == 64
 
 
 def test_the_import_of_sixteen(env):
@@ -2095,6 +2367,72 @@ def test_the_import_of_sixteen(env):
     env.fetcher.run()
 
     assert env.fetcher.provider.asked == [16]
+
+
+def test_the_import_asks_for_the_count(env):
+    _setLayout("vertical_list")
+    assert env.service.SetCount(40)
+    env.fetcher.provider.answer = [_standing(1, "A")]
+
+    env.service.LoadStandings()
+    env.fetcher.run()
+
+    assert env.fetcher.provider.asked == [40]
+
+
+def test_the_count_draws_its_rows_and_keeps_the_ones_after(env):
+    _setLayout("vertical_list")
+    results.UpdatePlayer(1, {"name": "First"})
+    results.UpdatePlayer(50, {"name": "Fiftieth"})
+
+    assert results.Count() == results.DEFAULT_COUNT == 8
+    assert len(env.service.BuildPayload()[0]["players"]) == 8
+    assert env.service.SetCount(64)
+    assert SettingsManager.settings[results.CONFIG_SETTING]["count"] == 64
+    assert SM.Get(schema.RESULT_COUNT_ROOT) == 64
+    data = env.service.BuildPayload()[0]
+    assert len(data["players"]) == 64
+    assert data["players"][49]["name"] == "Fiftieth"
+
+    assert env.service.SetCount(10)
+    assert len(env.service.BuildPayload()[0]["players"]) == 10
+    # Not drawn, and not gone.
+    assert SM.Get("result_players.50.name") == "Fiftieth"
+    # A file's name says the rows drawn.
+    assert "-top10-" in results.OutputStem(env.service.BuildPayload()[0])
+
+
+@pytest.mark.parametrize("count", [0, 65, "8", 8.0, True, None])
+def test_a_bad_count_is_not_saved(env, count):
+    _setLayout("vertical_list")
+    assert not env.service.SetCount(count)
+    assert results.COUNT_SETTING not in SettingsManager.settings.get(
+        results.CONFIG_SETTING, {})
+
+
+def test_the_count_shown_is_no_more_than_the_layouts_max(env):
+    # Saved for vertical_list (64 at most), read by a layout of 20 at most.
+    _placeLayout(env, "short_list", maxRows=20)
+    _setLayout("vertical_list")
+    assert env.service.SetCount(40)
+    assert env.service.Describe()["count"] == 40
+
+    _setLayout("short_list")
+    assert env.service.Describe()["count"] == 20
+    assert results.SlotsFor("short_list") == 20
+    # Saved as it was: vertical_list draws 40 again.
+    assert results.Count() == 40
+    _setLayout("vertical_list")
+    assert env.service.Describe()["count"] == 40
+    # A layout without maxRows: the count as saved.
+    _setLayout("horizontal")
+    assert env.service.Describe()["count"] == 40
+
+
+def test_a_count_saved_wrong_by_hand_reads_as_the_default(env):
+    SettingsManager.Set(results.CONFIG_SETTING, {"layout": "vertical_list",
+                                                 "count": 500})
+    assert results.Count() == results.DEFAULT_COUNT
 
 
 def test_the_import_of_teams(env):

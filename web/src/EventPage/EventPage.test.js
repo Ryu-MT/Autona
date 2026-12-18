@@ -67,7 +67,7 @@ function setState(tournamentInfo = {}, game = NO_GAME, stream = {}) {
             state: {
                 tournamentInfo: {
                     tournamentName: "", eventName: "", address: "",
-                    numEntrants: 0, startAtDate: null,
+                    location: "", numEntrants: 0, startAtDate: null,
                     themeColor: "#181B21", accentColor: "#f0a500",
                     logoVersion: 5, bannerVersion: 0,
                     media: {status: "idle", error: "", revision: 0},
@@ -503,23 +503,27 @@ test("each field writes its own key", async () => {
     await type(textbox("event_tournament_name"), "Autona Cup");
     await type(textbox("event_event_name"), "Singles");
     await type(textbox("event_address"), "Tokyo");
+    await type(textbox("event_location"), "Shibuya, Tokyo (Japan)");
     await type(textbox("event_entrants"), "128");
     await type(screen.getByLabelText(i18n.t("event_date")), "2026-11-03");
 
     expect(writes("PATCH", "/api/v1/tournament/info")).toEqual([
         {tournamentName: "Autona Cup"}, {eventName: "Singles"},
-        {address: "Tokyo"}, {numEntrants: 128}, {startAtDate: "2026-11-03"},
+        {address: "Tokyo"}, {location: "Shibuya, Tokyo (Japan)"},
+        {numEntrants: 128}, {startAtDate: "2026-11-03"},
     ]);
 });
 
 test("the fields show the state, the day as the date input takes it", async () => {
     setState({tournamentName: "Cup", eventName: "Singles", address: "Tokyo",
-              numEntrants: 64, startAtDate: "2026-11-03"});
+              location: "Online", numEntrants: 64,
+              startAtDate: "2026-11-03"});
     await renderPage();
 
     expect(textbox("event_tournament_name")).toHaveValue("Cup");
     expect(textbox("event_event_name")).toHaveValue("Singles");
     expect(textbox("event_address")).toHaveValue("Tokyo");
+    expect(textbox("event_location")).toHaveValue("Online");
     expect(textbox("event_entrants")).toHaveValue("64");
     expect(screen.getByLabelText(i18n.t("event_date"))).toHaveValue("2026-11-03");
 });

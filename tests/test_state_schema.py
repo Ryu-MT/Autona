@@ -356,7 +356,7 @@ def test_the_tournament_field_names_stay_inside_the_catalog():
     assert schema.KEY_CATALOG["tournamentInfo"] == schema.TOURNAMENT_INFO_KEYS
     # Spelled out: an existing program_state.json is keyed by these.
     assert schema.TOURNAMENT_TEXT_FIELDS == (
-        "tournamentName", "eventName", "address")
+        "tournamentName", "eventName", "address", "location")
     assert schema.TOURNAMENT_NUMBER_FIELDS == ("numEntrants",)
     assert schema.TOURNAMENT_DATE_FIELDS == ("startAt",)
     assert schema.TOURNAMENT_SHORT_DATE_KEYS == (

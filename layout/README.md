@@ -199,14 +199,16 @@ autona.js はコンソールに警告を 1 回出す）。
 | `contract` | ○ | テンプレートの契約の番号。`1`（`initResult` / `initThumbnail`）か `2`（`Autona.onRender`。新しく作るならこちら）。下記。知らない番号のパッケージは一覧に出ない |
 | `size` | ○ | 出力画像の `[幅, 高さ]`（px の整数。各 1〜4096） |
 | `rows` | result で ○ | `players`（単独。16 行まで渡る）/ `teams`（団体。8 行渡る） |
+| `maxRows` | | result の `players` だけ。`1`〜`64` の整数。あると、行の数はリザルトのページの「人数」（1〜この値。既定 8）になる |
+| `fitHeight` | | result だけ。`true` だと、画像の高さは描き終わったページの中身（`body` の下端）の高さになる（幅は `size` の幅。`size` の高さは測る前の画面の高さ）。上限 10000 px（画面の拡大率が大きい PC ではそれより低い）で、超えた分は切れる。`html` / `body` は高さを指定せず `overflow: hidden`（スクロールバーを写さない）。測るのは `body` の下端なので `body` の余白は `margin` でなく `padding` で取る |
 | `template` | thumbnail で ○ | 配置の数値の JSON（フォルダ内のファイル名だけ）。payload の `template` として渡る |
 | `entry` | | 入口の HTML（フォルダ内のファイル名だけ）。省略時は `result.html` / `thumbnail.html` |
 | `displayName` | | 一覧の表示名。文字列か `{"ja": ..., "en": ...}`（アプリの言語で選び、無ければもう一方）。省略時はフォルダ名から作る |
 | `author` / `license` | | 作者とライセンス |
 
 - **id はフォルダ名**（`settings.json` の保存値・`PATCH /api/v1/result` の `layout`・`PATCH /api/v1/thumbnail` の `template_id`）。
-  同梱の 8 種だけは昔からの id（`horizontal` → `result/`、`horizontal_16` → `result_top16/`、`vertical` → `result_vertical/`、
-  `vertical_geki` → `result_vertical_geki/`、`team` → `result_team/`、`team_split` → `result_team_split/`、`type_a` → `thumbnail/`、
+  同梱の 9 種だけは昔からの id（`horizontal` → `result/`、`horizontal_16` → `result_top16/`、`vertical` → `result_vertical/`、
+  `vertical_geki` → `result_vertical_geki/`、`vertical_list` → `result_vertical_list/`、`team` → `result_team/`、`team_split` → `result_team_split/`、`type_a` → `thumbnail/`、
   `type_b` → `thumbnail_type_b/`）で、表示名もアプリの文言です。同梱の id と同じ名前のフォルダ（例: `layout/horizontal/` に result）は
   一覧に出ません（同梱が優先。警告ログ）
 - **マニフェストが必須**: フォルダ名の規約へのフォールバックはありません。必須のキーが欠けた・値が不正・入口や `template` の

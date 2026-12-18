@@ -11,6 +11,10 @@ notices and Reserved Font Names are listed below:
     with Reserved Font Name "源暎" and "GenEi".
     -> assets/font/GenEiMGothic/
 
+  Copyright 2014-2021 Adobe (http://www.adobe.com/),
+    with Reserved Font Name "Source". Noto is a trademark of Google Inc.
+    -> assets/font/NotoSansJP/NotoSansJP-VF.woff2
+
   Copyright The Noto Project Authors (https://github.com/notofonts),
     with Reserved Font Name "Noto".
     -> layout/include/NotoSans-Regular.ttf

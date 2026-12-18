@@ -63,6 +63,9 @@ TS_WORDS = {
         "app", "Vertical Dark Gold 激 (960x1080)",
         "Vertical Dark Gold 激 (960x1080)",
         "縦向き Dark Gold 激 (960x1080)"),
+    "result_layout_vertical_list": (
+        "app", "Vertical list (720 wide)", "Vertical list (720 wide)",
+        "縦 リスト（横 720）"),
     "result_layout_team": (
         "app", "Team / Crew (1920x1080)", "Team / Crew (1920x1080)",
         "チーム / クルー (1920x1080)"),

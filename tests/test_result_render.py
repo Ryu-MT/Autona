@@ -482,6 +482,68 @@ def test_a_size_changed_in_the_manifest_is_drawn_at_not_stretched_to(
     assert (pixmap.width(), pixmap.height()) == (1000, 1000)
 
 
+# A page as tall as its config says (config.tall px), on nothing else.
+TALL_PAGE = """<!doctype html><html><body style="margin: 0"><script>
+function initResult(payload) {
+  document.body.innerHTML = "";
+  const block = document.createElement("div");
+  block.style.height = payload.config.tall + "px";
+  block.style.background = "#00ff00";
+  document.body.appendChild(block);
+  document.title = "RENDER_READY";
+}
+</script></body></html>
+"""
+
+
+def _placeFitting(root, name="fit_board", size=(720, 1350)):
+    directory = root / name
+    directory.mkdir(parents=True)
+    (directory / "index.html").write_text(TALL_PAGE, encoding="utf-8")
+    (directory / "settings.json").write_text(json.dumps({"autona": {
+        "kind": "result", "contract": 1, "size": list(size),
+        "rows": "players", "entry": "index.html", "fitHeight": True,
+        "maxRows": 64}}), encoding="utf-8")
+    return directory
+
+
+def test_a_fit_height_layout_is_as_tall_as_its_content(renderer, autonaApp):
+    """A manifest's fitHeight (the shipped vertical_list's): the picture is
+    the package's width and its content's height, render after render (the
+    next one starts at the package's size again); past FIT_HEIGHT_MAX it is
+    cut there."""
+    directory = _placeFitting(autonaApp.dir / "layout")
+    lines = []
+    sink = logger.add(lambda message: lines.append(str(message)),
+                      level="WARNING")
+    try:
+        for tall in (819, 5075, 300):
+            pixmap, error = _render(renderer, "fit_board", {"tall": tall})
+            assert error == ""
+            assert (pixmap.width(), pixmap.height()) == (720, tall), tall
+            assert (renderer._view.width(), renderer._view.height()) \
+                == (720, tall)
+        assert not any("did not take the view's height" in line
+                       for line in lines), lines
+
+        pixmap, error = _render(renderer, "fit_board", {"tall": 12000})
+        assert error == ""
+        assert (pixmap.width(), pixmap.height()) == (720, 10000)
+        assert any("cut at 10000" in line for line in lines)
+
+        assert renderer._host.height() >= 10000
+
+        # A layout without it: its size, as before, and the hidden host
+        # back to its own (no surface 10000 px tall kept).
+        pixmap, error = _render(renderer, "vertical", {"color": GREEN})
+        assert (pixmap.width(), pixmap.height()) == (960, 1080)
+        assert (renderer._host.width(), renderer._host.height()) \
+            == renderer.HOST_SIZE == (1920, 1080)
+    finally:
+        logger.remove(sink)
+        remove_tree(directory)
+
+
 def _writeImage(path, size):
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     Image.new("RGB", size, (0, 200, 0)).save(path, "PNG")

@@ -5,12 +5,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "Player1",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -39,6 +42,7 @@
       "rank": 2,
       "name": "Player2",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -67,6 +71,7 @@
       "rank": 3,
       "name": "Player3",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -95,6 +100,7 @@
       "rank": 4,
       "name": "Player4",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -123,6 +129,7 @@
       "rank": 5,
       "name": "Player5",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -151,6 +158,7 @@
       "rank": 6,
       "name": "Player6",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -179,6 +187,7 @@
       "rank": 7,
       "name": "Player7",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -207,6 +216,7 @@
       "rank": 8,
       "name": "Player8",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -246,12 +256,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "Player1",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -280,6 +293,7 @@
       "rank": 2,
       "name": "Player2",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -308,6 +322,7 @@
       "rank": 3,
       "name": "Player3",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -336,6 +351,7 @@
       "rank": 4,
       "name": "Player4",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -364,6 +380,7 @@
       "rank": 5,
       "name": "Player5",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -392,6 +409,7 @@
       "rank": 6,
       "name": "Player6",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -420,6 +438,7 @@
       "rank": 7,
       "name": "Player7",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -448,6 +467,7 @@
       "rank": 8,
       "name": "Player8",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -487,12 +507,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -501,6 +524,7 @@
       "rank": 2,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -509,6 +533,7 @@
       "rank": 3,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -517,6 +542,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -525,6 +551,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -533,6 +560,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -541,6 +569,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -549,6 +578,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -742,12 +772,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "Player1",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -776,6 +809,7 @@
       "rank": 2,
       "name": "Player2",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -804,6 +838,7 @@
       "rank": 3,
       "name": "Player3",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -832,6 +867,7 @@
       "rank": 4,
       "name": "Player4",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -860,6 +896,7 @@
       "rank": 5,
       "name": "Player5",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -888,6 +925,7 @@
       "rank": 6,
       "name": "Player6",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -916,6 +954,7 @@
       "rank": 7,
       "name": "Player7",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -944,6 +983,7 @@
       "rank": 8,
       "name": "Player8",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -972,6 +1012,7 @@
       "rank": 9,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -980,6 +1021,7 @@
       "rank": 10,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -988,6 +1030,7 @@
       "rank": 11,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -996,6 +1039,7 @@
       "rank": 12,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -1004,6 +1048,7 @@
       "rank": 13,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -1012,6 +1057,7 @@
       "rank": 14,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -1020,6 +1066,7 @@
       "rank": 15,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -1028,6 +1075,7 @@
       "rank": 16,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -1047,12 +1095,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "Player1",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -1081,6 +1132,7 @@
       "rank": 2,
       "name": "Player2",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -1109,6 +1161,7 @@
       "rank": 3,
       "name": "Player3",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -1137,6 +1190,7 @@
       "rank": 4,
       "name": "Player4",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -1165,6 +1219,7 @@
       "rank": 5,
       "name": "Player5",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -1193,6 +1248,7 @@
       "rank": 6,
       "name": "Player6",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -1221,6 +1277,7 @@
       "rank": 7,
       "name": "Player7",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -1249,6 +1306,7 @@
       "rank": 8,
       "name": "Player8",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -1277,6 +1335,7 @@
       "rank": 9,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -1285,6 +1344,7 @@
       "rank": 10,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -1293,6 +1353,7 @@
       "rank": 11,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -1301,6 +1362,7 @@
       "rank": 12,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -1309,6 +1371,7 @@
       "rank": 13,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -1317,6 +1380,7 @@
       "rank": 14,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -1325,6 +1389,7 @@
       "rank": 15,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -1333,6 +1398,7 @@
       "rank": 16,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -1352,12 +1418,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -1366,6 +1435,7 @@
       "rank": 2,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -1374,6 +1444,7 @@
       "rank": 3,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -1382,6 +1453,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -1390,6 +1462,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -1398,6 +1471,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -1406,6 +1480,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -1414,6 +1489,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -1422,6 +1498,7 @@
       "rank": 9,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -1430,6 +1507,7 @@
       "rank": 10,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -1438,6 +1516,7 @@
       "rank": 11,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -1446,6 +1525,7 @@
       "rank": 12,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -1454,6 +1534,7 @@
       "rank": 13,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -1462,6 +1543,7 @@
       "rank": 14,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -1470,6 +1552,7 @@
       "rank": 15,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -1478,6 +1561,7 @@
       "rank": 16,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -1815,12 +1899,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "Player1",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -1849,6 +1936,7 @@
       "rank": 2,
       "name": "Player2",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -1877,6 +1965,7 @@
       "rank": 3,
       "name": "Player3",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -1905,6 +1994,7 @@
       "rank": 4,
       "name": "Player4",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -1933,6 +2023,7 @@
       "rank": 5,
       "name": "Player5",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -1961,6 +2052,7 @@
       "rank": 6,
       "name": "Player6",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -1989,6 +2081,7 @@
       "rank": 7,
       "name": "Player7",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -2017,6 +2110,7 @@
       "rank": 8,
       "name": "Player8",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -2056,12 +2150,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "Player1",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -2090,6 +2187,7 @@
       "rank": 2,
       "name": "Player2",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -2118,6 +2216,7 @@
       "rank": 3,
       "name": "Player3",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -2146,6 +2245,7 @@
       "rank": 4,
       "name": "Player4",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -2174,6 +2274,7 @@
       "rank": 5,
       "name": "Player5",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -2202,6 +2303,7 @@
       "rank": 6,
       "name": "Player6",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -2230,6 +2332,7 @@
       "rank": 7,
       "name": "Player7",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -2258,6 +2361,7 @@
       "rank": 8,
       "name": "Player8",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -2297,12 +2401,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -2311,6 +2418,7 @@
       "rank": 2,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -2319,6 +2427,7 @@
       "rank": 3,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -2327,6 +2436,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -2335,6 +2445,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -2343,6 +2454,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -2351,6 +2463,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -2359,6 +2472,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -2552,12 +2666,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "Player1",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -2586,6 +2703,7 @@
       "rank": 2,
       "name": "Player2",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -2614,6 +2732,7 @@
       "rank": 3,
       "name": "Player3",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -2642,6 +2761,7 @@
       "rank": 4,
       "name": "Player4",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -2670,6 +2790,7 @@
       "rank": 5,
       "name": "Player5",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -2698,6 +2819,7 @@
       "rank": 6,
       "name": "Player6",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -2726,6 +2848,7 @@
       "rank": 7,
       "name": "Player7",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -2754,6 +2877,7 @@
       "rank": 8,
       "name": "Player8",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -2793,12 +2917,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "Player1",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -2827,6 +2954,7 @@
       "rank": 2,
       "name": "Player2",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -2855,6 +2983,7 @@
       "rank": 3,
       "name": "Player3",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -2883,6 +3012,7 @@
       "rank": 4,
       "name": "Player4",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -2911,6 +3041,7 @@
       "rank": 5,
       "name": "Player5",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -2939,6 +3070,7 @@
       "rank": 6,
       "name": "Player6",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -2967,6 +3099,7 @@
       "rank": 7,
       "name": "Player7",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -2995,6 +3128,7 @@
       "rank": 8,
       "name": "Player8",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -3034,12 +3168,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -3048,6 +3185,7 @@
       "rank": 2,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -3056,6 +3194,7 @@
       "rank": 3,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -3064,6 +3203,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -3072,6 +3212,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -3080,6 +3221,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -3088,6 +3230,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -3096,6 +3239,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -3289,12 +3433,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "Team1",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -3334,6 +3481,7 @@
       "rank": 2,
       "name": "Team2",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -3373,6 +3521,7 @@
       "rank": 3,
       "name": "Team3",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -3412,6 +3561,7 @@
       "rank": 4,
       "name": "Team4",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -3451,6 +3601,7 @@
       "rank": 5,
       "name": "Team5",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -3490,6 +3641,7 @@
       "rank": 6,
       "name": "Team6",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -3529,6 +3681,7 @@
       "rank": 7,
       "name": "Team7",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -3568,6 +3721,7 @@
       "rank": 8,
       "name": "Team8",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -3618,12 +3772,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "Team1",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -3663,6 +3820,7 @@
       "rank": 2,
       "name": "Team2",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -3702,6 +3860,7 @@
       "rank": 3,
       "name": "Team3",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -3741,6 +3900,7 @@
       "rank": 4,
       "name": "Team4",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -3780,6 +3940,7 @@
       "rank": 5,
       "name": "Team5",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -3819,6 +3980,7 @@
       "rank": 6,
       "name": "Team6",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -3858,6 +4020,7 @@
       "rank": 7,
       "name": "Team7",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -3897,6 +4060,7 @@
       "rank": 8,
       "name": "Team8",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -3947,12 +4111,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -3961,6 +4128,7 @@
       "rank": 2,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -3969,6 +4137,7 @@
       "rank": 3,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -3977,6 +4146,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -3985,6 +4155,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -3993,6 +4164,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -4001,6 +4173,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -4009,6 +4182,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -4562,12 +4736,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "Team1",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -4607,6 +4784,7 @@
       "rank": 2,
       "name": "Team2",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -4646,6 +4824,7 @@
       "rank": 3,
       "name": "Team3",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -4685,6 +4864,7 @@
       "rank": 4,
       "name": "Team4",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -4724,6 +4904,7 @@
       "rank": 5,
       "name": "Team5",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -4763,6 +4944,7 @@
       "rank": 6,
       "name": "Team6",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -4802,6 +4984,7 @@
       "rank": 7,
       "name": "Team7",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -4841,6 +5024,7 @@
       "rank": 8,
       "name": "Team8",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -4891,12 +5075,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "Team1",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -4936,6 +5123,7 @@
       "rank": 2,
       "name": "Team2",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -4975,6 +5163,7 @@
       "rank": 3,
       "name": "Team3",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -5014,6 +5203,7 @@
       "rank": 4,
       "name": "Team4",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -5053,6 +5243,7 @@
       "rank": 5,
       "name": "Team5",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -5092,6 +5283,7 @@
       "rank": 6,
       "name": "Team6",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -5131,6 +5323,7 @@
       "rank": 7,
       "name": "Team7",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -5170,6 +5363,7 @@
       "rank": 8,
       "name": "Team8",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -5220,12 +5414,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -5234,6 +5431,7 @@
       "rank": 2,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -5242,6 +5440,7 @@
       "rank": 3,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -5250,6 +5449,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -5258,6 +5458,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -5266,6 +5467,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -5274,6 +5476,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -5282,6 +5485,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -5835,12 +6039,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "Player1",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -5869,6 +6076,7 @@
       "rank": 2,
       "name": "Player2",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -5897,6 +6105,7 @@
       "rank": 3,
       "name": "Player3",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -5925,6 +6134,7 @@
       "rank": 4,
       "name": "Player4",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -5953,6 +6163,7 @@
       "rank": 5,
       "name": "Player5",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -5981,6 +6192,7 @@
       "rank": 6,
       "name": "Player6",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -6009,6 +6221,7 @@
       "rank": 7,
       "name": "Player7",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -6037,6 +6250,7 @@
       "rank": 8,
       "name": "Player8",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -6065,6 +6279,7 @@
       "rank": 9,
       "name": "Player9",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -6093,6 +6308,7 @@
       "rank": 10,
       "name": "Player10",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -6121,6 +6337,7 @@
       "rank": 11,
       "name": "Player11",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -6149,6 +6366,7 @@
       "rank": 12,
       "name": "Player12",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -6177,6 +6395,7 @@
       "rank": 13,
       "name": "Player13",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -6205,6 +6424,7 @@
       "rank": 14,
       "name": "Player14",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -6233,6 +6453,7 @@
       "rank": 15,
       "name": "Player15",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -6261,6 +6482,7 @@
       "rank": 16,
       "name": "Player16",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -6300,12 +6522,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "Player1",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -6334,6 +6559,7 @@
       "rank": 2,
       "name": "Player2",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -6362,6 +6588,7 @@
       "rank": 3,
       "name": "Player3",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -6390,6 +6617,7 @@
       "rank": 4,
       "name": "Player4",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -6418,6 +6646,7 @@
       "rank": 5,
       "name": "Player5",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -6446,6 +6675,7 @@
       "rank": 6,
       "name": "Player6",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -6474,6 +6704,7 @@
       "rank": 7,
       "name": "Player7",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -6502,6 +6733,7 @@
       "rank": 8,
       "name": "Player8",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -6541,12 +6773,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -6555,6 +6790,7 @@
       "rank": 2,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -6563,6 +6799,7 @@
       "rank": 3,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -6571,6 +6808,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -6579,6 +6817,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -6587,6 +6826,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -6595,6 +6835,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -6603,6 +6844,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -6622,12 +6864,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 3,
       "name": "Third",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -6656,6 +6901,7 @@
       "rank": 1,
       "name": "First",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -6684,6 +6930,7 @@
       "rank": 2,
       "name": "Second",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -6692,6 +6939,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -6700,6 +6948,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -6708,6 +6957,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -6716,6 +6966,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -6724,6 +6975,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -6743,12 +6995,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "Alpha",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -6757,6 +7012,7 @@
       "rank": 2,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -6765,6 +7021,7 @@
       "rank": 9,
       "name": "Bravo",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -6773,6 +7030,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -6781,6 +7039,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -6789,6 +7048,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -6797,6 +7057,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -6805,6 +7066,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -6824,12 +7086,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "Alpha",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -6858,6 +7123,7 @@
       "rank": 2,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -6866,6 +7132,7 @@
       "rank": 3,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -6874,6 +7141,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -6882,6 +7150,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -6890,6 +7159,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -6898,6 +7168,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -6906,6 +7177,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -6925,12 +7197,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "Alpha",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -6979,6 +7254,7 @@
       "rank": 2,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -6987,6 +7263,7 @@
       "rank": 3,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -6995,6 +7272,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7003,6 +7281,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7011,6 +7290,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7019,6 +7299,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7027,6 +7308,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7046,12 +7328,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "Alpha",
       "sponsor": "",
+      "country": {},
       "character": {
        "name": "Mario",
        "en_name": "Mario",
@@ -7094,6 +7379,7 @@
       "rank": 2,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7102,6 +7388,7 @@
       "rank": 3,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7110,6 +7397,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7118,6 +7406,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7126,6 +7415,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7134,6 +7424,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7142,6 +7433,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7161,12 +7453,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "Alpha",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [
        {
@@ -7186,6 +7481,7 @@
       "rank": 2,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7194,6 +7490,7 @@
       "rank": 3,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7202,6 +7499,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7210,6 +7508,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7218,6 +7517,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7226,6 +7526,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7234,6 +7535,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7364,12 +7666,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "Only",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7378,6 +7683,7 @@
       "rank": 2,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7386,6 +7692,7 @@
       "rank": 3,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7394,6 +7701,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7402,6 +7710,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7410,6 +7719,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7418,6 +7728,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7426,6 +7737,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7796,12 +8108,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "Reds",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -7828,6 +8143,7 @@
       "rank": 2,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7836,6 +8152,7 @@
       "rank": 3,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7844,6 +8161,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7852,6 +8170,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7860,6 +8179,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7868,6 +8188,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7876,6 +8197,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -7895,12 +8217,15 @@
     "tournamentName": "",
     "eventName": "",
     "startAt": null,
+    "startAtDate": null,
     "numEntrants": 0,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "Player1",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -7929,6 +8254,7 @@
       "rank": 2,
       "name": "Player2",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -7957,6 +8283,7 @@
       "rank": 3,
       "name": "Player3",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -7985,6 +8312,7 @@
       "rank": 4,
       "name": "Player4",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -8013,6 +8341,7 @@
       "rank": 5,
       "name": "Player5",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -8041,6 +8370,7 @@
       "rank": 6,
       "name": "Player6",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -8069,6 +8399,7 @@
       "rank": 7,
       "name": "Player7",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -8097,6 +8428,7 @@
       "rank": 8,
       "name": "Player8",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -8136,12 +8468,15 @@
     "tournamentName": "",
     "eventName": "",
     "startAt": null,
+    "startAtDate": null,
     "numEntrants": 0,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "Player1",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -8170,6 +8505,7 @@
       "rank": 2,
       "name": "Player2",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -8198,6 +8534,7 @@
       "rank": 3,
       "name": "Player3",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -8226,6 +8563,7 @@
       "rank": 4,
       "name": "Player4",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -8254,6 +8592,7 @@
       "rank": 5,
       "name": "Player5",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -8282,6 +8621,7 @@
       "rank": 6,
       "name": "Player6",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -8310,6 +8650,7 @@
       "rank": 7,
       "name": "Player7",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -8338,6 +8679,7 @@
       "rank": 8,
       "name": "Player8",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -9402,12 +9744,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "Player1",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -9436,6 +9781,7 @@
       "rank": 2,
       "name": "Player2",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -9464,6 +9810,7 @@
       "rank": 3,
       "name": "Player3",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -9492,6 +9839,7 @@
       "rank": 4,
       "name": "Player4",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -9520,6 +9868,7 @@
       "rank": 5,
       "name": "Player5",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -9548,6 +9897,7 @@
       "rank": 6,
       "name": "Player6",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -9576,6 +9926,7 @@
       "rank": 7,
       "name": "Player7",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -9604,6 +9955,7 @@
       "rank": 8,
       "name": "Player8",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -9643,12 +9995,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "Team1",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -9688,6 +10043,7 @@
       "rank": 2,
       "name": "Team2",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -9727,6 +10083,7 @@
       "rank": 3,
       "name": "Team3",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -9766,6 +10123,7 @@
       "rank": 4,
       "name": "Team4",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -9805,6 +10163,7 @@
       "rank": 5,
       "name": "Team5",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -9844,6 +10203,7 @@
       "rank": 6,
       "name": "Team6",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -9883,6 +10243,7 @@
       "rank": 7,
       "name": "Team7",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -9922,6 +10283,7 @@
       "rank": 8,
       "name": "Team8",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -9972,12 +10334,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "Player1",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -10006,6 +10371,7 @@
       "rank": 2,
       "name": "Player2",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -10034,6 +10400,7 @@
       "rank": 3,
       "name": "Player3",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -10062,6 +10429,7 @@
       "rank": 4,
       "name": "Player4",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -10090,6 +10458,7 @@
       "rank": 5,
       "name": "Player5",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -10118,6 +10487,7 @@
       "rank": 6,
       "name": "Player6",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -10146,6 +10516,7 @@
       "rank": 7,
       "name": "Player7",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -10174,6 +10545,7 @@
       "rank": 8,
       "name": "Player8",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -10213,12 +10585,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10227,6 +10602,7 @@
       "rank": 2,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10235,6 +10611,7 @@
       "rank": 3,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10243,6 +10620,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10251,6 +10629,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10259,6 +10638,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10267,6 +10647,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10275,6 +10656,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10294,12 +10676,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10308,6 +10693,7 @@
       "rank": 2,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10316,6 +10702,7 @@
       "rank": 3,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10324,6 +10711,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10332,6 +10720,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10340,6 +10729,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10348,6 +10738,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10356,6 +10747,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10375,12 +10767,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10389,6 +10784,7 @@
       "rank": 2,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10397,6 +10793,7 @@
       "rank": 3,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10405,6 +10802,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10413,6 +10811,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10421,6 +10820,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10429,6 +10829,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10437,6 +10838,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10456,12 +10858,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10470,6 +10875,7 @@
       "rank": 2,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10478,6 +10884,7 @@
       "rank": 3,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10486,6 +10893,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10494,6 +10902,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10502,6 +10911,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10510,6 +10920,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10518,6 +10929,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10537,12 +10949,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10551,6 +10966,7 @@
       "rank": 2,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10559,6 +10975,7 @@
       "rank": 3,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10567,6 +10984,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10575,6 +10993,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10583,6 +11002,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10591,6 +11011,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10599,6 +11020,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10618,12 +11040,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10632,6 +11057,7 @@
       "rank": 2,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10640,6 +11066,7 @@
       "rank": 3,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10648,6 +11075,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10656,6 +11084,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10664,6 +11093,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10672,6 +11102,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10680,6 +11111,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10699,12 +11131,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10713,6 +11148,7 @@
       "rank": 2,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10721,6 +11157,7 @@
       "rank": 3,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10729,6 +11166,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10737,6 +11175,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10745,6 +11184,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10753,6 +11193,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10761,6 +11202,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10780,12 +11222,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10794,6 +11239,7 @@
       "rank": 2,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10802,6 +11248,7 @@
       "rank": 3,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10810,6 +11257,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10818,6 +11266,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10826,6 +11275,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10834,6 +11284,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10842,6 +11293,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10861,12 +11313,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10875,6 +11330,7 @@
       "rank": 2,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10883,6 +11339,7 @@
       "rank": 3,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10891,6 +11348,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10899,6 +11357,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10907,6 +11366,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10915,6 +11375,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10923,6 +11384,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10942,12 +11404,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10956,6 +11421,7 @@
       "rank": 2,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10964,6 +11430,7 @@
       "rank": 3,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10972,6 +11439,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10980,6 +11448,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10988,6 +11457,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -10996,6 +11466,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11004,6 +11475,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11023,12 +11495,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11037,6 +11512,7 @@
       "rank": 2,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11045,6 +11521,7 @@
       "rank": 3,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11053,6 +11530,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11061,6 +11539,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11069,6 +11548,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11077,6 +11557,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11085,6 +11566,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11104,12 +11586,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11118,6 +11603,7 @@
       "rank": 2,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11126,6 +11612,7 @@
       "rank": 3,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11134,6 +11621,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11142,6 +11630,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11150,6 +11639,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11158,6 +11648,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11166,6 +11657,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11185,12 +11677,15 @@
     "tournamentName": "Big Cup",
     "eventName": "Singles",
     "startAt": "2026-11-09",
+    "startAtDate": null,
     "numEntrants": 128,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11199,6 +11694,7 @@
       "rank": 2,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11207,6 +11703,7 @@
       "rank": 3,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11215,6 +11712,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11223,6 +11721,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11231,6 +11730,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11239,6 +11739,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11247,6 +11748,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11270,12 +11772,15 @@
     "tournamentName": "",
     "eventName": "",
     "startAt": null,
+    "startAtDate": null,
     "numEntrants": 0,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "Alpha",
       "sponsor": "SPN",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -11324,6 +11829,7 @@
       "rank": 5,
       "name": "Bravo",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -11352,6 +11858,7 @@
       "rank": 3,
       "name": "Charlie",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11360,6 +11867,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11368,6 +11876,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11376,6 +11885,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11384,6 +11894,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11392,6 +11903,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11411,12 +11923,15 @@
     "tournamentName": "",
     "eventName": "",
     "startAt": null,
+    "startAtDate": null,
     "numEntrants": 0,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "Alpha",
       "sponsor": "",
+      "country": {},
       "character": {
        "name": "Kirby",
        "en_name": "Kirby",
@@ -11449,6 +11964,7 @@
       "rank": 2,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11457,6 +11973,7 @@
       "rank": 3,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11465,6 +11982,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11473,6 +11991,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11481,6 +12000,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11489,6 +12009,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11497,6 +12018,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11516,12 +12038,15 @@
     "tournamentName": "",
     "eventName": "",
     "startAt": null,
+    "startAtDate": null,
     "numEntrants": 0,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "Alpha",
       "sponsor": "",
+      "country": {},
       "character": {
        "name": "Mario",
        "en_name": "Mario",
@@ -11544,6 +12069,7 @@
       "rank": 2,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11552,6 +12078,7 @@
       "rank": 3,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11560,6 +12087,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11568,6 +12096,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11576,6 +12105,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11584,6 +12114,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11592,6 +12123,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11611,12 +12143,15 @@
     "tournamentName": "",
     "eventName": "",
     "startAt": null,
+    "startAtDate": null,
     "numEntrants": 0,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "Alpha",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [
        {
@@ -11636,6 +12171,7 @@
       "rank": 2,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11644,6 +12180,7 @@
       "rank": 3,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11652,6 +12189,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11660,6 +12198,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11668,6 +12207,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11676,6 +12216,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11684,6 +12225,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11703,12 +12245,15 @@
     "tournamentName": "",
     "eventName": "",
     "startAt": null,
+    "startAtDate": null,
     "numEntrants": 0,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "ALPHA",
       "sponsor": "",
+      "country": {},
       "character": {
        "name": "Mario",
        "en_name": "Mario",
@@ -11751,6 +12296,7 @@
       "rank": 2,
       "name": "Bravo",
       "sponsor": "",
+      "country": {},
       "character": {
        "name": "Kirby",
        "en_name": "Kirby",
@@ -11793,6 +12339,7 @@
       "rank": 3,
       "name": "alpha",
       "sponsor": "",
+      "country": {},
       "character": {
        "assets": {
         "full": {
@@ -11821,6 +12368,7 @@
       "rank": 4,
       "name": "Nochar",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11829,6 +12377,7 @@
       "rank": 5,
       "name": "Blank",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11837,6 +12386,7 @@
       "rank": 6,
       "name": "Charlie",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11845,6 +12395,7 @@
       "rank": 7,
       "name": "alpha",
       "sponsor": "",
+      "country": {},
       "character": {
        "name": "Mario",
        "en_name": "Mario",
@@ -11897,6 +12448,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11916,12 +12468,15 @@
     "tournamentName": "",
     "eventName": "",
     "startAt": null,
+    "startAtDate": null,
     "numEntrants": 0,
+    "location": "",
     "players": [
      {
       "rank": 3,
       "name": "Reds",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -11961,6 +12516,7 @@
       "rank": 2,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -11983,6 +12539,7 @@
       "rank": 3,
       "name": "Only a name",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11991,6 +12548,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -11999,6 +12557,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -12007,6 +12566,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -12015,6 +12575,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -12023,6 +12584,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -12042,12 +12604,15 @@
     "tournamentName": "",
     "eventName": "",
     "startAt": null,
+    "startAtDate": null,
     "numEntrants": 0,
+    "location": "",
     "players": [
      {
       "rank": 1,
       "name": "Reds",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": [
@@ -12118,6 +12683,7 @@
       "rank": 2,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -12126,6 +12692,7 @@
       "rank": 3,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -12134,6 +12701,7 @@
       "rank": 4,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -12142,6 +12710,7 @@
       "rank": 5,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -12150,6 +12719,7 @@
       "rank": 6,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -12158,6 +12728,7 @@
       "rank": 7,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []
@@ -12166,6 +12737,7 @@
       "rank": 8,
       "name": "",
       "sponsor": "",
+      "country": {},
       "character": {},
       "characters": [],
       "members": []

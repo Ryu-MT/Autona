@@ -27,6 +27,12 @@ contract 1 (a user's contract-1 page still takes the shared include/
 result.js's initResult), and each pair of pictures is the same; a result
 layout made from the kit, as it is, draws without an error: draw_kit.py draws
 the kit's players' and teams' sample payloads and sixteen empty rows.
+
+A result layout whose manifest says fitHeight (the shipped vertical_list) is
+as tall as its content: draw_fit_height.py draws a page as tall as it is
+told and vertical_list with 8 and 64 players, and each picture is its
+content's height, drawn to its bottom (not the view's first height
+stretched).
 """
 import json
 import os
@@ -44,6 +50,8 @@ KIT = PROJECT_ROOT / "tests" / "fixtures" / "thumbnail" / "draw_kit.py"
 RESULT_CONTRACTS = PROJECT_ROOT / "tests" / "fixtures" / "result" \
     / "draw_contracts.py"
 RESULT_KIT = PROJECT_ROOT / "tests" / "fixtures" / "result" / "draw_kit.py"
+RESULT_FIT = PROJECT_ROOT / "tests" / "fixtures" / "result" \
+    / "draw_fit_height.py"
 BG_PRIMARY = "#111317"
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32",
@@ -140,3 +148,25 @@ def test_a_result_made_from_the_kit_draws_as_it_is(tmp_path):
     assert drawn["colours"][1] > 10, drawn
     # The empty rows' picture is not the players' (the cards are left out).
     assert drawn["differing"] > 0, drawn
+
+
+def test_a_fit_height_result_is_as_tall_as_its_content(tmp_path):
+    drawn, output = _draw(tmp_path, None, RESULT_FIT)
+    _sawTheMarks(output)
+    assert drawn["errors"] == [""] * 5, (drawn, output[-3000:])
+    sizes = drawn["sizes"]
+    # The page told 819 and 5075 px tall, to its green bottom (within a
+    # pixel: a screen scale rounds); 12000 is cut, at 10000 or less on a
+    # scaled screen (the GPU's largest texture).
+    assert [width for width, _height in sizes[:3]] == [720] * 3, drawn
+    assert abs(sizes[0][1] - 819) <= 1 and abs(sizes[1][1] - 5075) <= 1, drawn
+    assert drawn["bottoms"][:2] == ["#00ff00", "#00ff00"], drawn
+    assert 5075 < drawn["limit"] <= 10000, drawn
+    assert sizes[2][1] == drawn["limit"], drawn
+    assert f"cut at {drawn['limit']}" in output
+    assert "did not take the view's height" not in output
+    # vertical_list: 720 wide, taller with 64 players than with 8, and its
+    # last rows drawn (not the background stretched).
+    assert sizes[3][0] == sizes[4][0] == 720, drawn
+    assert sizes[4][1] > sizes[3][1] * 4, drawn
+    assert drawn["colours"][4] > 10, drawn

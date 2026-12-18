@@ -254,6 +254,8 @@ class StartGGDataProvider(TournamentDataProvider):
             self.numEntrants = finalData["numEntrants"] or 0
             finalData["address"] = deep_get(
                 data, "data.event.tournament.venueAddress", "")
+            finalData["location"] = TournamentLocation(
+                deep_get(data, "data.event", None))
             finalData["shortLink"] = deep_get(
                 data, "data.event.tournament.shortSlug", "")
             finalData["startAt"] = deep_get(
@@ -471,6 +473,9 @@ class StartGGDataProvider(TournamentDataProvider):
     # A page count past which the answer is taken as broken rather than
     # followed (a page that keeps answering a full page with no pageInfo).
     _PHASE_GROUP_PAGES_MAX = 40
+    # The result's standings a request asks for (GetStandings): the sixteen
+    # it always asked for at most in one, each with its entrant's sets.
+    STANDINGS_PAGE = 16
 
     def _FetchPhaseGroup(self, id, operation, query, cancel_event=None):
         """Phase group `id` as `query` (`operation`) answers it, with every
@@ -2674,32 +2679,44 @@ class StartGGDataProvider(TournamentDataProvider):
 
     def GetStandings(self, playerNumber, progress_callback=None,
                      cancel_event=None):
-        """The event's first `playerNumber` standings. A request that failed
-        (start.gg did not answer, answered no event, or answered something
-        that could not be read) raises (LookupError for no answer), how the
-        result's import tells it from an event with no standings yet, which
-        is []."""
-        data = self.QueryRequests(
-            "https://www.start.gg/api/-/gql",
-            type=requests.post,
-            jsonParams={
-                "operationName": "TournamentStandingsQuery",
-                "variables": {
-                    "playerNumber": playerNumber,
-                    "eventSlug": self.url.split("start.gg/")[1]
+        """The event's first `playerNumber` standings, asked for
+        STANDINGS_PAGE at a time (each standing asks for its entrant's sets
+        too: a page of 64 of them is past what start.gg answers one query),
+        one page after another until there are `playerNumber` or a page comes
+        short. A request that failed (start.gg did not answer, answered no
+        event, or answered something that could not be read) raises
+        (LookupError for no answer), how the result's import tells it from an
+        event with no standings yet, which is []."""
+        perPage = max(1, min(playerNumber, self.STANDINGS_PAGE))
+        standings = []
+        page = 1
+        while len(standings) < playerNumber:
+            data = self.QueryRequests(
+                "https://www.start.gg/api/-/gql",
+                type=requests.post,
+                jsonParams={
+                    "operationName": "TournamentStandingsQuery",
+                    "variables": {
+                        "page": page,
+                        "perPage": perPage,
+                        "eventSlug": self.url.split("start.gg/")[1]
+                    },
+                    "query": StartGGDataProvider.TournamentStandingsQuery
                 },
-                "query": StartGGDataProvider.TournamentStandingsQuery
-            }
+                cancel_event=cancel_event
+            )
 
-        )
-
-        # QueryRequests answers {} once its retries are spent (or the app is
-        # stopping); an unknown slug answers a null event.
-        if not isinstance(deep_get(data, "data.event", None), dict):
-            raise LookupError(
-                "start.gg answered no event to TournamentStandingsQuery")
-
-        standings = deep_get(data, "data.event.standings.nodes", []) or []
+            # QueryRequests answers {} once its retries are spent (or the
+            # app is stopping); an unknown slug answers a null event.
+            if not isinstance(deep_get(data, "data.event", None), dict):
+                raise LookupError(
+                    "start.gg answered no event to TournamentStandingsQuery")
+            nodes = deep_get(data, "data.event.standings.nodes", []) or []
+            standings += nodes
+            if len(nodes) < perPage:
+                break
+            page += 1
+        standings = standings[:playerNumber]
 
         teams = []
 
@@ -2721,6 +2738,42 @@ class StartGGDataProvider(TournamentDataProvider):
 
             teams.append(team)
         return teams
+
+
+def TournamentLocation(event) -> str:
+    """The venue's place in short, for a result's picture
+    (tournamentInfo.location): "Online" for an online event, else
+    "{city}, {addrState} ({the country's English name})" of the event's
+    tournament, a part start.gg has not left out with its separator (a city
+    and a state that are the same, once). "" when it has none. The country's
+    name is CountryCatalog's en_name, its code when the catalog does not know
+    it."""
+    if not isinstance(event, dict):
+        return ""
+    if event.get("isOnline"):
+        return "Online"
+    tournament = event.get("tournament")
+    tournament = tournament if isinstance(tournament, dict) else {}
+
+    def text(key):
+        value = tournament.get(key)
+        return value.strip() if isinstance(value, str) else ""
+
+    places = []
+    for part in (text("city"), text("addrState")):
+        if part and part.lower() not in (p.lower() for p in places):
+            places.append(part)
+    code = text("countryCode")
+    country = ""
+    if code:
+        catalog = CountryCatalog.instance
+        info = catalog.BasicCountryInfo(code.upper()) \
+            if catalog is not None else {}
+        country = info.get("en_name") or code
+    place = ", ".join(places)
+    if place and country:
+        return f"{place} ({country})"
+    return place or country
 
 
 def _QueryRequests(url, type, headers, jsonParams, params, timeout,
