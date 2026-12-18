@@ -18,7 +18,6 @@ import ApiPage, {CATALOG_PATH, NARROW_REFERENCE} from "./ApiPage";
 import CompanionPage from "./CompanionPage";
 import ObsPage from "./ObsPage";
 import AboutPage from "./AboutPage";
-import {BUSINESS_INQUIRY_EMAIL} from "../AppShell/externalLinks";
 import {PAGE_API_URL} from "./ConnectionCard";
 import {browserUrl} from "./OpenInBrowserButton";
 import {examplesOf} from "./examples";
@@ -1144,7 +1143,7 @@ test("a page refused the connection shows the paths below the app",
 
 // ── About ──────────────────────────────────────────────────────────────
 
-test("About shows the version and the address to copy", async () => {
+test("About shows the version and its links", async () => {
     await renderPage(AboutPage, "about");
 
     expect(await screen.findByText("Autona v9.9.9")).toBeInTheDocument();
@@ -1153,7 +1152,6 @@ test("About shows the version and the address to copy", async () => {
     expect(document.title).toBe(i18n.t("guide_about_title"));
     expect(screen.queryByRole("button", {
         name: i18n.t("guide_open_in_browser")})).toBeNull();
-    expect(screen.getByText(BUSINESS_INQUIRY_EMAIL)).toBeInTheDocument();
     // No mailto: the shared view hands http(s) only to the system.
     for (const link of screen.getAllByRole("link")) {
         expect(link.getAttribute("href")).toMatch(/^https:\/\//);
@@ -1162,11 +1160,6 @@ test("About shows the version and the address to copy", async () => {
     }
     expect(screen.getByRole("link", {name: "start.gg"}))
         .toHaveAttribute("href", "https://www.start.gg/");
-
-    fireEvent.click(screen.getByRole("button", {
-        name: i18n.t("guide_about_copy_email")}));
-    await settle();
-    expect(copied()).toEqual([BUSINESS_INQUIRY_EMAIL]);
 });
 
 test("About without the version still says what it is", async () => {

@@ -53,7 +53,6 @@ SHARED_WORDS = {
     "app_obs_settings": ("app", "OBS / Advanced Scene Switcher"),
     "app_check_updates": ("app", "Check for updates"),
     "app_discord": ("app", "Join the Discord community"),
-    "app_inquiry": ("app", "Event support inquiries"),
     "app_about": ("app", "About Autona"),
 }
 
@@ -126,8 +125,6 @@ QT_WORDS = {
     ("app", "Check for updates"): ("Check for updates", "更新情報を調べる"),
     ("app", "Join the Discord community"): (
         "Join the Discord community", "Discordコミュニティに参加する"),
-    ("app", "Event support inquiries"): (
-        "Event support inquiries", "イベント運営支援のご相談"),
     ("app", "About Autona"): ("About Autona", "Autona について"),
     ("app", "Setup"): ("Setup", "事前設定"),
     ("app", "ScoreboardCategory"): ("Scoreboard", "スコアボード"),
@@ -288,14 +285,5 @@ def test_the_outside_addresses_are_the_desktops():
     text = (APP_SHELL / "externalLinks.ts").read_text(encoding="utf-8")
     discord = re.search(r'export const DISCORD_URL = "([^"]+)";', text)
     assert discord and discord.group(1) == AutonaExternalLinks.DISCORD_URL
-    # The inquiry's address (the About page imports it from here), and it
-    # as mailto:.
-    email = re.search(r'export const BUSINESS_INQUIRY_EMAIL = "([^"]+)";',
-                      text)
-    assert email and (
-        email.group(1) == AutonaExternalLinks.BUSINESS_INQUIRY_EMAIL)
-    assert ("export const BUSINESS_INQUIRY_URL = "
-            "`mailto:${BUSINESS_INQUIRY_EMAIL}`;") in text
-    assert AutonaExternalLinks.BUSINESS_INQUIRY_URL == (
-        f"mailto:{AutonaExternalLinks.BUSINESS_INQUIRY_EMAIL}")
-    assert set(AutonaExternalLinks.EXTERNAL_LINKS) == {"discord", "inquiry"}
+    assert AutonaExternalLinks.EXTERNAL_LINKS == {
+        "discord": AutonaExternalLinks.DISCORD_URL}

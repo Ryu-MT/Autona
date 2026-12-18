@@ -14,9 +14,7 @@ import CheckIcon from "@mui/icons-material/Check";
 import i18n from "../i18n/config";
 import {DARK_TOKENS} from "../themes";
 import {apiPost} from "../api";
-import {copyText} from "../PanelShell/clipboard";
 import {WRITE_OPTIONS} from "../PanelShell/requests";
-import {usePanelShell} from "../PanelShell/context";
 import {
     ShellRequestError,
     ShellResult,
@@ -27,7 +25,7 @@ import {
 } from "../PanelShell/hostApi";
 import {ShellAccess} from "../PanelShell/useShellAccess";
 import {statusText, useAppStatus} from "../PanelShell/useAppStatus";
-import {BUSINESS_INQUIRY_EMAIL, BUSINESS_INQUIRY_URL, DISCORD_URL} from "./externalLinks";
+import {DISCORD_URL} from "./externalLinks";
 import {iconUrl} from "./navTable";
 import {Pulldown, SIDEBAR_WIDTH, Tell} from "./parts";
 
@@ -39,13 +37,12 @@ import {Pulldown, SIDEBAR_WIDTH, Tell} from "./parts";
 // In the desktop's own window (`access` "shell": the shell request's ticket
 // was read) the menu asks the desktop itself for what only it can do
 // (hostApi's shellRequest, in the click): its "always on top" (shown checked
-// as the desktop says: shellState), the update check, the two outside
-// addresses. Anywhere else -- a browser, the headless app -- the first two
-// are not offered, and the addresses are plain links (Discord in a new tab,
-// the inquiry as mailto:). The desktop's view whose read failed (not known
-// to be the desktop's: no shell request) cannot hand a mailto: on, so the
-// inquiry is its address to copy there, as on the About page; opening the
-// menu reads again.
+// as the desktop says: shellState), the update check, the Discord address.
+// Anywhere else -- a browser, the headless app -- the first two are not
+// offered, and Discord is a plain link (in a new tab). So it is in the
+// desktop's view whose read failed (not known to be the desktop's: no shell
+// request; the view hands a clicked http(s) link on); opening the menu reads
+// again.
 
 function MenuIcon({icon}: {icon?: string}) {
     return (
@@ -137,7 +134,6 @@ export function Footer({access, retry, go, tell, withStatus}: {
     // AppShell shows it elsewhere (StatusPlace).
     withStatus: boolean;
 }) {
-    const {desktop} = usePanelShell();
     const [anchor, setAnchor] = React.useState<HTMLButtonElement | null>(null);
     const [menu, setMenu] = React.useState(false);
     const onTop = useAlwaysOnTop();
@@ -180,51 +176,6 @@ export function Footer({access, retry, go, tell, withStatus}: {
                 console.error(error);
                 tell(i18n.t("app_layout_folder_failed"));
             });
-    };
-
-    const copyInquiry = () => {
-        setMenu(false);
-        copyText(BUSINESS_INQUIRY_EMAIL).then((copied) => {
-            tell(i18n.t(copied ? "guide_copied" : "guide_copy_failed"),
-                 copied ? "info" : "error");
-        });
-    };
-
-    // The addresses: asked of the desktop in its window; links elsewhere
-    // (not while it is not known yet which: neither would work then).
-    const outside = (target: "discord" | "inquiry", href: string,
-                     label: string) => {
-        if (shell) {
-            return (
-                <MenuItem onClick={() => ask("openExternal", {target})}>
-                    <MenuIcon/>
-                    <ListItemText>{label}</ListItemText>
-                </MenuItem>
-            );
-        }
-        if (target === "inquiry" && desktop && access === "failed") {
-            return (
-                <MenuItem onClick={copyInquiry}>
-                    <MenuIcon/>
-                    <ListItemText primary={label}
-                                  secondary={BUSINESS_INQUIRY_EMAIL}/>
-                    <Typography variant="caption" color="text.secondary"
-                                sx={{ml: 1}}>
-                        {i18n.t("guide_copy")}
-                    </Typography>
-                </MenuItem>
-            );
-        }
-        const linkProps = target === "discord"
-            ? {target: "_blank", rel: "noopener noreferrer"} : {};
-        return (
-            <MenuItem component="a" href={href} {...linkProps}
-                      disabled={access === "checking"}
-                      onClick={() => setMenu(false)}>
-                <MenuIcon/>
-                <ListItemText>{label}</ListItemText>
-            </MenuItem>
-        );
     };
 
     return (
@@ -297,8 +248,23 @@ export function Footer({access, retry, go, tell, withStatus}: {
                         <ListItemText>{i18n.t("app_check_updates")}</ListItemText>
                     </MenuItem>
                 )}
-                {outside("discord", DISCORD_URL, i18n.t("app_discord"))}
-                {outside("inquiry", BUSINESS_INQUIRY_URL, i18n.t("app_inquiry"))}
+                {/* Asked of the desktop in its window; a link elsewhere (not
+                    while it is not known yet which: neither would work). */}
+                {shell ? (
+                    <MenuItem onClick={() => ask("openExternal",
+                                                 {target: "discord"})}>
+                        <MenuIcon/>
+                        <ListItemText>{i18n.t("app_discord")}</ListItemText>
+                    </MenuItem>
+                ) : (
+                    <MenuItem component="a" href={DISCORD_URL}
+                              target="_blank" rel="noopener noreferrer"
+                              disabled={access === "checking"}
+                              onClick={() => setMenu(false)}>
+                        <MenuIcon/>
+                        <ListItemText>{i18n.t("app_discord")}</ListItemText>
+                    </MenuItem>
+                )}
                 <MenuItem onClick={() => open("about")}>
                     <MenuIcon/>
                     <ListItemText>{i18n.t("app_about")}</ListItemText>

@@ -173,7 +173,7 @@ test("the footer shows the app's job from the `status` event", async ({page}) =>
     await expect(status.getByRole("progressbar")).toHaveCount(0);
 });
 
-test("in a browser the Help menu has no shell request and links the addresses", async ({page}) => {
+test("in a browser the Help menu has no shell request and links Discord", async ({page}) => {
     const shellRequests: string[] = [];
     page.on("request", (request) => {
         if (new URL(request.url()).pathname === "/web/shell-request") {
@@ -190,8 +190,6 @@ test("in a browser the Help menu has no shell request and links the addresses", 
     const discord = menu.getByRole("menuitem", {name: "Join the Discord community"});
     await expect(discord).toHaveAttribute("href", "https://discord.gg/yAFAmhaUqn");
     await expect(discord).toHaveAttribute("target", "_blank");
-    const inquiry = menu.getByRole("menuitem", {name: "Event support inquiries"});
-    await expect(inquiry).toHaveAttribute("href", "mailto:taguyangames@gmail.com");
     expect(shellRequests).toEqual([]);
 });
 

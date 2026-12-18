@@ -1236,7 +1236,6 @@
     "guide_obs_watch_best_of": "Best-of の値",
 
     "guide_about_title": "Autona について",
-    "guide_about_copy_email": "メールアドレスをコピー",
     "assets_title": "ゲームアセットを追加",
     "assets_description": "ゲームアセット（キャラクター / ステージ画像）は各権利者が著作権を持っており、Autona には同梱していません。下のオンラインのソースからダウンロードする（TournamentStreamHelper のインストールは不要）か、すでにお持ちの ZIP やフォルダを取り込んでください。",
     "assets_checking": "確認中...",
@@ -1368,7 +1367,6 @@
     "app_obs_settings": "OBS / Advanced Scene Switcher",
     "app_check_updates": "更新情報を調べる",
     "app_discord": "Discordコミュニティに参加する",
-    "app_inquiry": "イベント運営支援のご相談",
     "app_about": "Autona について",
     "app_status": "ステータス",
     "app_updates_busy": "更新情報を確認中です。",

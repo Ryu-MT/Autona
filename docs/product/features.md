@@ -59,7 +59,6 @@
 - **API Settings** — サブメニュー: 外部制御 API のリファレンス / テスター（Open reference & tester）、Companion settings（Bitfocus Companion / Stream Deck 接続ガイド）、OBS / Advanced Scene Switcher（OBS 側ツールから Autona API を叩くための接続ガイド）
 - **Check for updates** — 手動アップデート確認
 - **Join the Discord community** — Discord コミュニティ
-- **Event support inquiries** — イベント運営支援の問い合わせ
 - **About Autona** — アプリ情報・ライセンス表示
 
 ### 大会・ゲーム・対戦形式（事前設定ページ。旧・AppShell のヘッダー）
@@ -460,7 +459,6 @@ Help & Settings メニュー。
 
 - **Check for updates** — 手動アップデート確認
 - **Join the Discord community** — Discord
-- **Event support inquiries** — イベント運営支援の問い合わせ
 - **About Autona** — アプリ情報・ライセンス表示
 
 リンクは既定ブラウザで開く。

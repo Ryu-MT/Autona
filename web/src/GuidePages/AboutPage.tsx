@@ -1,17 +1,15 @@
 import React from "react";
-import {Box, Card, CardContent, Link, Stack, Typography} from "@mui/material";
+import {Card, CardContent, Link, Stack, Typography} from "@mui/material";
 import i18n from "../i18n/config";
 import {FeedbackProvider} from "../ScoreboardPage/Feedback";
 import {getWithRetry} from "../PanelShell/requests";
-import {BUSINESS_INQUIRY_EMAIL} from "../AppShell/externalLinks";
-import {Code, CopyButton, GuideFrame} from "./parts";
+import {Code, GuideFrame} from "./parts";
 
 // About Autona (ADR-005 S-final SF-4a-2), /web/about: the desktop's About
 // dialog as a page. The legal and attribution text stays English, as the
 // dialog's did (proper nouns and licence names verbatim). Its links open
 // in the system browser (the shared view hands a user-initiated http(s)
-// window to it); the e-mail address is shown with a copy button instead of
-// a mailto: link, which the shared view does not hand on.
+// window to it).
 
 export const HEALTH_PATH = "/api/v1/health";
 
@@ -87,19 +85,6 @@ function AboutContent() {
                             libraries in <Code>_internal/</Code> can be
                             replaced by the user).
                         </Typography>
-                        <Box>
-                            <Typography variant="body2">
-                                Setup and operation support for events is
-                                available:
-                            </Typography>
-                            <Stack direction="row" spacing={1}
-                                   alignItems="center" sx={{mt: 0.5}}>
-                                <Code>{BUSINESS_INQUIRY_EMAIL}</Code>
-                                <CopyButton
-                                    text={BUSINESS_INQUIRY_EMAIL}
-                                    name={i18n.t("guide_about_copy_email")}/>
-                            </Stack>
-                        </Box>
                         <Typography variant="body2">
                             License details: see <Code>LICENSE</Code>,{" "}
                             <Code>TERMS.md</Code>, <Code>TRADEMARK.md</Code>,{" "}

@@ -1821,8 +1821,8 @@ VALID_SHELL_REQUESTS = [
      ShellRequest("alwaysOnTop", "A-z_09", {"on": "0"})),
     (f"verb=openExternal&target=discord&request=r2&ticket={_T}",
      ShellRequest("openExternal", "r2", {"target": "discord"})),
-    (f"verb=openExternal&target=inquiry&request={'x' * 64}&ticket={_T}",
-     ShellRequest("openExternal", "x" * 64, {"target": "inquiry"})),
+    (f"verb=openExternal&target=discord&request={'x' * 64}&ticket={_T}",
+     ShellRequest("openExternal", "x" * 64, {"target": "discord"})),
     # SF-5a-2: what the folder is for, never a folder -- the operator names
     # it in the dialog.
     (f"verb=pickFolder&purpose=assets&request=r3&ticket={_T}",
@@ -2977,7 +2977,7 @@ def test_a_check_still_running_answers_busy_and_starts_nothing(monkeypatch):
 
 def test_the_shell_opens_its_own_outside_addresses_only(monkeypatch):
     from src import AutonaShellOperations as ShellModule
-    from src.AutonaExternalLinks import BUSINESS_INQUIRY_URL, DISCORD_URL
+    from src.AutonaExternalLinks import DISCORD_URL
 
     opened = []
     works = {"value": True}
@@ -2987,14 +2987,12 @@ def test_the_shell_opens_its_own_outside_addresses_only(monkeypatch):
 
     assert operations.ShellRequest("openExternal", {"target": "discord"}) == {
         "ok": True}
-    assert operations.ShellRequest("openExternal", {"target": "inquiry"}) == {
-        "ok": True}
-    assert opened == [DISCORD_URL, BUSINESS_INQUIRY_URL]
+    assert opened == [DISCORD_URL]
     for bad in ({}, {"target": "https://evil.example"}, {"target": "Discord"},
-                {"target": ""}):
+                {"target": "inquiry"}, {"target": ""}):
         assert operations.ShellRequest("openExternal", bad) == {
             "ok": False, "error": "bad_argument"}
-    assert len(opened) == 2
+    assert len(opened) == 1
 
     works["value"] = False
     assert operations.ShellRequest("openExternal", {"target": "discord"}) == {
@@ -6905,40 +6903,20 @@ def test_the_qt_guide_windows_are_gone():
         assert module not in spec, module
 
 
-def test_the_about_page_names_the_inquiry_address_the_menu_mails():
-    # The About box showed BUSINESS_INQUIRY_EMAIL; the page writes it out
-    # (a mailto link in the shared view would go nowhere: _OpenOutside hands
-    # http(s) on only), and the Help menu's "Event support inquiries" still
-    # mails it. Its one place is src/AutonaExternalLinks.py since ADR-005
-    # S-final SF-5a-1 (the shell request openExternal's table too).
-    from src.AutonaExternalLinks import (
-        BUSINESS_INQUIRY_EMAIL, BUSINESS_INQUIRY_URL, DISCORD_URL,
-        EXTERNAL_LINKS)
+def test_the_desktops_outside_address_has_one_place():
+    # The desktop opens the Discord address alone: the shell request
+    # openExternal's table, src/AutonaExternalLinks.py.
+    from src.AutonaExternalLinks import DISCORD_URL, EXTERNAL_LINKS
     from tests.conftest import PROJECT_ROOT
 
-    # The page's address is web/src/AppShell/externalLinks.ts's (the
-    # AppShell's Help menu's too, S-final SF-5a-3), which the page imports.
-    page = (PROJECT_ROOT / "web" / "src" / "GuidePages" / "AboutPage.tsx"
-            ).read_text(encoding="utf-8")
-    links = (PROJECT_ROOT / "web" / "src" / "AppShell" / "externalLinks.ts"
-             ).read_text(encoding="utf-8")
-    assert ('import {BUSINESS_INQUIRY_EMAIL} from "../AppShell/externalLinks";'
-            in page)
-    assert "BUSINESS_INQUIRY_EMAIL =" not in page
-    assert (f'export const BUSINESS_INQUIRY_EMAIL = "{BUSINESS_INQUIRY_EMAIL}";'
-            in links)
-    assert BUSINESS_INQUIRY_URL == f"mailto:{BUSINESS_INQUIRY_EMAIL}"
-    assert EXTERNAL_LINKS == {"discord": DISCORD_URL,
-                              "inquiry": BUSINESS_INQUIRY_URL}
+    assert EXTERNAL_LINKS == {"discord": DISCORD_URL}
     # Defined nowhere else: the window has no menu of its own since S-final
-    # SF-5b-3 (the AppShell's Help menu opens them through the shell request
-    # openExternal, which reads the table).
+    # SF-5b-3 (the AppShell's Help menu opens Discord through the shell
+    # request openExternal, which reads the table).
     tree = ast.parse(_autonaSource())
     assert not [node for node in tree.body if isinstance(node, ast.Assign)
                 and any(isinstance(target, ast.Name)
-                        and target.id in ("DISCORD_URL",
-                                          "BUSINESS_INQUIRY_EMAIL",
-                                          "BUSINESS_INQUIRY_URL")
+                        and target.id == "DISCORD_URL"
                         for target in node.targets)]
     assert "AutonaExternalLinks" not in _autonaSource()
     shell = (PROJECT_ROOT / "src" / "AutonaShellOperations.py").read_text(

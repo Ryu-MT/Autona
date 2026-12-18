@@ -1236,7 +1236,6 @@
     "guide_obs_watch_best_of": "Best-of value",
 
     "guide_about_title": "About Autona",
-    "guide_about_copy_email": "Copy the e-mail address",
     "assets_title": "Add game assets",
     "assets_description": "Game assets (character / stage images) are copyrighted by their respective rights holders and are not bundled with Autona. Download them from the online source below (no TournamentStreamHelper install needed) or import a ZIP or a folder you already have.",
     "assets_checking": "Checking...",
@@ -1369,7 +1368,6 @@
     "app_obs_settings": "OBS / Advanced Scene Switcher",
     "app_check_updates": "Check for updates",
     "app_discord": "Join the Discord community",
-    "app_inquiry": "Event support inquiries",
     "app_about": "About Autona",
     "app_status": "Status",
     "app_updates_busy": "Already checking for updates.",

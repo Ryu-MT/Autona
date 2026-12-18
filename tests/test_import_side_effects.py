@@ -256,8 +256,8 @@ updater = importlib.import_module("src.AutonaUpdater").AutonaUpdater
 # the one instance, and it waits for the main window (UiMounted).
 shell_operations = importlib.import_module(
     "src.AutonaShellOperations").AutonaShellOperations
-# The addresses the desktop opens outside the app (ADR-005 S-final SF-5a-1:
-# the menu's and the shell request openExternal's). Constants only.
+# The address the desktop opens outside the app (ADR-005 S-final SF-5a-1:
+# the shell request openExternal's). Constants only.
 external_links = importlib.import_module("src.AutonaExternalLinks")
 # What the main window keeps between launches (ADR-005 S-final SF-5b-3):
 # plain functions over the settings object handed in, and constants.
@@ -321,8 +321,8 @@ assert updater.instance is None, "import created AutonaUpdater.instance"
 assert shell_operations.instance is None, \
     "import created AutonaShellOperations.instance"
 assert ({name for name in vars(external_links) if not name.startswith("__")}
-        == {"DISCORD_URL", "BUSINESS_INQUIRY_EMAIL", "BUSINESS_INQUIRY_URL",
-            "EXTERNAL_LINKS"}), "AutonaExternalLinks holds more than constants"
+        == {"DISCORD_URL", "EXTERNAL_LINKS"}), (
+    "AutonaExternalLinks holds more than constants")
 assert all(isinstance(value, str)
            for value in external_links.EXTERNAL_LINKS.values()), (
     "AutonaExternalLinks built something")
