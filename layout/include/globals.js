@@ -69,6 +69,12 @@ var Update = async (event) => {
 
 // Wrapper for the update call
 async function UpdateWrapper(event) {
+  // Updates are not queued: one that waits for the Japanese dictionary to write
+  // its names would write them over those of an update that came later and did
+  // not have to wait. Null but for that one load (TSHNeedKuroshiro), so the
+  // timing of every other update is as it was.
+  if (tshUpdateHold) await tshUpdateHold;
+
   try {
     await Update(event);
   } catch (e) {
@@ -334,8 +340,6 @@ async function InitAll() {
     GetLogoColors();
   }
 
-  await LoadKuroshiro();
-
   if(window.location.protocol === 'file:' || window.location.host === 'absolute') {
     setInterval(async () => {
       await UpdateData();
@@ -455,8 +459,8 @@ function FitText(target) {
 // files, 17 MB, read by XMLHttpRequest: a failed one rejects with the request's
 // ProgressEvent). Tried again like the libraries; a page that still cannot read
 // it shows the names without their reading (window.kuroshiro stays null, and
-// Transcript() returns the text as it is). The overlay starts all the same:
-// the reading is an extra, not what it shows.
+// Transcript() returns the text as it is). The reading is an extra, not what an
+// overlay shows. Called through TSHNeedKuroshiro.
 async function LoadKuroshiro() {
   window.kuroshiro = null;
   try {
@@ -474,6 +478,29 @@ async function LoadKuroshiro() {
   }
 }
 
+// The page's one load of the dictionary, and what holds back the updates that
+// come while it runs (UpdateWrapper); both null until a text needs a reading.
+let tshKuroshiroLoad = null;
+let tshUpdateHold = null;
+
+// Loads the dictionary when the first Japanese text asks for its reading, not
+// when the page starts: unpacking it keeps the page's thread busy for most of a
+// second, most layouts show no reading at all, and layout/settings.json ships
+// with it switched off. One load per page, shared by everything that waits for
+// it, and not tried again once it was given up.
+function TSHNeedKuroshiro() {
+  if (!tshKuroshiroLoad) {
+    tshKuroshiroLoad = LoadKuroshiro();
+    // Held until the task after the load: the names waiting for it are
+    // converted and written in the load's own task. The held updates then go on
+    // in the order they came.
+    tshUpdateHold = tshKuroshiroLoad
+      .then(() => new Promise((resolve) => setTimeout(resolve, 0)))
+      .then(() => { tshUpdateHold = null; });
+  }
+  return tshKuroshiroLoad;
+}
+
 // Converted results by text + effective settings. Promises are cached so
 // concurrent calls share one conversion; the oldest entries go past the cap.
 const TRANSCRIPT_CACHE_MAX = 500;
@@ -488,11 +515,14 @@ async function Transcript(text) {
     romajiSystem: "nippon",
   });
 
-  // No reading without the dictionary (LoadKuroshiro).
-  if (text == null || text.length == 0 || !settings.enabled || !window.kuroshiro) return text;
+  if (text == null || text.length == 0 || !settings.enabled) return text;
 
   try {
     if (window.Kuroshiro.default.Util.hasJapanese(text)) {
+      if (!window.kuroshiro) await TSHNeedKuroshiro();
+      // No reading without the dictionary (LoadKuroshiro).
+      if (!window.kuroshiro) return text;
+
       const convertOptions = {
         mode: settings.mode,
         to: settings.to,
