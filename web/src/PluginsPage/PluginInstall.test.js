@@ -45,8 +45,6 @@ function show(api) {
         </PanelShellContext.Provider>);
 }
 
-const WAIT = {timeout: 6000};
-
 function pickZip() {
     const file = new File(["PK"], "hello.zip", {type: "application/zip"});
     fireEvent.change(screen.getByTestId("plugin-install-input"),
@@ -62,7 +60,7 @@ describe("install", () => {
         show(api);
         await screen.findByTestId("plugin-row-taguyan.webhook");
         const file = pickZip();
-        await screen.findByTestId("plugin-sheet", {}, WAIT);
+        await screen.findByTestId("plugin-sheet");
         expect(upload).toHaveBeenCalledWith(file);
         const sheet = screen.getByTestId("plugin-sheet");
         expect(sheet.textContent).toContain("Hello");
@@ -78,7 +76,7 @@ describe("install", () => {
         fireEvent.click(screen.getByTestId("plugin-install-approve"));
         await waitFor(() => expect(consent).toHaveBeenCalledWith(
             "in-1", "digest-1"));
-        await screen.findByTestId("plugin-row-acme.hello", {}, WAIT);
+        await screen.findByTestId("plugin-row-acme.hello");
         await waitFor(() => expect(
             screen.queryByTestId("plugin-sheet")).toBeNull());
     });
@@ -89,7 +87,7 @@ describe("install", () => {
         show(api);
         await screen.findByTestId("plugin-row-taguyan.webhook");
         pickZip();
-        await screen.findByTestId("plugin-sheet", {}, WAIT);
+        await screen.findByTestId("plugin-sheet");
         fireEvent.click(screen.getByTestId("plugin-install-cancel"));
         await waitFor(() => expect(cancel).toHaveBeenCalledWith("in-1"));
         await waitFor(() => expect(
@@ -103,7 +101,7 @@ describe("install", () => {
         show(api);
         await screen.findByTestId("plugin-row-taguyan.webhook");
         pickZip();
-        await screen.findByTestId("plugin-sheet", {}, WAIT);
+        await screen.findByTestId("plugin-sheet");
         expect(screen.getByTestId("plugin-sheet-installed").textContent)
             .toContain("v1.0.0");
         expect(screen.getByTestId("plugin-sheet-decision").textContent)
@@ -116,7 +114,7 @@ describe("install", () => {
         show(api);
         await screen.findByTestId("plugin-row-taguyan.webhook");
         pickZip();
-        await screen.findByTestId("plugin-sheet", {}, WAIT);
+        await screen.findByTestId("plugin-sheet");
         expect(screen.getByTestId("plugin-install-approve")).toBeDisabled();
     });
 
@@ -131,7 +129,7 @@ describe("install", () => {
         await screen.findByTestId("plugin-row-taguyan.webhook");
         pickZip();
         const failed = await screen.findByTestId(
-            "plugin-install-failed", {}, WAIT);
+            "plugin-install-failed");
         expect(failed.textContent).toContain("The zip has a problem.");
         expect(failed.textContent).toContain("SHA-256");
         fireEvent.click(screen.getByTestId("plugin-install-close"));
@@ -187,8 +185,7 @@ describe("enable and remove", () => {
         await waitFor(() => expect(remove).toHaveBeenCalledWith(
             "taguyan.webhook", {data: true, runs: "keep_out"}));
         await waitFor(() => expect(
-            screen.queryByTestId("plugin-row-taguyan.webhook")).toBeNull(),
-        WAIT);
+            screen.queryByTestId("plugin-row-taguyan.webhook")).toBeNull());
         expect(screen.queryByTestId("plugin-remove-dialog")).toBeNull();
     });
 
@@ -220,7 +217,7 @@ describe("enable and remove", () => {
         fireEvent.click(screen.getByTestId("plugin-remove-confirm"));
         await waitFor(() => expect(
             screen.getByTestId("plugin-browse-install-taguyan.webhook")
-                .disabled).toBe(false), WAIT);
+                .disabled).toBe(false));
         // No fetch: only the opening read asked for a refresh.
         expect(listing.mock.calls.filter(([r]) => r === true)).toHaveLength(1);
     });
@@ -243,8 +240,7 @@ describe("enable and remove", () => {
             screen.getByTestId("plugin-remove-dialog")).toBeTruthy());
         fireEvent.click(screen.getByTestId("plugin-remove-confirm"));
         await waitFor(() => expect(
-            screen.queryByTestId("plugin-row-taguyan.webhook")).toBeNull(),
-        WAIT);
+            screen.queryByTestId("plugin-row-taguyan.webhook")).toBeNull());
         expect(screen.queryByText(i18n.t("plugins_detail_failed"))).toBeNull();
     });
 

@@ -4,3 +4,5 @@
 pytest==9.0.3
 ruff==0.17.6
 pre-commit==4.7.0
+# The reference tests/test_state_diff.py holds the state's delta rows to.
+deepdiff==8.1.1

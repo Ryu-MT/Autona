@@ -2118,7 +2118,7 @@ _CASTER_PLAYER_KEYS = [
 @write_op("commentary.player", log_keys_only=True)
 def commentary_player(slot):
     # A player picked from the player DB (the name completer): an object
-    # shaped like the Socket.IO `playerdb` push's players. Its gamerTag /
+    # shaped like the Socket.IO `playerdb` answer's players. Its gamerTag /
     # prefix / twitter / custom_textbox fill the caster's name / team /
     # twitter / note (censored); other keys are ignored, and role, icon and
     # display are left alone.

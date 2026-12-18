@@ -28,7 +28,7 @@ tournament's entrant tags) into src/core/PlayerDB.py. Pinned here:
   PR3 moved it to core. NORMALISE_CASES and the refresh tests were green
   against the model build (0f42a3b2) before the move, and are against core
   after it, through the desktop's refresh (AutonaPlayerDB.SetupModel) and
-  core alone; the outputs it changes (/playerdb, its push,
+  core alone; the outputs it changes (/playerdb, the Socket.IO answer,
   local_players.json) match what the model build left
   (normalised_golden.json, recorded from it), on the headless shell too
   (tests/test_headless.py).
@@ -181,7 +181,7 @@ def test_operations_leave_what_the_old_player_db_left(
         assert json.loads(json.dumps(db.database)) == want["database"], where
         # Unsorted dumps: the players' order and each player's key order too.
         assert _dumps(db.database) == _dumps(want["database"]), where
-        # What /playerdb and its Socket.IO push serialise (no tournament
+        # What GET and Socket.IO `playerdb` serialise (no tournament
         # loaded: the whole DB), in the same order.
         assert _dumps(db.TournamentPlayers()) == _dumps(want["database"]), where
         if "result" in want:
@@ -993,7 +993,7 @@ def test_readers_and_the_tournament_filter(tmp_path, settings):
 
 def test_what_goes_to_the_web_is_a_deep_copy_in_the_same_order(
         tmp_path, settings):
-    # /playerdb and its Socket.IO push serialise this after the lock is
+    # GET and Socket.IO `playerdb` serialise this after the lock is
     # released, while the entrants worker (and the model build) change
     # player dicts and their mains lists in place.
     db = _db(tmp_path)
@@ -1202,7 +1202,7 @@ def test_db_updated_fires_once_per_change(adapter, settings):
     AutonaPlayerDB.ClearTournamentPlayers()  # no entrants to forget
     assert len(emitted) == 5
     assert all(emitted)  # on the GUI thread
-    # What the push sends (the player model held the same rows until the Qt
+    # What a page gets (the player model held the same rows until the Qt
     # model clean-up's PR3).
     assert [tag for tag, _ in db.Items()] == ["Bravo"]
 
@@ -1239,18 +1239,18 @@ def test_a_worker_change_reaches_db_updated_on_the_gui_thread(
 
     assert emitted == [True]
     assert db.tournamentTags == {"E1", "E2"}
-    # What the web server's player DB push sends (the completers' proxy
+    # What the web server's `playerdb` answers (the completers' proxy
     # filtered the same way until ADR-005 S4ad).
     assert sorted(db.TournamentPlayers()) == ["E1", "E2"]
     AutonaPlayerDB.ClearTournamentPlayers()
     assert len(db.TournamentPlayers()) == 20
 
 
-def test_unloading_the_tournament_pushes_the_whole_db_again(adapter, settings):
-    """The web pages' name candidates are the player DB push, which sends
-    TournamentPlayers() on every db_updated (bootstrap_gui wires it to
-    ws_playerdb). Forgetting the entrants changes what that sends, so it
-    is announced: without it the pages kept the previous tournament's
+def test_unloading_the_tournament_tells_the_whole_db_is_back(adapter, settings):
+    """The web pages' name candidates are the `playerdb` answer
+    (TournamentPlayers()), asked for again after a db_updated
+    (wire_web_server: on_playerdb_change tells them). Forgetting the
+    entrants changes what it has, so it is announced: without it the pages kept the previous tournament's
     entrants until the next DB change (ADR-005 S4b review)."""
     from src.AutonaWebOperations import get_playerdb
 
@@ -1260,18 +1260,18 @@ def test_unloading_the_tournament_pushes_the_whole_db_again(adapter, settings):
     AutonaPlayerDB.SetTournamentPlayers(["Bravo"])
     assert sorted(get_playerdb()) == ["Bravo"]
 
-    pushed = []
+    told = []
 
-    def push():
-        pushed.append(sorted(get_playerdb()))
+    def tell():
+        told.append(sorted(get_playerdb()))
 
-    AutonaPlayerDB.signals.db_updated.connect(push)
+    AutonaPlayerDB.signals.db_updated.connect(tell)
     try:
         AutonaPlayerDB.ClearTournamentPlayers()
     finally:
-        AutonaPlayerDB.signals.db_updated.disconnect(push)
+        AutonaPlayerDB.signals.db_updated.disconnect(tell)
 
-    assert pushed == [["Alpha", "Bravo"]]
+    assert told == [["Alpha", "Bravo"]]
 
 
 def _selectGame(monkeypatch, codename):
@@ -1406,7 +1406,7 @@ def test_a_refresh_neither_saves_nor_announces(adapter, settings,
 
 
 def test_a_refresh_keeps_the_outputs_shape(adapter, settings, monkeypatch):
-    """What a refresh rewrites reaches /playerdb, its Socket.IO push and
+    """What a refresh rewrites reaches GET and Socket.IO `playerdb` and
     local_players.json exactly as the desktop's model build left them, key
     order included (NORMALISED_GOLDEN, recorded from it). The headless
     shell is held to the same file (tests/test_headless.py)."""

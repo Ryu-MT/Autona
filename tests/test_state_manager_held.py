@@ -20,6 +20,7 @@ from pathlib import Path
 
 import pytest
 
+from src.core import StateDiff
 from src.core.StateManager import StateManager as SM
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -335,11 +336,12 @@ def test_prefix_wide_held_write_keeps_live_exempt_values():
 # --- A save cycle with nothing to publish -----------------------------
 # A write under a held prefix is buffered into heldKeys and never reaches
 # changedKeys, so a SaveBlock that only wrote held keys releases into
-# SaveState with an empty changed-key list. That list is handed to DeepDiff
-# as `include_paths`, and DeepDiff reads an empty one as "no filter" -- the
-# most expensive diff there is, on every +1 with the game tracker on, every
-# SwapTeams and every stage click (headless core Step 4a; the tracker went in
-# ADR-005 S4ac-4).
+# SaveState with an empty changed-key list. The diff of the time (deepdiff,
+# until 2026-12) read an empty list as "no filter" -- the most expensive diff
+# there is, on every +1 with the game tracker on, every SwapTeams and every
+# stage click (headless core Step 4a; the tracker went in ADR-005 S4ac-4).
+# StateDiff finds nothing for an empty list, but the cycle still must not get
+# as far as cloning the state for it.
 #
 # It was not even a *harmless* full diff: lastSavedState is only advanced at
 # the paths each cycle diffs, so it does not have to equal the live state
@@ -351,19 +353,18 @@ def test_prefix_wide_held_write_keeps_live_exempt_values():
 
 
 class _DiffSpy:
-    """Counts DeepDiff calls made by SaveState and records their filter."""
+    """Counts the diffs SaveState makes and records the paths they are of."""
 
     def __init__(self, monkeypatch):
-        import src.core.StateManager as module
-
         self.calls = []
-        real = module.DeepDiff
+        real = StateDiff.Compare
 
-        def spy(*args, **kwargs):
-            self.calls.append(kwargs.get("include_paths"))
-            return real(*args, **kwargs)
+        def spy(old, new, paths):
+            paths = list(paths)
+            self.calls.append(paths)
+            return real(old, new, paths)
 
-        monkeypatch.setattr(module, "DeepDiff", spy)
+        monkeypatch.setattr(StateDiff, "Compare", spy)
 
 
 HELD_ONLY_PREFIX = "score.9"
@@ -429,8 +430,7 @@ def test_a_held_only_save_block_never_diffs(monkeypatch, _heldOnlyBoard):
         SM.Set(f"{_heldOnlyBoard}.team.2.score", 2)
 
     assert diffs.calls == [], (
-        "a save cycle with nothing to publish still ran DeepDiff; with an "
-        "empty include_paths that is a full-state comparison")
+        "a save cycle with nothing to publish still ran the diff")
     assert spy.deltas == []
     assert SM.revision == revision, (
         "a held-only cycle bumped the revision, so every client saw a "
@@ -616,7 +616,6 @@ def test_a_release_with_nothing_pending_tells_nothing(_heldOnlyBoard):
 def test_a_failed_publish_still_lowers_the_flag(monkeypatch, _heldOnlyBoard):
     """The keys left heldKeys for changedKeys before the publish failed, so
     nothing is pending any more: the next cycle says so."""
-    import src.core.StateManager as module
 
     def boom(*args, **kwargs):
         raise RuntimeError("the diff failed")
@@ -624,7 +623,7 @@ def test_a_failed_publish_still_lowers_the_flag(monkeypatch, _heldOnlyBoard):
     with _DirtyTold(_heldOnlyBoard) as dirty:
         SM.Set(f"{_heldOnlyBoard}.phase", "Pending")
         with monkeypatch.context() as patched:
-            patched.setattr(module, "DeepDiff", boom)
+            patched.setattr(StateDiff, "Compare", boom)
             with pytest.raises(RuntimeError):
                 SM.CommitHeld(_heldOnlyBoard)
         assert not SM.HasPendingChanges(_heldOnlyBoard)
@@ -643,10 +642,7 @@ def test_a_block_that_wrote_an_unheld_key_still_diffs_filtered(
         SM.Set("game.name", "MixedGame")               # published
 
     assert len(diffs.calls) == 1
-    # A set, because SaveState builds include_paths with set(changedKeys) and
-    # that order is not the write order -- asserting the list would make a
-    # second changed key here a flaky test rather than a failing one.
-    assert set(diffs.calls[0]) == {"root['game']['name']"}, (
+    assert diffs.calls[0] == [("game", "name")], (
         "the diff was not filtered to the keys that actually changed")
     assert "MixedGame" in spy.delta_str()
     assert "Pending" not in spy.delta_str()
@@ -661,7 +657,7 @@ def test_committing_pending_edits_still_diffs_them(monkeypatch, _heldOnlyBoard):
     SM.CommitHeld(_heldOnlyBoard)
 
     assert len(diffs.calls) == 1
-    assert set(diffs.calls[0]) == {"root['score']['9']['match']"}
+    assert diffs.calls[0] == [("score", "9", "match")]
     assert "Grand Final" in spy.delta_str()
 
 
@@ -1110,8 +1106,6 @@ def test_a_partial_commit_whose_publish_failed_goes_with_the_next_one(
     """As a full commit's keys do: drained, and left in changedKeys for the
     next save cycle. Not with a write into it since: that one waits for
     反映, and the path with it."""
-    import src.core.StateManager as module
-
     board = _recordingBoard
     SM.Set(f"{board}.phase", "Theirs")          # stays pending
 
@@ -1119,7 +1113,7 @@ def test_a_partial_commit_whose_publish_failed_goes_with_the_next_one(
         raise RuntimeError("the diff failed")
 
     with monkeypatch.context() as patched:
-        patched.setattr(module, "DeepDiff", boom)
+        patched.setattr(StateDiff, "Compare", boom)
         with pytest.raises(RuntimeError):
             with SM.RecordHeldWrites() as written:
                 with SM.SaveBlock():
@@ -1217,35 +1211,30 @@ def test_what_a_partial_commit_publishes_takes_its_live_place(
 def test_a_partial_commit_of_a_change_to_none_alone_stays_published(
         monkeypatch, _recordingBoard):
     """What a partial commit publishes is a change to None, and nothing
-    else, and DeepDiff leaves it out (exclude_types), so the cycle has no
-    delta. It is published all the same -- the published view has it, and
-    the next cycle does not rewind it. The re-review of 2026-11-12: with no
-    delta, the paths taken live were dropped while lastSavedState kept the
-    old value, so the value came back.
+    else, and the diff leaves it out, so the cycle has no delta. It is
+    published all the same -- the published view has it, and the next cycle
+    does not rewind it. The re-review of 2026-11-12: with no delta, the paths
+    taken live were dropped while lastSavedState kept the old value, so the
+    value came back.
 
-    DeepDiff 8.1.1 does report such a change once include_paths is given
-    (its include filter is an if ahead of the exclude_types elif), and
-    SaveState always gives it: the DeepDiff here is one that leaves the
-    change out, as exclude_types says -- what the published view keeps must
-    not hang on that."""
-    import src.core.StateManager as module
+    StateDiff does report a change to None: the diff here is one that does
+    not. What the published view keeps must not hang on that."""
+    real = StateDiff.Compare
 
-    real = module.DeepDiff
-
-    def noneBlind(t1, t2, **kwargs):
-        diff = real(t1, t2, **kwargs)
-        rows = diff.get("type_changes", {})
-        if rows and set(diff) == {"type_changes"} and all(
-                row["new_value"] is None for row in rows.values()):
-            return real(t1, t1, **kwargs)
-        return diff
+    def noneBlind(old, new, paths):
+        changes = real(old, new, paths)
+        if set(changes) == {StateDiff.TYPE_CHANGED} and all(
+                value is None
+                for _path, _old, value in changes[StateDiff.TYPE_CHANGED]):
+            return {}
+        return changes
 
     board = _recordingBoard
     SM.Set(f"{board}.team", {"name": "A", "logo": "crest.png"})
     SM.CommitHeld(board)
     SM.Set(f"{board}.phase", "Theirs")          # stays pending
 
-    monkeypatch.setattr(module, "DeepDiff", noneBlind)
+    monkeypatch.setattr(StateDiff, "Compare", noneBlind)
     with _Deltas() as deltas:
         with SM.RecordHeldWrites() as written:
             with SM.SaveBlock():

@@ -6,7 +6,10 @@
 // (the CI runner's E2E, a server still starting) left LoadEverything()'s
 // promise rejected with the failed script's error event, or with the Japanese
 // dictionary request's ProgressEvent, which no layout catches -- an uncaught
-// "Event" / "ProgressEvent", and an overlay that never starts.
+// "Event" / "ProgressEvent", and an overlay that never starts. And the
+// dictionary's load, most of a second of the page's thread, on every layout that
+// shows no reading -- or, once it waits for the first Japanese name, that name
+// written over the ones of an update that came later.
 
 const source = require("fs").readFileSync(
     require("path").join(__dirname, "../../layout/include/globals.js"), "utf8");
@@ -30,29 +33,38 @@ function constant(name) {
 
 const ATTEMPTS = constant("TSH_LOAD_ATTEMPTS");
 
-// The functions, with the globals they read. No wait between the tries.
-function overlay({Kuroshiro, KuromojiAnalyzer} = {}) {
+// The functions, with the globals they read. No wait between the tries. The
+// overlay has started (gsap's time scale), so an update is its Update alone.
+function overlay({Kuroshiro, KuromojiAnalyzer, settings = {}, Update} = {}) {
     // eslint-disable-next-line no-new-func
-    return new Function("Kuroshiro", "KuromojiAnalyzer", "tsh_settings", "_", `
+    return new Function("Kuroshiro", "KuromojiAnalyzer", "tsh_settings", "_", "Update", `
+        const gsap = {globalTimeline: {timeScale: () => 1}};
         var TSH_LOAD_ATTEMPTS = ${ATTEMPTS};
         var TSH_LOAD_RETRY_MS = 0;
         function TSHLayoutPath(path) { return "../" + path; }
         // Transcript's cache lives beside it in globals.js.
         const TRANSCRIPT_CACHE_MAX = 500;
         const transcriptCache = new Map();
+        let tshKuroshiroLoad = null;
+        let tshUpdateHold = null;
         ${declaration("TSHRetryLoad")}
         ${declaration("TSHLoadScript")}
         ${declaration("LoadKuroshiro")}
+        ${declaration("TSHNeedKuroshiro")}
         ${declaration("Transcript")}
-        return {TSHRetryLoad, TSHLoadScript, LoadKuroshiro, Transcript};
-    `)(Kuroshiro, KuromojiAnalyzer, {},
-       {defaultsDeep: (value, defaults) => ({...defaults, ...(value || {})})});
+        ${declaration("UpdateWrapper")}
+        return {TSHRetryLoad, TSHLoadScript, LoadKuroshiro, Transcript,
+                UpdateWrapper};
+    `)(Kuroshiro, KuromojiAnalyzer, settings,
+       {defaultsDeep: (value, defaults) => ({...defaults, ...(value || {})})},
+       Update);
 }
 
 // Kuroshiro and its analyzer as the libraries behave: an init that fails
 // leaves the instance uninitialised. `failures` analyzers fail to read the
-// dictionary, with the request's ProgressEvent, before one reads it.
-function kuroshiroWith(failures) {
+// dictionary, with the request's ProgressEvent, before one reads it; `read` is
+// what reading it waits for.
+function kuroshiroWith(failures, read = Promise.resolve()) {
     const analyzers = [];
     class KuromojiAnalyzer {
         constructor(options) {
@@ -63,10 +75,16 @@ function kuroshiroWith(failures) {
         init() {
             return analyzers.length <= failures
                 ? Promise.reject(new ProgressEvent("error"))
-                : Promise.resolve();
+                : read;
         }
     }
     class Instance {
+        static Util = {hasJapanese: (text) => /[\u3040-\u30ff]/.test(text)};
+
+        async convert(text) {
+            return `[${text}]`;
+        }
+
         async init(analyzer) {
             if (this.analyzer) {
                 throw new Error("Kuroshiro has already been initialized.");
@@ -150,22 +168,91 @@ describe("LoadKuroshiro", () => {
         expect(analyzers[0].options).toEqual({dictPath: "../include/kuromoji"});
     });
 
-    it("starts the overlay without the reading when the dictionary is not read", async () => {
+    it("leaves the names as they are when the dictionary is not read", async () => {
         const {Kuroshiro, KuromojiAnalyzer, analyzers} = kuroshiroWith(Infinity);
-        const {LoadKuroshiro, Transcript} = overlay({Kuroshiro, KuromojiAnalyzer});
+        const {Transcript} = overlay({Kuroshiro, KuromojiAnalyzer});
+        window.Kuroshiro = Kuroshiro;
         const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
         try {
-            // Resolves: InitAll goes on to connect and show the state.
-            await expect(LoadKuroshiro()).resolves.toBeUndefined();
+            // Resolves: the update that shows the name goes on.
+            await expect(Transcript("とうきょう")).resolves.toBe("とうきょう");
             expect(analyzers).toHaveLength(ATTEMPTS);
             expect(warn).toHaveBeenCalledTimes(1);
             expect(warn.mock.calls[0][1]).toBeInstanceOf(ProgressEvent);
+            // Given up for this page: the next name does not wait for it again.
+            await expect(Transcript("おおさか")).resolves.toBe("おおさか");
+            expect(analyzers).toHaveLength(ATTEMPTS);
         } finally {
             warn.mockRestore();
         }
         expect(window.kuroshiro).toBeNull();
-        // The name as it is.
-        await expect(Promise.resolve(Transcript("とうきょう"))).resolves.toBe("とうきょう");
+    });
+});
+
+describe("the dictionary's load", () => {
+    function withDictionary(more = {}, read = undefined) {
+        const {Kuroshiro, KuromojiAnalyzer, analyzers} = kuroshiroWith(0, read);
+        window.Kuroshiro = Kuroshiro;
+        return {analyzers, ...overlay({Kuroshiro, KuromojiAnalyzer, ...more})};
+    }
+
+    it("waits for the first Japanese text", async () => {
+        const {analyzers, Transcript} = withDictionary();
+
+        await expect(Transcript("Aya")).resolves.toBe("Aya");
+        await expect(Transcript("")).resolves.toBe("");
+        await expect(Transcript(undefined)).resolves.toBeUndefined();
+        expect(analyzers).toHaveLength(0);
+
+        await expect(Transcript("とうきょう")).resolves.toBe(
+            'とうきょう<span class="tsh_transcript">&nbsp;[とうきょう]</span>');
+        expect(analyzers).toHaveLength(1);
+    });
+
+    it("is one for the page, whatever asks for it", async () => {
+        const {analyzers, Transcript} = withDictionary();
+
+        await Promise.all([Transcript("とうきょう"), Transcript("おおさか")]);
+        await Transcript("なごや");
+        expect(analyzers).toHaveLength(1);
+    });
+
+    it("does not come at all with the reading switched off", async () => {
+        const {analyzers, Transcript} = withDictionary(
+            {settings: {japanese_transcription: {enabled: false}}});
+
+        await expect(Transcript("とうきょう")).resolves.toBe("とうきょう");
+        expect(analyzers).toHaveLength(0);
+    });
+
+    it("holds the later updates until the names waiting for it are written", async () => {
+        let read;
+        const written = [];
+        const {Transcript, UpdateWrapper} = withDictionary({
+            Update: async ({names}) => {
+                for (const name of names) {
+                    written.push((await Transcript(name)).split("<")[0]);
+                }
+            },
+        }, new Promise((resolve) => {
+            read = resolve;
+        }));
+
+        const updates = [["とうきょう", "おおさか"], ["Aya"], ["Bob"]]
+            .map((names) => UpdateWrapper({names}));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(written).toEqual([]);
+
+        read();
+        await Promise.all(updates);
+        // The last word is the last update's.
+        expect(written).toEqual(["とうきょう", "おおさか", "Aya", "Bob"]);
+
+        // Only for that load: the next update runs at once, as before.
+        UpdateWrapper({names: ["Cid"]});
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(written).toHaveLength(5);
     });
 });
 

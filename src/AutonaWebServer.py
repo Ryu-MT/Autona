@@ -93,7 +93,7 @@ def _build_web_app():
     from dropping @staticmethod: they now close over the local `app` /
     `socketio` instead of the class-body names of the same spelling, so their
     bodies -- and every URL, HTTP method and event name -- are identical.
-    Three of them (ws_program_state / ws_get_characters / ws_playerdb) had to
+    Two of them (ws_program_state / ws_get_characters) had to
     stay WebServer attributes because other code reaches them by name; they
     are registered here explicitly. tests/test_webserver_routes.py pins both
     the resulting route/event ledger and that class-attribute contract.
@@ -257,7 +257,7 @@ def _build_web_app():
     # and called as WebServer.ws_program_state() from _send_deltas /
     # ws_connect.
     # It stays on the class and is registered for the same event here.
-    # Same for ws_get_characters / ws_playerdb further below.
+    # Same for ws_get_characters further below.
     ws_on('program_state')(WebServer.ws_program_state)
 
     @socketio.on_error_default
@@ -719,9 +719,16 @@ def _build_web_app():
     def playerdb():
         return WebOps.get_playerdb()
 
-    # Stays on the class: bootstrap.wire_web_server connects
-    # AutonaPlayerDB.signals.db_updated to the instance's ws_playerdb.
-    ws_on('playerdb')(WebServer.ws_playerdb)
+    # The whole list, to the asker alone, whom _ws_guard has already let
+    # through. A change is only told (`playerdb_changed`, WebServer.
+    # on_playerdb_change): a page asks here when it needs the list.
+    @ws_on('playerdb')
+    def ws_playerdb(message):
+        logger.debug("Emitting playerdb info.")
+        WebServer.ws_emit('playerdb', WebOps.get_playerdb())
+        # A handler that failed acks too (ws_on_error), with nothing: the
+        # page tells the two apart by this.
+        return {'ok': True}
 
 
     # Re-import the Top 8 from Start.gg (core since ADR-005 S3e-8, so it
@@ -1399,6 +1406,9 @@ class WebServer:
     # Whether the game list was scanned since the last flush: its
     # `games_changed` notice (on_games_change).
     _games_notice = False
+    # Whether the player DB changed since the last flush: its
+    # `playerdb_changed` notice (on_playerdb_change).
+    _playerdb_notice = False
     # The clock of the schedule; tests swap it for a fake one.
     _delta_clock = time.monotonic
     # Deltas are taken only while the flusher runs (start() .. stop()):
@@ -1436,6 +1446,7 @@ class WebServer:
             battleFormat = WebServer._take_battle_format_notice()
             status = WebServer._take_status_notice()
             games = WebServer._take_games_notice()
+            playerdb = WebServer._take_playerdb_notice()
         if payload is not None:
             WebServer._send_deltas(payload)
         WebServer._run_after_deltas(after)
@@ -1444,6 +1455,7 @@ class WebServer:
         WebServer._send_battle_format_notice(battleFormat)
         WebServer._send_status_notice(status)
         WebServer._send_games_notice(games)
+        WebServer._send_playerdb_notice(playerdb)
 
     @staticmethod
     def _after_pending_deltas(fn):
@@ -1891,6 +1903,47 @@ class WebServer:
         except Exception:
             logger.error(traceback.format_exc())
 
+    # ── The player DB's notice ───────────────────────────────────────
+    # `playerdb_changed` {}: what the `playerdb` event answers (and GET
+    # /playerdb, /api/v1/players, /api/v1/players/entrants) may have
+    # changed. No value, sent by the one flusher after the other notices,
+    # not debounced, several changes in one flush are one notice -- as the
+    # game list's, but only to the connections let in to read the DB. Until
+    # 2026-12 every change sent them the whole DB (some 700 KB for 2,500
+    # players) from the main thread, whatever page they showed. Told by
+    # AutonaPlayerDB.signals.db_updated (bootstrap.wire_web_server).
+
+    @staticmethod
+    def on_playerdb_change():
+        """The player DB changed. Queues and notifies only, like
+        on_games_change."""
+        with WebServer._delta_cond:
+            if not WebServer._delta_running:
+                return
+            WebServer._playerdb_notice = True
+            if WebServer._delta_due is None:
+                WebServer._delta_due = WebServer._delta_clock()
+                WebServer._delta_cond.notify_all()
+
+    @staticmethod
+    def _take_playerdb_notice():
+        """Whether to tell about the player DB in this flush. Called
+        holding _delta_cond."""
+        notice = WebServer._playerdb_notice
+        WebServer._playerdb_notice = False
+        return notice
+
+    @staticmethod
+    def _send_playerdb_notice(notice):
+        # Outside _delta_cond, like a send.
+        if not notice:
+            return
+        try:
+            WebServer.ws_emit(
+                'playerdb_changed', {}, to=WebServer._ws_trusted_rooms())
+        except Exception:
+            logger.error(traceback.format_exc())
+
     @staticmethod
     def _run_delta_flusher(generation):
         """The flusher thread: send each batch when it is due, and the one
@@ -1931,6 +1984,7 @@ class WebServer:
                 battleFormat = WebServer._take_battle_format_notice()
                 status = WebServer._take_status_notice()
                 games = WebServer._take_games_notice()
+                playerdb = WebServer._take_playerdb_notice()
             # Each send catches its own failures; this is the backstop. A
             # flusher that died here would leave _delta_running set, and
             # every later batch would queue up with nobody to send it.
@@ -1943,6 +1997,7 @@ class WebServer:
                 WebServer._send_battle_format_notice(battleFormat)
                 WebServer._send_status_notice(status)
                 WebServer._send_games_notice(games)
+                WebServer._send_playerdb_notice(playerdb)
             except Exception:
                 logger.error(traceback.format_exc())
             if not running:
@@ -1968,6 +2023,7 @@ class WebServer:
             WebServer._battle_format_notice = False
             WebServer._status_notice = False
             WebServer._games_notice = False
+            WebServer._playerdb_notice = False
             WebServer._delta_due = (
                 WebServer._delta_clock() if WebServer._delta_after else None)
             generation = object()
@@ -2003,14 +2059,11 @@ class WebServer:
         return True
 
     # ── SocketIO handlers that are also referenced by name ───────────
-    # These three are registered on the socketio server by _build_web_app(),
+    # These two are registered on the socketio server by _build_web_app(),
     # but they cannot live there as closures: each is additionally reached
     # through a name -- WebServer.ws_program_state() internally and from
-    # on_big_change, ws_get_characters from ws_game_changed below, and the
-    # instance's ws_playerdb, which bootstrap.wire_web_server connects to
-    # AutonaPlayerDB.signals.db_updated. Keeping them as plain class-body
-    # functions preserves that access, including the bound call with the
-    # instance standing in for `message`.
+    # on_big_change, and ws_get_characters from ws_game_changed below.
+    # Keeping them as plain class-body functions preserves that access.
     def ws_program_state(message=None):
         WebServer.ws_emit('program_state', WebOps.program_state())
 
@@ -2050,20 +2103,6 @@ class WebServer:
 
         StateManager.WhenPublished(
             lambda: AutonaQtHelper.gui_executor.later(queue))
-
-    def ws_playerdb(message):
-        logger.debug("Emitting playerdb info.")
-        data = WebOps.get_playerdb()
-        if flask.has_request_context():
-            # Asked for over Socket.IO: answered to the asker alone, whom
-            # _ws_guard has already let through.
-            WebServer.ws_emit('playerdb', data)
-        else:
-            # The DB changed (AutonaPlayerDB.signals.db_updated): sent only
-            # to the connections let in to read it, not to every client
-            # (OBS, a read-only LAN page) as before (ADR-005 S3a).
-            WebServer.socketio.emit(
-                'playerdb', data, to=WebServer._ws_trusted_rooms())
 
     # Don't override the QObject emit() method
     def ws_emit(event, *args, **kwargs):
@@ -2141,7 +2180,7 @@ class WebServer:
     # the connection, no disconnect handler needed.
     WS_GRANT_KEY = "autona.ws_grant"
     WS_REFUSAL_KEY = "autona.ws_refusal"
-    # The rooms the player DB is broadcast to: connections let in without a
+    # The rooms told that the player DB changed: connections let in without a
     # token (loopback, this server's own page) and those let in with the
     # current token. A regenerated token starts a new room, so connections
     # that proved the old one stop receiving it.
@@ -2344,7 +2383,7 @@ class WebServer:
 
         Every connection is accepted and receives the state. One that
         Authorize lets in also gets the guarded events and the player DB
-        broadcast; any other is read-only, and _ws_guard refuses its writes.
+        notice; any other is read-only, and _ws_guard refuses its writes.
         """
         if WebServer._from_preview():
             # A preview's layout (ADR-005 S-final SF-8a): it reads the state

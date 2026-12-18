@@ -310,10 +310,10 @@ function PlayersTable({label, columns, rows, sort, onSort, empty, countries,
 
 function PlayerBrowserContent() {
     const {language} = usePanelShell();
-    // What makes the rows stale. The DB's push is a new object every time;
-    // the tournament's by how its newest set or clear goes.
-    const playerDb = useSelector((state: ReduxState) =>
-        state.autonaPlayers.players);
+    // What makes the rows stale: a change of the DB, and the tournament's by
+    // how its newest set or clear goes.
+    const playersVersion = useSelector((state: ReduxState) =>
+        state.autonaPlayers.version);
     const codename = useSelector((state: ReduxState) => {
         const game = (state.autonaState.autonaState as unknown as
             {game?: {codename?: unknown}}).game;
@@ -399,7 +399,7 @@ function PlayerBrowserContent() {
         return () => {
             live = false;
         };
-    }, [playerDb, codename, tournamentLoad, rereads, tellToken]);
+    }, [playersVersion, codename, tournamentLoad, rereads, tellToken]);
 
     // The icons and the characters' names in the tables. Without them a
     // table still works: it shows the en_names the rows have.

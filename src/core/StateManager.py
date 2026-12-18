@@ -1,29 +1,18 @@
 import contextlib
 import os
 import re
-import sys
 
 import orjson
 import traceback
 from urllib.parse import urlparse
 
-# deepdiff (deephash.py) eagerly runs `try: import pandas` purely to support
-# hashing pandas Series/DataFrame objects. Autona only diffs nested dicts of
-# primitives, so that ~1.4s pandas import is pure startup dead weight. Pinning
-# the sys.modules entry to None makes deepdiff's import fall through to its
-# no-pandas path. setdefault() never clobbers a real pandas already imported
-# elsewhere, so this is a no-op if anything legitimately needs pandas first.
-# StateManager is the only deepdiff importer in src/, so this guard reliably
-# runs before deephash loads. (numpy is left alone — its import is cheap.)
-sys.modules.setdefault("pandas", None)
-
-from deepdiff import DeepDiff, Delta, extract
 import shutil
 import threading
 import requests
 from PIL import Image
 import time
 from loguru import logger
+from . import StateDiff
 from .DictHelper import deep_get, deep_set, deep_unset, deep_clone
 from .ImageImport import MAX_PIXELS
 from .Observable import ObserverChannel
@@ -76,7 +65,7 @@ _ATOMIC_REPLACE_BACKOFF = 0.02
 # as one batch, so the number of jobs alive is at most the batch in hand
 # (itself at most this many) plus this many queued -- roughly 2x, or briefly
 # more right after a crashed writer re-queued its unfinished batch. In normal
-# operation the writer keeps up (ExportText is cheaper than the DeepDiff that
+# operation the writer keeps up (ExportText is cheaper than the save cycle that
 # produced the job) and the queue stays at 0-1.
 _EXPORT_BACKLOG_LIMIT = 16
 
@@ -582,212 +571,18 @@ class StateManager:
 
     @staticmethod
     def _bracketPath(key: str) -> str:
-        # "score.1.best_of" -> "root['score']['1']['best_of']" (the key form
-        # DeepDiff's include_paths expects; also used for changedKeys).
+        # "score.1.best_of" -> "root['score']['1']['best_of']", the form of
+        # changedKeys and of the held keys: it delimits itself, so a plain
+        # startswith tells a path below another one from a sibling's.
         out = "root"
         for k in key.split("."):
             out += f"['{k}']"
         return out
 
     @staticmethod
-    def _includePaths(changed_keys):
-        """changedKeys reduced to what DeepDiff's include_paths needs.
-
-        A key below another queued key adds nothing: DeepDiff already keeps
-        every path under an included one, so dropping it leaves the diff
-        identical. It is not free to keep, though -- DeepDiff's per-node
-        filter is linear in the number of include paths, and a commit after
-        a set load queues a cleared player subtree (Unset) together with
-        every field written back into it. Measured on such a commit: 51 ->
-        15 paths, DeepDiff 60 -> 38 ms, same result.
-
-        Sorted, a bracket path is immediately followed by its descendants
-        (strings sharing a prefix are contiguous), so comparing against the
-        last kept path is enough. The "[" makes the test self-delimiting:
-        "...['1']" never swallows a sibling "...['10']".
-        """
-        kept = []
-        for path in sorted(set(changed_keys)):
-            if kept and path.startswith(kept[-1] + "["):
-                continue
-            kept.append(path)
-        return kept
-
-    @staticmethod
-    def _strictlyEqual(a, b):
-        """True only when DeepDiff could not find any difference at all.
-
-        Stricter than ==: 1 vs 1.0 vs True, a list vs a tuple and two dicts
-        with the same items in another key order all count as different, so
-        that what DeepDiff (or the row order of a later Delta) might tell
-        apart is left to DeepDiff. NaN is never equal to itself here (unless
-        it is the same object, which DeepDiff skips too).
-        """
-        if a is b:
-            return True
-        if type(a) is not type(b):
-            return False
-        if type(a) is dict:
-            if len(a) != len(b):
-                return False
-            for (ka, va), (kb, vb) in zip(a.items(), b.items()):
-                if type(ka) is not type(kb) or ka != kb:
-                    return False
-                if not StateManager._strictlyEqual(va, vb):
-                    return False
-            return True
-        if type(a) is list or type(a) is tuple:
-            if len(a) != len(b):
-                return False
-            for va, vb in zip(a, b):
-                if not StateManager._strictlyEqual(va, vb):
-                    return False
-            return True
-        return a == b
-
-    _BRACKET_SEGMENT = re.compile(r"\['([^'\]]*)'\]")
-
-    @staticmethod
-    def _splitBracketPath(path):
-        # "root['a']['b']" -> ["a", "b"]; None when the path is not in the
-        # plain form _bracketPath writes (a key with ' or ] in it).
-        if not path.startswith("root"):
-            return None
-        keys = []
-        pos = 4
-        while pos < len(path):
-            match = StateManager._BRACKET_SEGMENT.match(path, pos)
-            if match is None:
-                return None
-            keys.append(match.group(1))
-            pos = match.end()
-        return keys or None
-
-    @staticmethod
-    def _narrowPaths(paths, old, new, limit=64):
-        """_includePaths output with the subtrees that did not change left out.
-
-        DeepDiff compares every node under an included path, equal or not --
-        most of a save cycle's time, since a SaveBlock routinely queues far
-        more than it changes (a player slot written back whole, an Unset
-        subtree rebuilt as it was, a CommitHeld over a whole board). Here a
-        path whose old and new values are strictly equal is dropped, and a
-        dict that changed only somewhere inside is replaced by the paths of
-        its children that differ.
-
-        The rows are the same: DeepDiff's include test is "this path, an
-        ancestor or a descendant of an included one", so a subtree with no
-        difference contributes no row either way, and the traversal order
-        does not depend on the include set. Narrowing stops (the path stays
-        as it is) wherever DeepDiff itself would report at that node or
-        could render the key differently: a key missing on one side, a
-        non-dict on the way, a list, a type change, keys added or removed,
-        a key that is not a str or holds ' or ]. Any path not in the plain
-        form _bracketPath writes leaves all of them as they are.
-
-        One thing the include set does decide: DeepDiff 8's
-        threshold_to_diff_deeper reports a dict as replaced (one
-        values_changed row) when fewer than a third of the keys it compares
-        there -- the keys the include paths lead through -- are on both
-        sides. Dropping an unchanged sibling would lower that share. So
-        wherever a level leads to a key that is not on both sides (or holds
-        keys DeepDiff might match differently), every key the original
-        paths led through at that level stays led through: the original
-        paths below a key that lost its coverage are put back.
-
-        DeepDiff's per-node filter is linear in the number of include
-        paths, so when narrowing would hand it more paths than
-        max(limit, len(paths)) -- a commit that changed many leaves of one
-        subtree -- the original paths are returned instead.
-        """
-        parsed = []
-        for path in paths:
-            keys = StateManager._splitBracketPath(path)
-            if keys is None:
-                return list(paths)
-            parsed.append(tuple(keys))
-
-        cap = max(limit, len(paths))
-        out = []
-        strictly_equal = StateManager._strictlyEqual
-
-        def plain(k):
-            return type(k) is str and "'" not in k and "]" not in k
-
-        def walk(keys):
-            # (old, new) at `keys` when both sides are plain dicts all the
-            # way down and hold every key; (_MISSING, _MISSING) otherwise.
-            o = old
-            n = new
-            for k in keys:
-                if type(o) is not dict or type(n) is not dict \
-                        or k not in o or k not in n:
-                    return _MISSING, _MISSING
-                o = o[k]
-                n = n[k]
-            return o, n
-
-        def narrow(keys, o, n):
-            if (type(o) is dict and type(n) is dict
-                    and o.keys() == n.keys()
-                    and all(plain(k) for k in n)):
-                for k in n:
-                    oc = o[k]
-                    nc = n[k]
-                    if strictly_equal(oc, nc):
-                        continue
-                    if not narrow(keys + (k,), oc, nc):
-                        return False
-                return True
-            if strictly_equal(o, n):
-                return True
-            out.append(keys)
-            return len(out) <= cap
-
-        for keys in parsed:
-            o, n = walk(keys)
-            if o is _MISSING:
-                # Added, removed or reshaped on the way: DeepDiff reports it
-                # at this path (or above), so it goes as it is.
-                out.append(keys)
-                if len(out) > cap:
-                    return list(paths)
-                continue
-            if not narrow(keys, o, n):
-                return list(paths)
-
-        def coverage(key_lists):
-            covered = {}
-            for keys in key_lists:
-                for i in range(len(keys)):
-                    covered.setdefault(keys[:i], set()).add(keys[i])
-            return covered
-
-        before = coverage(parsed)
-        after = coverage(out)
-        restore = set()
-        for level, keys_here in before.items():
-            lost = keys_here - after.get(level, set())
-            if not lost:
-                continue
-            o, n = walk(level)
-            if type(o) is not dict or type(n) is not dict:
-                continue  # DeepDiff never compares keys at this level
-            if all(k in o and k in n for k in keys_here) \
-                    and all(plain(k) for k in o) \
-                    and all(plain(k) for k in n):
-                continue  # every key it compares here is on both sides
-            depth = len(level)
-            heads = {level + (k,) for k in lost}
-            restore.update(keys for keys in parsed
-                           if keys[:depth + 1] in heads)
-
-        narrowed = StateManager._includePaths(
-            "root" + "".join(f"['{k}']" for k in keys)
-            for keys in set(out) | restore)
-        if len(narrowed) > cap:
-            return list(paths)
-        return narrowed
+    def _pathKeys(path: str):
+        # The inverse: "root['score']['1']" -> ("score", "1").
+        return tuple(path[len("root['"):-len("']")].split("']['"))
 
     @staticmethod
     def _isExemptKey(prefix: str, final_key: str) -> bool:
@@ -1374,11 +1169,8 @@ class StateManager:
 
                 if not StateManager.changedKeys:
                     # Nothing was queued for publication, so there is nothing
-                    # to diff -- and falling through would not produce an
-                    # empty diff, it would produce the most expensive one
-                    # there is: DeepDiff reads `include_paths=[]` as "no
-                    # filter", i.e. a full-state comparison, and the
-                    # held-subtree mask above it a full-state deep_clone.
+                    # to diff, nor a reason to pay for the held-subtree mask
+                    # below (a full-state deep_clone).
                     #
                     # This is the ordinary shape of a SaveBlock that only
                     # wrote held keys (a write under a held prefix goes to
@@ -1388,16 +1180,6 @@ class StateManager:
                     # also re-Sets the upset factor, a held-exempt stats key.)
                     # It also covers CommitHeld on a board with nothing
                     # pending.
-                    #
-                    # Skipping is not merely an optimisation. lastSavedState
-                    # is only advanced at the paths each cycle diffs, so it
-                    # is not guaranteed to equal the live state elsewhere
-                    # (after LoadState it is {}; until the export writer
-                    # stopped stamping it, it also carried `timestamp` /
-                    # `revision`). The unfiltered diff was therefore never
-                    # empty: it published a delta for those leftovers, bumped
-                    # the revision, and rewrote program_state.json -- once
-                    # per held-only save cycle, for no state change at all.
                     #
                     # The held notification still goes out: it is what tells
                     # the widgets rendering live (unpublished) values to
@@ -1426,50 +1208,19 @@ class StateManager:
                     StateManager._revertHeldSubtrees(
                         publish_state, StateManager._takenLive)
 
-                # Only the queued paths that actually differ (_narrowPaths):
-                # DeepDiff walks every node under an included path, equal or
-                # not, and a SaveBlock routinely queues whole subtrees it
-                # wrote back unchanged.
-                paths = StateManager._narrowPaths(
-                    StateManager._includePaths(StateManager.changedKeys),
+                # Only what was queued: lastSavedState is only advanced at the
+                # paths each cycle diffs, so it is not guaranteed to equal
+                # the live state elsewhere (after LoadState it is {}).
+                changes = StateDiff.Compare(
                     StateManager.lastSavedState,
-                    publish_state)
-                if not paths:
-                    # Everything queued is strictly equal to what was
-                    # published: what DeepDiff would have found. Never call
-                    # it with include_paths=[] -- that is a full-state diff
-                    # (see the early return above).
-                    diff = {}
-                    delta = []
-                else:
-                    diff = DeepDiff(
-                        StateManager.lastSavedState,
-                        publish_state,
-                        exclude_types=[type(None)],
-                        include_paths=paths,
-                        verbose_level=2, # Necessary to see values of added items.
-                        # A list is compared place by place, so its rows are
-                        # about its tail and can be applied one by one. A
-                        # client has to: the web server joins the rows of
-                        # several revisions in a message with no mark between
-                        # them. Left to difflib, a list of plain values can
-                        # come as an insertion in its middle, or as rows about
-                        # the list as a whole, whose places only mean
-                        # something within their own revision.
-                        zip_ordered_iterables=True,
-                    )
-                    # Computed once: the size check and the payload are the
-                    # same rows (this used to build the Delta twice).
-                    # always_include_values: on its own, Delta leaves the new
-                    # value out of a type change it thinks a client can
-                    # derive by converting the old one ("" -> {}, {} -> [],
-                    # 1 -> "1"), and the row says "unknown___" in its place.
-                    delta = Delta(
-                        diff, always_include_values=True).to_flat_dicts()
-                if len(delta) > 100:
+                    publish_state,
+                    map(StateManager._pathKeys, StateManager.changedKeys))
+                rowCount = StateDiff.Count(changes)
+                if rowCount > 100:
                     StateManager._bumpRevision()
                     StateManager.observers.state_big_change.notify()
-                elif len(delta) > 0:
+                elif rowCount > 0:
+                    delta = StateDiff.Rows(changes)
                     try:
                         StateManager._bumpRevision()
                         StateManager.observers.state_updated.notify({
@@ -1513,7 +1264,7 @@ class StateManager:
 
                 StateManager.changedKeys = []
 
-                if len(diff) > 0:
+                if changes:
                     # Snapshot state for thread-safe file I/O;
                     # update lastSavedState now so the next diff is correct.
                     # publish_state already is a private clone when held
@@ -1536,13 +1287,13 @@ class StateManager:
                     StatePersistence.Schedule(state_snapshot)
 
                     StateManager._QueueExport(
-                        state_snapshot, old_state, diff, StateManager.revision)
+                        state_snapshot, old_state, StateDiff.Paths(changes),
+                        StateManager.revision)
                 else:
-                    # Nothing differed -- as DeepDiff compares: a change it
-                    # leaves out (exclude_types: to or from None) is no row
-                    # either. What partial commits took live is published
-                    # all the same, so the published view keeps it rather
-                    # than the next cycle rewinding it to the old value.
+                    # Nothing differed -- as StateDiff compares: the order
+                    # of a dict's keys alone is no row. What partial commits
+                    # took live is published all the same, so the published
+                    # view keeps it rather than the next cycle rewinding it.
                     # publish_state is a private clone then (keys stay
                     # pending), and the rest of it is published already
                     # (held subtrees rewound, the rest out as written).
@@ -1865,82 +1616,59 @@ class StateManager:
         # logger.info("ExportState")
         # logger.info(diff)
         #
+        # `diff` is StateDiff.Paths: where the state changed, no values.
+        #
         # THREADING: this runs on the export writer (_QueueExport), so
-        # every container walked below has to be private to that thread.
-        # `oldState` and `stateSnapshot` are, but `diff` is NOT: DeepDiff was
-        # handed the live state, so its `new_value` entries are references
-        # *into* StateManager.state. Walking one while the GUI thread wrote
-        # to the same subtree killed this thread with "dictionary changed
-        # size during iteration". The traceback does reach ./logs (the
-        # frozen build routes stderr there), but nothing tells the GUI: the
-        # visible symptom is ./out silently missing that batch of files --
-        # an OBS overlay frozen on stale values.
-        # Values are therefore read out of the snapshot by path; the diff is
-        # used for its structure only. `stateSnapshot` is mandatory for the
-        # same reason -- falling back to StateManager.state here would put
-        # the live tree back under this thread's walk.
+        # every container walked below has to be private to that thread, as
+        # `oldState` and `stateSnapshot` are. The diff used to carry
+        # references into StateManager.state, and walking one while the GUI
+        # thread wrote to the same subtree killed this thread with
+        # "dictionary changed size during iteration". The traceback does
+        # reach ./logs (the frozen build routes stderr there), but nothing
+        # tells the GUI: the visible symptom is ./out silently missing that
+        # batch of files -- an OBS overlay frozen on stale values.
+        # `stateSnapshot` is mandatory for the same reason -- falling back
+        # to StateManager.state here would put the live tree back under this
+        # thread's walk.
         snapshot = stateSnapshot
         _SweepStaleParts()
 
-        mergedDiffs = list(diff.get("values_changed", {}).items())
-        mergedDiffs.extend(list(diff.get("type_changes", {}).items()))
+        def filename(path):
+            # As CreateFilesDict / RemoveFilesDict name what is below it.
+            return "/".join(str(key).replace("/", "_") for key in path)
 
-        # logger.info(mergedDiffs)
-
-        for changeKey, change in mergedDiffs:
-            # Remove "root[" from start and separate keys
-            filename = "/".join(changeKey[5:].replace(
-                "'", "").replace("]", "").replace("/", "_").split("["))
-
-            # logger.info(filename)
-
-            if change.get("new_type") is type(None):
-                StateManager.RemoveFilesDict(
-                    filename, extract(oldState, changeKey))
-            else:
-                try:
-                    newValue = extract(snapshot, changeKey)
-                except Exception:
-                    # The snapshot is taken under the same lock as the diff,
-                    # so a changed path must be present in it; getting here
-                    # means the two disagree and something upstream is wrong.
-                    # Skip the key rather than reaching for the diff's own
-                    # `new_value`: that is a live reference into
-                    # StateManager.state, and walking it is exactly the crash
-                    # this whole path exists to avoid. warning, not debug --
-                    # the frozen build's file sink only keeps INFO and above.
-                    logger.warning(
-                        f"{changeKey} missing from the export snapshot; "
-                        "skipping it")
-                    continue
-                StateManager.CreateFilesDict(filename, newValue)
-
-        removedKeys = diff.get("dictionary_item_removed", {})
-
-        for key in removedKeys:
-            item = extract(oldState, key)
-
-            # Remove "root[" from start and separate keys
-            filename = "/".join(key[5:].replace(
-                "'", "").replace("]", "").replace("/", "_").split("["))
-
-            # logger.info("Removed:", filename, item)
-
-            StateManager.RemoveFilesDict(filename, item)
-
-        addedKeys = diff.get("dictionary_item_added", {})
-
-        for key in addedKeys:
+        for path in (diff.get(StateDiff.CHANGED, [])
+                     + diff.get(StateDiff.TYPE_CHANGED, [])):
             try:
-                item = extract(snapshot, key)
+                newValue = StateDiff.ValueAt(snapshot, path)
+            except Exception:
+                # The snapshot is taken under the same lock as the diff, so a
+                # changed path must be present in it; getting here means the
+                # two disagree and something upstream is wrong. Skip the key.
+                # warning, not debug -- the frozen build's file sink only
+                # keeps INFO and above.
+                logger.warning(
+                    f"{'.'.join(map(str, path))} missing from the export "
+                    "snapshot; skipping it")
+                continue
+            if newValue is None:
+                StateManager.RemoveFilesDict(
+                    filename(path), StateDiff.ValueAt(oldState, path))
+            else:
+                StateManager.CreateFilesDict(filename(path), newValue)
 
-                # Remove "root[" from start and separate keys
-                path = "/".join(key[5:].replace(
-                    "'", "").replace("]", "").replace("/", "_").split("["))
+        for path in diff.get(StateDiff.REMOVED, []):
+            StateManager.RemoveFilesDict(
+                filename(path), StateDiff.ValueAt(oldState, path))
 
-                # logger.info("Added:", path, item)
-
-                StateManager.CreateFilesDict(path, item)
+        for path in diff.get(StateDiff.ADDED, []):
+            try:
+                value = StateDiff.ValueAt(snapshot, path)
+                if value is None and len(path) == 1:
+                    # currentStream, when the stream queue first comes and no
+                    # channel is set: a text source would show "None".
+                    continue
+                StateManager.CreateFilesDict(filename(path), value)
             except Exception:
                 logger.error(traceback.format_exc())
 
@@ -1990,8 +1718,13 @@ class StateManager:
             _RefuseOutsideOut()
             return
 
-        pathdirs = "/".join(path.split("/")[0:-1])
-        os.makedirs("./out/"+pathdirs, exist_ok=True)
+        directory = "./out/" + "/".join(path.split("/")[0:-1])
+        # Looked at first: makedirs tries to create the folder even when it
+        # is there, for every leaf -- up to a fifth of the export. (Leaving
+        # out the files whose value is unchanged gained nothing: telling
+        # which they are costs what writing the few of them does, 2026-12.)
+        if not os.path.isdir(directory):
+            os.makedirs(directory, exist_ok=True)
 
         if type(di) is dict:
             for k, i in di.items():

@@ -3,12 +3,11 @@
 Three behaviour-preserving changes, each pinned here:
 
 1. The delta rows are computed once per save cycle (the size check and the
-   payload used to build `Delta(diff)` twice).
-2. `include_paths` drops keys that sit below another queued key. DeepDiff
-   keeps every path under an included one anyway, so the diff is identical;
-   its per-node filter is linear in the number of include paths, which is
-   what a commit after a set load (a cleared player subtree plus every field
-   written back into it) was paying for.
+   payload used to build them twice), and not at all for a cycle that goes
+   out as a big change.
+2. What a cycle queued but did not change costs no row: a subtree cleared and
+   written back, values set to what they were. (The diff itself is
+   src/core/StateDiff.py since 2026-12, pinned by tests/test_state_diff.py.)
 3. The export no longer runs one thread per save cycle that the *next*
    SaveState joins from the GUI thread. One writer drains a queue in save
    order, and a backlog writes program_state.json once, with the newest
@@ -29,6 +28,7 @@ import orjson
 import pytest
 
 import src.core.StateManager as module
+from src.core import StateDiff
 from src.core.StateManager import StateManager as SM
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -143,321 +143,100 @@ def _recordTextExports(monkeypatch, events):
 
 # ── 1. delta rows computed once ─────────────────────────────────────────
 
-def test_a_save_cycle_builds_the_delta_once(monkeypatch):
+@pytest.fixture
+def published():
+    """What the two state channels told while the test ran: the payloads of
+    state_updated, and "big" for a state_big_change."""
+    told = []
+    channels = SM.observers
+    updated = channels.state_updated.subscribe(told.append)
+    big = channels.state_big_change.subscribe(lambda: told.append("big"))
+    yield told
+    channels.state_updated.unsubscribe(updated)
+    channels.state_big_change.unsubscribe(big)
+
+
+@pytest.fixture
+def rowsBuilt(monkeypatch):
     built = []
-    real = module.Delta
+    real = StateDiff.Rows
 
-    def counting_delta(diff, *args, **kwargs):
-        built.append(diff)
-        return real(diff, *args, **kwargs)
+    def recording(changes):
+        built.append(real(changes))
+        return built[-1]
 
-    monkeypatch.setattr(module, "Delta", counting_delta)
-    payloads = []
-    callback = SM.observers.state_updated.subscribe(payloads.append)
-    try:
-        SM.Set(f"{ROOT}.name", "once")
-    finally:
-        SM.observers.state_updated.unsubscribe(callback)
-
-    assert len(built) == 1, "the delta rows were built more than once"
-    assert len(payloads) == 1
-    # The payload still carries exactly the rows of that one Delta.
-    assert payloads[0]["delta"] == real(
-        built[0], always_include_values=True).to_flat_dicts()
-    assert "once" in str(payloads[0]["delta"])
+    monkeypatch.setattr(StateDiff, "Rows", recording)
+    return built
 
 
-# ── 2. include_paths without redundant descendants ──────────────────────
+def test_a_save_cycle_builds_the_delta_once(rowsBuilt, published):
+    SM.Set(f"{ROOT}.name", "once")
 
-def test_include_paths_drop_keys_below_another_queued_key():
-    p = SM._bracketPath
-    paths = SM._includePaths([
-        p("score.1.team.1.player.1"),
-        p("score.1.team.1.player.1.name"),
-        p("score.1.team.1.player.1.character.1"),
-        p("score.1.team.1.player.1"),        # duplicate
-        p("score.1.team.1.player.10.name"),  # sibling sharing a prefix
-        p("score.1.team.2.teamName"),
-        p("game.name"),
-    ])
-
-    assert sorted(paths) == sorted([
-        p("score.1.team.1.player.1"),
-        p("score.1.team.1.player.10.name"),
-        p("score.1.team.2.teamName"),
-        p("game.name"),
-    ])
+    (rows,), (payload,) = rowsBuilt, published
+    assert payload["delta"] is rows
+    assert "once" in str(rows)
 
 
-def test_include_paths_keep_unrelated_keys_untouched():
-    p = SM._bracketPath
-    keys = [p("a.b"), p("a.bc"), p("a.c.d"), p("x")]
-    assert sorted(SM._includePaths(keys)) == sorted(keys)
-
-
-def test_a_collapsed_diff_publishes_exactly_what_the_raw_keys_would(
-        monkeypatch):
-    """The shape that motivated the change: clear a subtree, write it back."""
-    SM.Set(f"{ROOT}.player", {"name": "Old", "city": "Tokyo",
-                              "character": {"1": {"name": "A", "skin": 0}}})
+@pytest.mark.parametrize("changed, big", [(100, False), (101, True)])
+def test_more_than_a_hundred_rows_are_a_big_change(
+        rowsBuilt, published, changed, big):
+    SM.Set(f"{ROOT}.many", {str(i): 0 for i in range(changed)})
     _join_export()
-
-    seen = []
-    real = module.DeepDiff
-
-    def comparing_diff(t1, t2, **kwargs):
-        collapsed = real(t1, t2, **kwargs)
-        raw = real(t1, t2, **{**kwargs,
-                              "include_paths": list(set(SM.changedKeys))})
-        seen.append((kwargs["include_paths"], collapsed, raw))
-        return collapsed
-
-    monkeypatch.setattr(module, "DeepDiff", comparing_diff)
-    payloads = []
-    callback = SM.observers.state_updated.subscribe(payloads.append)
-    try:
-        with SM.SaveBlock():
-            SM.Unset(f"{ROOT}.player")
-            SM.Set(f"{ROOT}.player.name", "New")
-            SM.Set(f"{ROOT}.player.character.1.name", "B")
-            SM.Set(f"{ROOT}.player.character.1.skin", 3)
-            SM.Set(f"{ROOT}.match", "Final")
-    finally:
-        SM.observers.state_updated.unsubscribe(callback)
-
-    assert len(seen) == 1
-    include_paths, collapsed, raw = seen[0]
-    assert set(include_paths) == {
-        SM._bracketPath(f"{ROOT}.player"), SM._bracketPath(f"{ROOT}.match")}
-    assert collapsed == raw
-    published = str(payloads)
-    assert "New" in published and "Final" in published
-    assert "'city'" in published  # removed by the Unset, still reported
-
-
-# ── 2b. include_paths narrowed to the subtrees that differ ──────────────
-#
-# _narrowPaths drops the queued paths whose old and new values are strictly
-# equal and replaces a changed dict by its changed children. The rows DeepDiff
-# -> Delta make from the narrowed paths must be exactly the rows of the paths
-# _includePaths gives (order, path, value, type).
-
-def _rows(old, new, paths):
-    """The rows SaveState publishes for these include paths."""
-    if not paths:
-        return []
-    diff = module.DeepDiff(old, new, exclude_types=[type(None)],
-                           include_paths=list(paths), verbose_level=2,
-                           zip_ordered_iterables=True)
-    return module.Delta(diff, always_include_values=True).to_flat_dicts()
-
-
-def _board(**player):
-    slot = {"name": "A", "score": 1, "flag": True, "note": "n",
-            "list": [1, 2], "chars": {"1": {"n": "x", "s": 0}}}
-    slot.update(player)
-    return {"b": {"p": slot, "q": {"name": "B", "score": 2}},
-            "other": {"v": 1}}
-
-
-def _keys(*dotted):
-    return SM._includePaths([SM._bracketPath(k) for k in dotted])
-
-
-_SLOT = ("b.p", "b.q", "other")
-
-_NARROW_CASES = {
-    "int -> float": (_board(), _board(score=1.0), _SLOT),
-    "bool -> int": (_board(), _board(flag=1), _SLOT),
-    "nested int -> float": (
-        _board(), _board(chars={"1": {"n": "x", "s": 0.0}}), ("b",)),
-    "value -> None": (_board(), _board(note=None), _SLOT),
-    "None -> value": (_board(note=None), _board(), _SLOT),
-    "key added": (_board(), _board(extra="e"), _SLOT),
-    "key removed": (_board(extra="e"), _board(), _SLOT),
-    "key order only": (
-        _board(),
-        {"b": {"p": dict(reversed(list(_board()["b"]["p"].items()))),
-               "q": {"name": "B", "score": 2}}, "other": {"v": 1}},
-        _SLOT),
-    "list grows": (_board(), _board(list=[1, 2, 3]), _SLOT),
-    "list shrinks": (_board(), _board(list=[1]), _SLOT),
-    "list replaced": (_board(), _board(list=[3, 4]), _SLOT),
-    "list -> tuple": (_board(), _board(list=(1, 2)), _SLOT),
-    "dict -> list": (_board(), _board(chars=[{"n": "x", "s": 0}]), _SLOT),
-    "int keys": (_board(ik={1: "a", "2": "b"}),
-                 _board(ik={1: "c", "2": "b"}), ("b",)),
-    "int key vs str key": (_board(ik={1: "a"}), _board(ik={"1": "a"}),
-                           ("b",)),
-    "a key with a quote": (_board(**{"it's": 1}), _board(**{"it's": 2}),
-                           ("b",)),
-    "a path on neither side": (_board(), _board(name="Z"),
-                               ("b.p", "b.zzz.y", "nowhere")),
-    "a whole board, one leaf changed": (
-        _board(), _board(name="Z"), ("b", "other")),
-    "everything equal": (_board(), _board(), _SLOT),
-    # DeepDiff's threshold_to_diff_deeper: with the unchanged `x` dropped,
-    # none of the keys compared under `A` would be on both sides and the
-    # whole dict would come as one values_changed row.
-    "added keys beside an unchanged one": (
-        {"A": {"x": {"p": 1, "q": 2}}},
-        {"A": {"x": {"p": 1, "q": 2}, "y": 1, "z": 2}},
-        ("A.x", "A.y", "A.z")),
-    "added keys beside an unchanged leaf": (
-        {"A": {"x": 1, "w": {"k": 1}}},
-        {"A": {"x": 1, "w": {"k": 1}, "y": 1, "z": 2}},
-        ("A.x", "A.w", "A.y", "A.z")),
-    "added key beside two unchanged ones": (
-        {"A": {"x": 1, "w": 2, "v": {"k": 1}}},
-        {"A": {"x": 1, "w": 2, "v": {"k": 2}, "y": 1}},
-        ("A.x", "A.w", "A.v", "A.y")),
-    "removed key at the root beside an unchanged one": (
-        {"gone": 1, "kept": {"a": 1}}, {"kept": {"a": 1}},
-        ("gone", "kept")),
-    "type change beside an unchanged sibling": (
-        {"A": {"x": 1, "t": {"a": 1}}}, {"A": {"x": 1, "t": [1]}},
-        ("A.x", "A.t")),
-}
-
-
-@pytest.mark.parametrize("name", sorted(_NARROW_CASES))
-def test_narrowed_paths_publish_exactly_the_rows_of_the_queued_paths(name):
-    old, new, dotted = _NARROW_CASES[name]
-    paths = _keys(*dotted)
-    narrowed = SM._narrowPaths(paths, old, new)
-
-    assert narrowed == sorted(set(narrowed))
-    for i, path in enumerate(narrowed):
-        assert not any(other.startswith(path + "[")
-                       for other in narrowed[i + 1:]), narrowed
-    assert _rows(old, new, narrowed) == _rows(old, new, paths)
-
-
-def test_narrowing_drops_equal_subtrees_and_keeps_only_changed_leaves():
-    narrowed = SM._narrowPaths(
-        _keys(*_SLOT), _board(), _board(score=1.0))
-    assert narrowed == ["root['b']['p']['score']"]
-
-    narrowed = SM._narrowPaths(
-        _keys("b", "other"), _board(),
-        _board(chars={"1": {"n": "x", "s": 3}}))
-    assert narrowed == ["root['b']['p']['chars']['1']['s']"]
-
-    assert SM._narrowPaths(_keys(*_SLOT), _board(), _board()) == []
-
-
-def test_narrowing_stops_at_keys_deepdiff_could_render_differently():
-    old = _board(**{"it's": 1})
-    new = _board(**{"it's": 2})
-    # p holds a key with a quote: p stays whole, the unchanged q goes.
-    assert SM._narrowPaths(_keys("b"), old, new) == ["root['b']['p']"]
-
-    old = _board(ik={1: "a"})
-    new = _board(ik={1: "b"})
-    assert SM._narrowPaths(_keys("b"), old, new) == ["root['b']['p']['ik']"]
-
-
-def test_narrowing_keeps_every_key_compared_beside_an_added_one():
-    old, new, dotted = _NARROW_CASES["added keys beside an unchanged one"]
-    paths = _keys(*dotted)
-    # Dropping x would turn two dictionary_item_added rows into one
-    # values_changed row for A.
-    assert SM._narrowPaths(paths, old, new) == paths
-    assert [row["action"] for row in _rows(old, new, paths)] == [
-        "dictionary_item_added", "dictionary_item_added"]
-
-
-def test_a_path_not_in_bracket_form_leaves_all_paths_as_they_are():
-    paths = ["root['b']['q']", "root['b'][\"it's\"]"]
-    assert SM._narrowPaths(paths, _board(), _board()) == paths
-
-
-def test_too_many_narrowed_paths_fall_back_to_the_queued_ones():
-    old = {"big": {str(i): 0 for i in range(10)}}
-    new = {"big": {str(i): 1 for i in range(10)}}
-    paths = _keys("big")
-    assert SM._narrowPaths(paths, old, new, limit=4) == paths
-    assert len(SM._narrowPaths(paths, old, new, limit=64)) == 10
-    assert _rows(old, new, SM._narrowPaths(paths, old, new, limit=4)) == \
-        _rows(old, new, SM._narrowPaths(paths, old, new, limit=64))
-
-
-def test_strict_equality_tells_apart_what_deepdiff_might():
-    eq = SM._strictlyEqual
-    assert eq({"a": [1, {"b": "c"}]}, {"a": [1, {"b": "c"}]})
-    assert not eq(1, 1.0)
-    assert not eq(True, 1)
-    assert not eq([1], (1,))
-    assert not eq({"a": [1]}, {"a": [1.0]})
-    assert not eq({"a": 1, "b": 2}, {"b": 2, "a": 1})
-    assert not eq({1: "a"}, {True: "a"})
-    assert not eq(float("nan"), float("nan"))
-    nan = float("nan")
-    assert eq(nan, nan)
-
-
-def test_a_save_of_equal_values_runs_no_diff_and_publishes_nothing(
-        monkeypatch):
-    SM.Set(f"{ROOT}.slot", {"name": "Same", "chars": {"1": {"s": 0}}})
-    _join_export()
+    del rowsBuilt[:], published[:]
     revision = SM.revision
 
-    calls = []
-    real = module.DeepDiff
+    SM.Set(f"{ROOT}.many", {str(i): 1 for i in range(changed)})
 
-    def counting(*args, **kwargs):
-        calls.append(kwargs.get("include_paths"))
-        return real(*args, **kwargs)
-
-    monkeypatch.setattr(module, "DeepDiff", counting)
-    payloads = []
-    callback = SM.observers.state_updated.subscribe(payloads.append)
-    try:
-        with SM.SaveBlock():
-            SM.Set(f"{ROOT}.slot.name", "Same")
-            SM.Set(f"{ROOT}.slot.chars", {"1": {"s": 0}})
-    finally:
-        SM.observers.state_updated.unsubscribe(callback)
-
-    assert calls == []
-    assert SM.revision == revision
-    assert payloads == []
-    assert SM.changedKeys == []
+    assert SM.revision == revision + 1
+    if big:
+        assert published == ["big"]
+        assert rowsBuilt == [], "rows nobody is sent were built"
+    else:
+        (payload,) = published
+        assert len(payload["delta"]) == changed
 
 
-def test_a_written_back_subtree_diffs_only_its_changed_leaf(monkeypatch):
-    SM.Set(f"{ROOT}.slot", {"name": "Old", "city": "Tokyo",
-                            "chars": {"1": {"n": "A", "s": 0}}})
+# ── 2. what did not change is no row ────────────────────────────────────
+
+def test_a_subtree_cleared_and_written_back_publishes_what_differs(published):
+    """The shape of a set load: clear a player, write it back."""
+    SM.Set(f"{ROOT}.player", {"name": "Old", "city": "Tokyo", "age": 1,
+                              "character": {"1": {"name": "A", "skin": 0}}})
     _join_export()
+    del published[:]
 
-    seen = []
-    real = module.DeepDiff
+    with SM.SaveBlock():
+        SM.Unset(f"{ROOT}.player")
+        SM.Set(f"{ROOT}.player.name", "New")
+        SM.Set(f"{ROOT}.player.age", 1)
+        SM.Set(f"{ROOT}.player.character.1.name", "A")
+        SM.Set(f"{ROOT}.player.character.1.skin", 3)
+        SM.Set(f"{ROOT}.match", "Final")
 
-    def comparing(t1, t2, **kwargs):
-        narrowed = real(t1, t2, **kwargs)
-        raw = real(t1, t2, **{**kwargs, "include_paths": SM._includePaths(
-            SM.changedKeys)})
-        seen.append((kwargs["include_paths"], narrowed, raw))
-        return narrowed
+    (payload,) = published
+    assert [(row["action"], row["path"][1:], row["value"])
+            for row in payload["delta"]] == [
+        ("dictionary_item_added", ["match"], "Final"),
+        ("dictionary_item_removed", ["player", "city"], "Tokyo"),
+        ("values_changed", ["player", "name"], "New"),
+        ("values_changed", ["player", "character", "1", "skin"], 3)]
 
-    monkeypatch.setattr(module, "DeepDiff", comparing)
-    payloads = []
-    callback = SM.observers.state_updated.subscribe(payloads.append)
-    try:
-        with SM.SaveBlock():
-            SM.Set(f"{ROOT}.slot", {"name": "Old", "city": "Tokyo",
-                                    "chars": {"1": {"n": "A", "s": 2}}})
-            SM.Set(f"{ROOT}.slot.name", "Old")
-    finally:
-        SM.observers.state_updated.unsubscribe(callback)
 
-    assert len(seen) == 1
-    include_paths, narrowed, raw = seen[0]
-    assert include_paths == [f"root['{ROOT}']['slot']['chars']['1']['s']"]
-    assert narrowed == raw
-    assert len(payloads) == 1
-    assert [row["path"] for row in payloads[0]["delta"]] == [
-        [ROOT, "slot", "chars", "1", "s"]]
+def test_a_save_of_equal_values_publishes_nothing(published):
+    SM.Set(f"{ROOT}.slot", {"name": "Same", "chars": {"1": {"s": 0}}})
+    _join_export()
+    del published[:]
+    revision = SM.revision
+    saved = SM.lastSavedState
+
+    with SM.SaveBlock():
+        SM.Set(f"{ROOT}.slot.name", "Same")
+        SM.Set(f"{ROOT}.slot.chars", {"1": {"s": 0}})
+
+    assert SM.revision == revision
+    assert published == []
+    assert SM.changedKeys == []
+    assert SM.lastSavedState is saved, "a snapshot was taken for no change"
 
 
 # ── 3. export writer ────────────────────────────────────────────────────

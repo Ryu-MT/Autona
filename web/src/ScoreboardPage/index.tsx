@@ -12,6 +12,7 @@ import {Header} from "./Header";
 import {ReduxState} from "../redux/store"
 import {useDispatch, useSelector} from "react-redux";
 import {autonaStateSlice} from "../redux/autonaState";
+import {useFreshPlayers} from "../playerDb";
 import websocketInit from "./websocketInit";
 import {apiPost} from "../api";
 import {FeedbackProvider, useApiAction} from "./Feedback";
@@ -23,6 +24,14 @@ import ScoreControlBar from "./ScoreControlBar";
 // scoreboardNumber selects which board this page edits: 1 = SCORE (1v1),
 // 2 = TEAM (team mode). Routed via `/scoreboard` (default 1) and `/team`
 // (2) in index.js. Defaults to 1 for backward compatibility.
+
+// The player database, always current here: a card's characters are sent with
+// its mains (Player.jsx), not only offered as candidates. On its own, so that
+// a request's comings and goings do not draw the page again.
+function FreshPlayers() {
+    useFreshPlayers(true);
+    return null;
+}
 
 /**
  * Main page for the scoreboard. This whole contraption is powered by Autona's python-side
@@ -124,6 +133,7 @@ function ScoreboardPageInner(props: any) {
             }}
         >
             <ConnectionBanner />
+            <FreshPlayers />
             {body}
             {!loading && (
                 <ScoreControlBar

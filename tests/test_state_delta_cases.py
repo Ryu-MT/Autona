@@ -8,7 +8,7 @@ turn the case's first state into its last. A case of more than two states is
 several revisions: the web server joins them in one message, without a mark of
 where one ends (AutonaWebServer.on_program_state_update).
 
-Regenerating the rows after a change of the diff's options is meant to be seen
+Regenerating the rows after a change of StateDiff is meant to be seen
 in a review: a failure below prints what is published now.
 """
 import json
@@ -32,8 +32,9 @@ HANDLED_ACTIONS = {
     "dictionary_item_added", "dictionary_item_removed",
     "iterable_item_added", "iterable_item_removed",
 }
-# DeepDiff's Delta leaves a value out when it thinks it can be derived, and the
-# flat rows say this in its place.
+# What a row says in a field that has no value for its action. The value itself
+# is always there (deepdiff's Delta left one out when it thought it could be
+# derived).
 NO_VALUE = "unknown___"
 _ORIGINAL_CWD = os.getcwd()
 
@@ -83,7 +84,7 @@ def test_a_client_has_an_answer_for_every_row(case):
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case["name"])
 def test_only_the_tail_of_a_list_comes_and_goes_within_a_revision(case):
     """Why a client can apply the rows one by one, whatever was joined with
-    them: a list is compared position by position (zip_ordered_iterables), so
+    them: a list is compared position by position (StateDiff.Compare), so
     nothing moves along. A row of a list's element names the place it had or
     has, and no place before it changes length."""
     if len(case["states"]) != 2:

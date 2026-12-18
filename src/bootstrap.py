@@ -206,7 +206,7 @@ def bootstrap_core(headless=False):
     # The Qt relay is attached right away, in this stage, because both shells
     # need it: every change the DB announces becomes SetupModel(), i.e.
     # db_updated on the GUI thread, which is what the web server's player DB
-    # push listens to (wire_web_server) -- the StateManagerBridge
+    # notice listens to (wire_web_server) -- the StateManagerBridge
     # arrangement. The relay is QtCore only (a QObject signal marshalled
     # through the GUI executor, which the shells start before LoadDB). Before
     # the emit it normalises the selected game's mains (PlayerDB
@@ -530,13 +530,13 @@ def bootstrap_core(headless=False):
     AssetPackService.instance.scan = GameLoader.instance.Scan
 
     # The player DB's refresh follows a game load: SetupModel normalises the
-    # loaded game's mains (PlayerDB.NormaliseMains) and pushes the DB
+    # loaded game's mains (PlayerDB.NormaliseMains) and tells the change
     # (db_updated), on the main thread (gui_thread_async), queued behind
     # the load's delta: the bridge's game_loaded is emitted on the loader's
     # thread. ORDER CONSTRAINT: connected before the web server's push
     # (bootstrap.wire_web_server, the shells' later), which ran after it on
     # the shells' announcement too; and before a shell starts the loader,
-    # so the first load normalises and pushes as every later one does.
+    # so the first load normalises and tells as every later one does.
     # (The adapter's onLoad / HeadlessGames' gameChanged until ADR-005
     # S-final SF-6c; bootstrap_gui() connected the desktop's, inside the
     # load's board operation and save cycle.)
@@ -1260,11 +1260,13 @@ def wire_web_server(webserver):
       shells' onLoadAssets / gamesScanned until SF-6c) ->
       webserver.on_games_change: the `games_changed` notice, GET
       /api/v1/games may answer otherwise (ADR-005 S-final SF-3a).
-    - AutonaPlayerDB.signals.db_updated -> webserver.ws_playerdb: the player
-      DB to the connections allowed to read it.
+    - AutonaPlayerDB.signals.db_updated -> webserver.on_playerdb_change: the
+      `playerdb_changed` notice to the connections allowed to read the
+      player DB, which they ask for when they need it.
 
     Connected after the server exists, i.e. after LoadDB(): nothing is lost,
-    clients pull all three on (re)connect. Was the window's alone until
+    clients pull the first two on (re)connect, and take the player DB they
+    had for an old one (web/src/playerDb.ts). Was the window's alone until
     ADR-005 S3c.
     """
     from .AutonaPlayerDB import AutonaPlayerDB
@@ -1273,4 +1275,4 @@ def wire_web_server(webserver):
     bridge = StateManagerBridge.instance
     bridge.game_loaded.connect(webserver.ws_game_changed)
     bridge.games_scanned.connect(webserver.on_games_change)
-    AutonaPlayerDB.signals.db_updated.connect(webserver.ws_playerdb)
+    AutonaPlayerDB.signals.db_updated.connect(webserver.on_playerdb_change)

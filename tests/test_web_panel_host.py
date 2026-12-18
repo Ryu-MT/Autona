@@ -78,6 +78,7 @@ from src.Helpers.AutonaLocaleHelper import AutonaLocaleHelper
 from src.core import WebAccess
 from src.core.ShellPicks import ShellPicks
 from src.core.SettingsManager import SettingsManager
+from tests.conftest import PAGE_WAIT_SECS
 
 ACTIVE = QWebEnginePage.LifecycleState.Active
 FROZEN = QWebEnginePage.LifecycleState.Frozen
@@ -111,12 +112,10 @@ window.autonaPanelShell = {
 </script></body></html>"""
 
 
-# How long a page gets for what a test waits for. It only decides how long a
-# failing test takes: the wait ends as soon as the page has done it, and on a
-# machine busy with other work a page's load takes many times what it does
+# On a machine busy with other work a page's load takes many times what it does
 # otherwise: Chromium runs a hidden page's renderer at background priority, and
 # under the parallel test runner one load of this small page took 5-12 s.
-WAIT_SECS = 60.0
+WAIT_SECS = PAGE_WAIT_SECS
 
 
 def _waitUntil(predicate, timeout=WAIT_SECS):

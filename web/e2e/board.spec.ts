@@ -159,16 +159,19 @@ test("a Designer project is listed and previewed, with the shared runtime", asyn
     await expect(shown.locator("#composer-error")).toBeEmpty();
 });
 
-test("a preview whose library and dictionary fail to load once still starts", async ({page}) => {
+test("a preview whose library fails to load once still starts, without the dictionary", async ({page}) => {
     // A request of the overlay's that fails at the network level (it happened on
     // the CI runner): the layout harness (layout/include/globals.js) tries it
-    // again. Before, the failed script's error event and the dictionary
-    // request's ProgressEvent were left as the overlay's uncaught rejection --
-    // the page errors "Event" / "ProgressEvent" -- and the overlay never started.
-    const failOnce = new Set([
-        "/layout/include/gsap.min.js",
-        "/layout/include/kuromoji/base.dat.gz",
-    ]);
+    // again. Before, the failed script's error event was left as the overlay's
+    // uncaught rejection -- the page error "Event" -- and the overlay never
+    // started. The Japanese dictionary's own retry: commentary.spec.ts.
+    const failOnce = new Set(["/layout/include/gsap.min.js"]);
+    const dictionary: string[] = [];
+    page.on("request", (sent) => {
+        if (sent.url().includes("/include/kuromoji/")) {
+            dictionary.push(sent.url());
+        }
+    });
     // After keepLocal's route, so this one answers first; once failed, a request
     // goes on to keepLocal's.
     await page.route((url) => failOnce.has(url.pathname), async (route) => {
@@ -179,13 +182,12 @@ test("a preview whose library and dictionary fail to load once still starts", as
     await expect(designSelect(page)).toHaveText("Crew Battle");
 
     await expect.poll(() => failOnce.size).toBe(0);
-    // Started: the layout shows itself (its body is hidden until then), with the
-    // Japanese reading on (the dictionary was read on its next try).
+    // Started: the layout shows itself (its body is hidden until then).
     const body = page.frameLocator('iframe[title="Preview"]').locator("body");
     await expect(body).toHaveCSS("opacity", "1");
-    expect(await body.evaluate((element) =>
-        (element.ownerDocument.defaultView as Window & {kuroshiro?: unknown})
-            .kuroshiro != null)).toBe(true);
+    // This layout shows no reading, so it never reads the dictionary: unpacking
+    // it held the page up for most of a second each time it was opened.
+    expect(dictionary).toEqual([]);
 });
 
 test("the preview stays in a short, wide window, the frame's size with it", async ({page}) => {

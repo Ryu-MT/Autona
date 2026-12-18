@@ -2556,7 +2556,7 @@ class StartGGDataProvider(TournamentDataProvider):
 
             # Announce (model rebuild, db_updated) once for the whole fetch,
             # with the entrants already core's: a page that re-reads on the
-            # `playerdb` push this makes reads them (GET
+            # `playerdb_changed` notice this makes reads them (GET
             # /api/v1/players/entrants, ADR-005 S4m).
             PlayerDB.instance.NotifyChanged()
         except Exception:

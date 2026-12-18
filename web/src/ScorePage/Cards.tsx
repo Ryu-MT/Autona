@@ -29,6 +29,7 @@ import {
 } from "@mui/icons-material";
 import i18n from "../i18n/config";
 import {AutonaPlayerDbEntry} from "../backendDataTypes";
+import {useFreshPlayers} from "../playerDb";
 import {filterPlayers, playerLabel} from "../playerFilter";
 import {apiErrorStatus} from "../api";
 import {getWithRetry} from "../PanelShell/requests";
@@ -253,6 +254,8 @@ function NameField({label, value, send, players, onPick}: {
     onPick: (player: AutonaPlayerDbEntry) => Promise<unknown>;
 }) {
     const {pick, replace, ...field} = useStateField(value, send);
+    const [focused, setFocused] = React.useState(false);
+    useFreshPlayers(focused);
     // How the candidate Enter would take got highlighted: only one the
     // keyboard moved to is taken (the mouse highlights whatever it passes
     // over). A click still picks.
@@ -297,8 +300,14 @@ function NameField({label, value, send, players, onPick}: {
                     label={label}
                     slotProps={{htmlInput: {...params.inputProps,
                                             maxLength: LINE_MAX}}}
-                    onFocus={field.onFocus}
-                    onBlur={field.onBlur}
+                    onFocus={() => {
+                        setFocused(true);
+                        field.onFocus();
+                    }}
+                    onBlur={() => {
+                        setFocused(false);
+                        field.onBlur();
+                    }}
                     onCompositionStart={field.onCompositionStart}
                     onCompositionEnd={field.onCompositionEnd}
                 />

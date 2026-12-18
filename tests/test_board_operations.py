@@ -1118,7 +1118,7 @@ ATOMIC_RESET_BEST_OF_CHANGES = {
 #   records the key). With the texts unchanged it writes nothing now.
 # - The pre-pass's "follow a set without keeping mains": one
 #   `values_changed` row for the whole board where the recording has a row
-#   per field, with the same state. DeepDiff (8.x, threshold_to_diff_deeper
+#   per field, with the same state. The diff (StateDiff._REPLACED_BELOW,
 #   0.33) reports a dict as replaced when fewer than a third of the keys the
 #   cycle diffs at that level were in the last published state. The follow
 #   diffs auto_update, set_id, station and team there and only team was

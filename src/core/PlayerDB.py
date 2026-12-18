@@ -17,7 +17,7 @@ What changed in the move, and what did not:
   GetPlayerFromTag / TournamentPlayers; NormaliseMains, which rewrites
   mains in place, holds `lock` for its whole walk. What leaves
   the process (TournamentPlayers: the web server's /playerdb and its
-  Socket.IO push) is a deep copy taken under the lock, so serialising it
+  Socket.IO answer) is a deep copy taken under the lock, so serialising it
   never races a writer.
 - Changes are announced on `changed` (an ObserverChannel: several
   subscribers, synchronous, each one's exception isolated), always *outside*
@@ -842,7 +842,7 @@ class PlayerDB:
         player cards: ADR-005 S4ac-3 / S4ad).
 
         For use outside the process (the web server's /playerdb and its
-        Socket.IO push): a deep copy, players and all, serialised under the
+        Socket.IO answer): a deep copy, players and all, serialised under the
         lock (one packb) and unpacked outside it, so serialising it cannot
         race the entrants worker or NormaliseMains, both of which change
         player dicts (and their mains lists) in place. Key order is kept, so

@@ -582,10 +582,10 @@ def SetId(setId):
 def get_playerdb():
     # Same rule as the desktop name completers: only the loaded
     # tournament's entrants when one is loaded, the whole DB otherwise.
-    # Clients receive this on (re)connect and on every db_updated. A deep
-    # copy taken under the DB's lock: the entrants worker and the model
-    # build change player dicts in place, and this is serialised (Flask /
-    # Socket.IO) after the lock is released.
+    # A page asks for it when it needs the list (`playerdb_changed` tells it
+    # that the one it has is old). A deep copy taken under the DB's lock: the
+    # entrants worker and the model build change player dicts in place, and
+    # this is serialised (Flask / Socket.IO) after the lock is released.
     return PlayerDB.instance.TournamentPlayers()
 
 

@@ -1,6 +1,6 @@
 /**
- * This module contains data-modification functions for working with diffs generated via
- * the python DeepDiff library. The idea is that we have fairly heavily nested state
+ * This module contains data-modification functions for working with the diffs python-side
+ * publishes (src/core/StateDiff.py). The idea is that we have fairly heavily nested state
  * python-side, and we will be transmitted diffs as that state changes, to allow us to
  * avoid having to receive the entire state from the StateManager every time the state changes.
  *
@@ -13,13 +13,9 @@
  * recording mock used for unit tests. Once you modify the draft object, immer
  * will create a new object that shares memory with the old object where possible.
  *
- * It's worth mentioning that we depend on using the **Delta** portion of python's DeepDiff library.
- * using the deltas makes it specify every changed scalar rather than grouping things into
- * objects that get added, which complicates things dramatically when trying to batch updates.
- *
  * Every row is applied on its own: the server joins the rows of several revisions in one message,
  * with no mark of where one ends, so nothing can be sorted or grouped here. What makes that
- * possible is on the python side (StateManager.SaveState, pinned with this file by
+ * possible is on the python side (StateDiff.Compare, pinned with this file by
  * stateDelta.cases.json): a list is compared place by place, so the rows of one are about the
  * values at their places and about its tail.
  */

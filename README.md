@@ -33,7 +33,7 @@
 | デスクトップ GUI | Python 3.12 / PySide6 (qtpy) |
 | Web UI | React 19 / TypeScript / Redux Toolkit / MUI 7 |
 | リアルタイム通信 | Flask-SocketIO / Socket.IO Client |
-| 状態管理 | StateManager（独自）+ deepdiff によるデルタ同期 |
+| 状態管理 | StateManager（独自）によるデルタ同期 |
 | ビルド | PyInstaller（exe） / react-scripts（Web UI） |
 | データソース | Start.gg API |
 | 配信オーバーレイ | HTML/CSS/JS（gsap, jquery） |
@@ -130,7 +130,7 @@ scripts/gen_release.ps1
 ### 状態管理フロー
 
 1. **StateManager** がアプリ全体の状態を nested dict で保持
-2. 状態変更時に **deepdiff** でデルタを算出
+2. 状態変更時に `src/core/StateDiff.py` でデルタを算出
 3. デルタを **WebSocket** でブラウザ（Web UI）にプッシュ
 4. 同時に `out/program_state.json` + 個別テキストファイルにエクスポート
 5. 配信オーバーレイ（HTML）が `out/` のファイルを読み取って表示更新

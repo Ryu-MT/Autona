@@ -41,6 +41,22 @@ SRC_ROOT = PROJECT_ROOT / "src"
 # whole suite against the GPL binding the app must never ship with.
 os.environ["QT_API"] = "pyside6"
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+# Nor does a page use the GPU, as on the CI runner. On the offscreen platform
+# Chromium finds its picture still in use, loses its drawing context and goes
+# on without one; on a busy machine that ended the whole pytest process
+# (0x80000003), with no test to blame. The app's own platform does not do this:
+# the second name tells tests/test_render_platform.py, which draws there in
+# processes of its own, that the first is ours to take back.
+if "QTWEBENGINE_CHROMIUM_FLAGS" not in os.environ:
+    os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = "--disable-gpu"
+    os.environ["AUTONA_TEST_GPU_OFF"] = "1"
+
+# How long a page gets for what a test waits for. It only decides how long a
+# failing test takes: the wait ends as soon as the page has done it. Well over a
+# minute: Windows has been seen to hold new render processes for about sixty
+# seconds before they ran at all -- three pytest processes' at once, let go
+# together -- and a limit of just that long failed a test with nothing wrong.
+PAGE_WAIT_SECS = 180.0
 
 
 # ── The real installation is off limits ──────────────────────────────────

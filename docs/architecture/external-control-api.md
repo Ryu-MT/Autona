@@ -152,7 +152,8 @@
 - 接続時・`program_state` 要求 → 全量 `{revision, state}`
 - `program_state_update` → `{revision, first_revision, delta}`（旧名 `delta_index` も付く）。複数の revision が結合されうるので、区間 `[first_revision, revision]` が「前回の revision + 1」を含むかを検査し、含まなければ全量を再取得する。reconnect でも全量を取り直す。規約と間隔は Design.md §3.2.3
 - ゲームの切り替えは、delta の後に全量（`program_state`、続いて `characters`）が届く。全量の revision は中身と一致する
-- 値を運ばない通知（読み手は通知の**後**に始めた GET の答えだけを使う）: `scoreboard_pending`（未反映の編集。`GET .../pending`）・`scoreboard_follow`（追従。`GET .../follow`）・`battle_format`（`GET /battle-format`）・`games_changed`（`GET /games`・`GET /assets/packs`）
+- 値を運ばない通知（読み手は通知の**後**に始めた GET の答えだけを使う）: `scoreboard_pending`（未反映の編集。`GET .../pending`）・`scoreboard_follow`（追従。`GET .../follow`）・`battle_format`（`GET /battle-format`）・`games_changed`（`GET /games`・`GET /assets/packs`）・`playerdb_changed`（選手 DB。`GET /players`・`GET /players/entrants`・Socket.IO の `playerdb` 要求。`PLAYERDB` を読める接続にだけ届く）
+- 選手 DB の全件は `playerdb` を要求した接続にだけ返す（変更のたびに全件を送ることはしない）
 - 値を運ぶ通知: `status`（`{revision, jobs}`。アプリの実行中の仕事。接続直後に 1 回届く。`GET /status` と同じ）
 - 書き込み可かは接続時に決まる（LAN はトークン付きで接続する）。トークンを再発行すると、古いトークンで入った接続の書き込みイベントは `401` の ack で断られる。接続と state の配信は続く。
 

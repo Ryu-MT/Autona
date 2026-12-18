@@ -35,6 +35,11 @@ jest.mock("../websocketConnection", () => {
     const socket = {
         connected: false,
         emit: jest.fn(),
+        // What was asked for with an answer expected (playerDb.ts).
+        asks: [],
+        timeout: () => ({emit: (event) => {
+            socket.asks.push(event);
+        }}),
         handlers,
         // Not jest.fn: CRA resets mocks' implementations before each test.
         on: (event, handler) => {
@@ -1104,6 +1109,22 @@ test("a name candidate picked loads its record by key", async () => {
     expect(writes("PATCH", `${BOARD}/1/teams/1/players/1/fields`)).toEqual([]);
 });
 
+test("a changed player database is read when a name field gets the focus", async () => {
+    const {asks} = socketConnection.instance();
+    asks.length = 0;
+    loadPlayerDb();
+    await renderPage();
+    act(() => {
+        autonaStore.dispatch(autonaPlayersSlice.actions.changed());
+    });
+    await settle();
+    fireEvent.focus(sponsorField(1));
+    expect(asks).toEqual([]);
+
+    fireEvent.focus(tagField(1));
+    expect(asks).toEqual(["playerdb"]);
+});
+
 test("after a swap the load names the set's team", async () => {
     loadPlayerDb();
     server.swapped = true;
@@ -1725,6 +1746,36 @@ test("a post after the board changed reads the text again first", async () => {
     expect(window.open).toHaveBeenCalledWith(...POSTED("post Newer"));
 });
 
+test("the post's text is read again after the player database changed", async () => {
+    await renderPage();
+    await postRead();
+    const before = reads(`${BOARD}/1/post`);
+    act(() => {
+        autonaStore.dispatch(autonaPlayersSlice.actions.changed());
+    });
+    await postRead();
+    expect(reads(`${BOARD}/1/post`)).toBe(before + 1);
+});
+
+test("a post after the player database changed reads the text again first", async () => {
+    await renderPage();
+    await postRead();
+    const before = reads(`${BOARD}/1/post`);
+    // The handles are the database's.
+    server.post[1] = {text: "post @newer", missing: []};
+    act(() => {
+        autonaStore.dispatch(autonaPlayersSlice.actions.changed());
+    });
+
+    fireEvent.click(button("score_post"));
+    expect(window.open).not.toHaveBeenCalled();
+    await settle();
+    await settle();
+    expect(reads(`${BOARD}/1/post`)).toBe(before + 1);
+    fireEvent.click(button("score_post"));
+    expect(window.open).toHaveBeenCalledWith(...POSTED("post @newer"));
+});
+
 test("a click while the post's thumbnail is made is dropped", async () => {
     await renderPage();
     await postRead();
@@ -1854,17 +1905,22 @@ async function closeDialog(dialog) {
     await settle(1000);
 }
 
+// `hidden: true` in what follows: the dialog was found as a visible one
+// (openSets, openStations), and without it each cell and button asks every
+// element above it for its style. That was most of these tests' time, and on
+// a busy machine it took them past the limit.
 function tableRows(dialog) {
-    return within(within(dialog).getByRole("table")).getAllByRole("row").slice(1);
+    return within(within(dialog).getByRole("table", {hidden: true}))
+        .getAllByRole("row", {hidden: true}).slice(1);
 }
 
 function cellsOf(dialog) {
     return tableRows(dialog).map((row) =>
-        within(row).getAllByRole("cell").map((cell) => cell.textContent));
+        within(row).getAllByRole("cell", {hidden: true}).map((cell) => cell.textContent));
 }
 
 function rowWith(dialog, text) {
-    return tableRows(dialog).find((row) => within(row).getAllByRole("cell")
+    return tableRows(dialog).find((row) => within(row).getAllByRole("cell", {hidden: true})
         .some((cell) => cell.textContent === text));
 }
 
@@ -1873,7 +1929,7 @@ function statusOf(dialog) {
 }
 
 function inDialog(dialog, role, key, options) {
-    return within(dialog).getByRole(role, {name: i18n.t(key, options)});
+    return within(dialog).getByRole(role, {name: i18n.t(key, options), hidden: true});
 }
 
 async function pickPhase(dialog, name) {

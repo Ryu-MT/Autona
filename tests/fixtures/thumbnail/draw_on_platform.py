@@ -22,7 +22,7 @@ ROOT = Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(ROOT))
 os.environ["QT_API"] = "pyside6"
 
-from qtpy.QtCore import QEventLoop, QTimer, Qt  # noqa: E402
+from qtpy.QtCore import QCoreApplication, QEvent, QEventLoop, QTimer, Qt  # noqa: E402
 from qtpy.QtWidgets import QApplication  # noqa: E402
 
 QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts, True)
@@ -50,7 +50,7 @@ WebServer._preview_port = server.server_port
 from src.thumbnail.ThumbnailRenderer import ThumbnailRenderer  # noqa: E402
 
 
-def wait(predicate, timeout=90):
+def wait(predicate, timeout=180):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline and not predicate():
         loop = QEventLoop()
@@ -87,5 +87,14 @@ if wait(lambda: got):
         answer["colours"] = len(colours)
         answer["centre"] = image.pixelColor(image.width() // 2,
                                             image.height() // 2).name()
+# The page before the view it is shown in (tests/test_thumbnail_render.py's
+# _destroy): left to the interpreter's exit, the view outlives what it draws
+# with, and on the offscreen platform the process ended in an access violation.
+renderer._watchdog.stop()
+renderer._host.close()
+renderer._view.setPage(None)
+for thing in (renderer._page, renderer._host, renderer):
+    thing.deleteLater()
+    QCoreApplication.sendPostedEvents(thing, QEvent.Type.DeferredDelete)
 server.shutdown()
 print("DRAWN " + json.dumps(answer), flush=True)

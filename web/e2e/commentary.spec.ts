@@ -78,6 +78,54 @@ test("a caster typed in and shown appears on the overlay", async ({page, context
     await expect(overlay.locator(".caster-card .team")).toHaveText("E2E Team");
 });
 
+test("the Japanese dictionary is read only for a reading that is switched on, and again if it fails", async ({page, request}) => {
+    const show = async (number: string, name: string) => {
+        const response = await request.patch(
+            serverUrl(`/api/v1/commentary/${number}`),
+            {data: {name, display: true}});
+        expect(response.ok()).toBe(true);
+    };
+    // One file of the dictionary fails once at the network level. Before the
+    // retry its ProgressEvent was left as the overlay's uncaught rejection.
+    let failed = false;
+    const dictionary: string[] = [];
+    page.on("request", (sent) => {
+        if (sent.url().includes("/include/kuromoji/")) {
+            dictionary.push(sent.url());
+        }
+    });
+    await page.route((url) => !failed
+        && url.pathname === "/layout/include/kuromoji/base.dat.gz", async (route) => {
+        failed = true;
+        await route.abort("connectionreset");
+    });
+
+    const preview = page.frameLocator('iframe[title="Preview"]');
+    const names = preview.locator(".caster-card .name");
+
+    // As shipped (layout/settings.json) the reading is off: nothing to read it for.
+    await show("1", "たろう");
+    await page.goto(serverUrl("/web/commentary"));
+    await expect(names).toHaveText(["たろう"]);
+    await expect(preview.locator("body")).toHaveCSS("opacity", "1");
+    expect(dictionary).toEqual([]);
+
+    // Switched on: not for a name in Latin letters, then for the first Japanese
+    // one, which comes while the overlay is shown.
+    await page.route((url) => url.pathname === "/layout/settings.json", (route) =>
+        route.fulfill({json: {japanese_transcription: {enabled: true}}}));
+    await show("1", "Aya");
+    await page.reload();
+    await expect(names).toHaveText(["Aya"]);
+    await expect(preview.locator("body")).toHaveCSS("opacity", "1");
+    expect(dictionary).toEqual([]);
+
+    await show("2", "たろう");
+    await expect(names).toHaveText(["Aya", /^たろう\s*tarou$/i]);
+    expect(failed).toBe(true);
+    expect(dictionary.length).toBeGreaterThan(12);
+});
+
 test("display settings compact the list without losing caster data", async ({page, request}) => {
     await request.patch(serverUrl("/api/v1/commentary/1"), {data: {
         name: "Aya", team: "E2E Team", role: "Host", icon: "mic",

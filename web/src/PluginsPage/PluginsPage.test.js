@@ -450,7 +450,7 @@ describe("following a run", () => {
         const read = jest.spyOn(api, "run");
         await openWebhook(api);
         await screen.findByTestId("plugin-run-progress");
-        await screen.findByTestId("plugin-run-view", {}, {timeout: 4000});
+        await screen.findByTestId("plugin-run-view");
         const after = read.mock.calls.length;
         await act(async () => {
             await sleep(1300);
@@ -489,7 +489,7 @@ describe("following a run", () => {
                  .mockRejectedValue(refused(500));
              await openWebhook(api);
              const lost = await screen.findByTestId(
-                 "plugin-run-lost", {}, {timeout: 8000});
+                 "plugin-run-lost");
              expect(lost.textContent).toContain("can no longer be read");
              expect(read).toHaveBeenCalledTimes(5);
              expect(screen.getByTestId("plugin-run-export_log")).toBeEnabled();
@@ -507,8 +507,7 @@ describe("following a run", () => {
              jest.spyOn(api, "run").mockResolvedValue(
                  {...going, cancel_requested: true});
              await waitFor(() => expect(
-                 screen.getByRole("button", {name: "Stop"})).toBeDisabled(),
-                          {timeout: 3000});
+                 screen.getByRole("button", {name: "Stop"})).toBeDisabled());
          });
 });
 

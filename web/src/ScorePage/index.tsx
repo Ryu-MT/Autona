@@ -344,6 +344,10 @@ function ScoreContent() {
     const players = React.useMemo(
         () => Object.values(playerDb ?? {}) as AutonaPlayerDbEntry[],
         [playerDb]);
+    // Counts the database's changes; the list itself is read when a name
+    // field needs it (playerDb.ts).
+    const playersVersion = useSelector((state: ReduxState) =>
+        state.autonaPlayers.version);
 
     const [format, setFormat] = React.useState<BattleFormat | null>(null);
     // The two reads that fail the page, kept apart: the success of one must
@@ -398,13 +402,13 @@ function ScoreContent() {
     const writesStarted = React.useRef(0);
     const writesEnded = React.useRef(0);
     // What the text read ahead was read for: the state the page had then
-    // (postSeen and the player database) and the writes made by then. null:
+    // (postSeen and the player database's version) and the writes made by then. null:
     // none read, or read with a write on its way (it may not have it).
-    const postBasis = React.useRef<{seen: string; db: unknown;
+    const postBasis = React.useRef<{seen: string; db: number;
                                     writes: number} | null>(null);
     const postSeenRef = React.useRef("");
-    const playerDbRef = React.useRef<unknown>(playerDb);
-    playerDbRef.current = playerDb;
+    const playersVersionRef = React.useRef(playersVersion);
+    playersVersionRef.current = playersVersion;
     // The X post's thumbnail is being made: a click meanwhile is dropped
     // (the Result page's busyMaking()).
     const makingRef = React.useRef(false);
@@ -694,7 +698,7 @@ function ScoreContent() {
         // Started with a write on its way: not known to have it (read again
         // once the writes end, below).
         const basis = writesStarted.current === writesEnded.current
-            ? {seen: postSeenRef.current, db: playerDbRef.current,
+            ? {seen: postSeenRef.current, db: playersVersionRef.current,
                writes: writesStarted.current}
             : null;
         getWithRetry<Envelope<{text: string; missing: string[]}>>(
@@ -738,7 +742,7 @@ function ScoreContent() {
     const postKnown = React.useCallback(() => {
         const basis = postBasis.current;
         return basis !== null && basis.seen === postSeenRef.current
-            && basis.db === playerDbRef.current
+            && basis.db === playersVersionRef.current
             && basis.writes === writesStarted.current
             && writesStarted.current === writesEnded.current;
     }, []);
@@ -981,7 +985,7 @@ function ScoreContent() {
     postSeenRef.current = postSeen;
     React.useEffect(() => {
         schedulePost();
-    }, [postSeen, playerDb, schedulePost]);
+    }, [postSeen, playersVersion, schedulePost]);
 
     React.useEffect(() => {
         setPostState("loading");

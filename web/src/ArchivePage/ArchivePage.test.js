@@ -192,7 +192,7 @@ test("polling stops when the job is no longer running", async () => {
         },
     });
     render(<ArchivePage/>);
-    await waitFor(() => expect(n).toBeGreaterThanOrEqual(2), {timeout: 5000});
+    await waitFor(() => expect(n).toBeGreaterThanOrEqual(2));
     const settled = count("/api/v1/archive/jobs/A");
     await act(async () => {
         await sleep(1500);
@@ -217,8 +217,7 @@ test("a failing poll stops polling and shows the error", async () => {
         },
     });
     render(<ArchivePage/>);
-    expect(await screen.findByText(i18n.t("archive_request_failed"),
-                                   {}, {timeout: 5000})).toBeTruthy();
+    expect(await screen.findByText(i18n.t("archive_request_failed"))).toBeTruthy();
     const settled = n;
     await act(async () => {
         await sleep(1500);
@@ -1054,7 +1053,7 @@ describe("the review screen", () => {
     });
     const saved = () => waitFor(() => expect(
         screen.getByTestId("archive-save-state").textContent)
-        .toBe(i18n.t("archive_review_saved")), {timeout: 3000});
+        .toBe(i18n.t("archive_review_saved")));
     // Open the job and pick set `no` (its row), where it can be edited.
     const open = async (no) => {
         render(<ArchivePage/>);
@@ -1119,8 +1118,7 @@ describe("the review screen", () => {
         expect(current()).toEqual(["archive-set-1"]);
         expect(screen.getByTestId("archive-set-1").dataset.confirmed)
             .toBeUndefined();
-        await waitFor(() => expect(apiPut).toHaveBeenCalledTimes(2),
-                      {timeout: 3000});
+        await waitFor(() => expect(apiPut).toHaveBeenCalledTimes(2));
         expect(puts()[1]).toEqual(
             {sets: {1: {start: 100.45, end: 200.01}, 2: {confirmed: true}}});
     });
@@ -1212,8 +1210,7 @@ describe("the review screen", () => {
         try {
             await open(1);
             fireEvent.click(screen.getByTestId("archive-confirm"));
-            expect((await screen.findByTestId("archive-save-error", {},
-                                              {timeout: 3000})).textContent)
+            expect((await screen.findByTestId("archive-save-error")).textContent)
                 .toContain("disk full");
             // The export saves first: that fails again, and nothing is cut.
             fireEvent.click(screen.getByRole("button", {
@@ -1265,8 +1262,7 @@ describe("the review screen", () => {
                         out_dir: `C:/w/${ID}/clips`,
                         files: [{no: 1, file: "01_WR1_Alpha_vs_Beta.mp4",
                                  exported: true}]};
-            const result = await screen.findByTestId("archive-export-result",
-                                                     {}, {timeout: 5000});
+            const result = await screen.findByTestId("archive-export-result");
             expect(result.textContent)
                 .toContain(i18n.t("archive_export_done", {count: 1}));
             expect(result.textContent)
@@ -1541,8 +1537,7 @@ describe("the review screen", () => {
         expect(screen.getByTestId("archive-removed").textContent)
             .toContain(`${i18n.t("archive_removed")} (1)`);
         expect(current()).toEqual(["archive-set-1"]);
-        await waitFor(() => expect(apiPut).toHaveBeenCalledTimes(2),
-                      {timeout: 3000});
+        await waitFor(() => expect(apiPut).toHaveBeenCalledTimes(2));
         expect(puts()[1]).toEqual({sets: {3: {removed: true}}});
     });
 
@@ -1685,7 +1680,7 @@ describe("the review screen", () => {
             new Error("refused"), {status: 500, detail: "disk full"})));
         const review = await open(1);
         fireEvent.keyDown(review, {key: "Enter"});
-        await screen.findByTestId("archive-save-error", {}, {timeout: 3000});
+        await screen.findByTestId("archive-save-error");
         await pickJob(/w\.mp4/);
         await waitFor(() => expect(apiPut).toHaveBeenCalledTimes(2));
         expect(apiPut.mock.calls[1][1]).toEqual({sets: {1: {confirmed: true}}});
@@ -1702,8 +1697,7 @@ describe("the review screen", () => {
         fireEvent.keyDown(review, {key: "Enter"});
         expect(screen.getByTestId("archive-set-1").dataset.confirmed)
             .toBe("true");
-        expect((await screen.findByTestId("archive-save-error", {},
-                                          {timeout: 3000})).textContent)
+        expect((await screen.findByTestId("archive-save-error")).textContent)
             .toContain("合いません");
         // Read again: the refused confirmation is gone, the server's stays.
         await waitFor(() => expect(screen.getByTestId("archive-set-1")
@@ -1864,7 +1858,7 @@ describe("the review screen", () => {
         await waitFor(() => {
             const all = puts();
             expect(all[all.length - 1]).toEqual({sets: {}});
-        }, {timeout: 3000});
+        });
     });
 
     test("a colour is shown where the review cannot be edited", async () => {
@@ -1938,8 +1932,7 @@ describe("the review screen", () => {
             // the details, the frame as a fallback.
             thumbs = {state: "done", done: 1, total: 1, failed: [],
                       files: [1], revision: 3};
-            const result = await screen.findByTestId("archive-thumbs-result",
-                                                     {}, {timeout: 5000});
+            const result = await screen.findByTestId("archive-thumbs-result");
             expect(result.textContent)
                 .toBe(i18n.t("archive_thumbs_done", {count: 1}));
             const listed = screen.getByTestId("archive-thumb-1");
@@ -2130,9 +2123,11 @@ describe("the review screen", () => {
                 {timeoutMs: 150000}]);
             expect(run).toBeEnabled();
             fireEvent.click(run);
-            // The run's progress in the review's place.
-            expect(await screen.findByRole("button", {
-                name: i18n.t("archive_abort")})).toBeTruthy();
+            // The run's progress in the review's place. Waited for by its
+            // text: a role query of the review takes so long that on a busy
+            // machine the tries kept the page from getting on.
+            expect(await screen.findByText(i18n.t("archive_abort"),
+                                           {selector: "button"})).toBeTruthy();
             expect(screen.queryByTestId("archive-review")).toBeNull();
             expect(apiPost.mock.calls.filter(([path]) => path === REANALYZE))
                 .toEqual([[REANALYZE, {results: RESULTS}]]);
@@ -2143,8 +2138,7 @@ describe("the review screen", () => {
 
             // Done (the poll): the sets are back, from the job's results.
             current = {...current, state: "done"};
-            expect(await screen.findByTestId("archive-review", {},
-                                              {timeout: 5000})).toBeTruthy();
+            expect(await screen.findByTestId("archive-review")).toBeTruthy();
             expect(screen.getByTestId("archive-reanalyze-open").textContent)
                 .toBe(i18n.t("archive_reanalyze_replace"));
         });

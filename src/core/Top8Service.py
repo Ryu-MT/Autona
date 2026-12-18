@@ -450,7 +450,7 @@ def ApplyScores(scores):
         return None
     with StateManager.lock:
         # StateManager.Get returns a live reference -- never mutate it in
-        # place, or DeepDiff sees no change and the delta is never
+        # place, or the diff sees no change and the delta is never
         # broadcast.
         current = StateManager.Get(MATCHES_PATH)
         current = current if isinstance(current, dict) else {}

@@ -710,7 +710,7 @@ def _fetchEntrants(startgg, monkeypatch, cancel, done, onTags=lambda: None,
 
 def test_the_entrants_are_core_s_before_the_player_db_is_announced(
         startgg, executor, monkeypatch):
-    """A page re-reads the entrants on the `playerdb` push the announcement
+    """A page re-reads the entrants on the `playerdb_changed` the announcement
     makes (GET /api/v1/players/entrants, ADR-005 S4m), so they have to be
     there by then: sorted, and with the fetch's cancel event, as before."""
     from src.core.StreamService import StreamService

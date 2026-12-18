@@ -74,6 +74,39 @@ test("a tag typed on the page reaches the state and the overlay", async ({page, 
     await expect(overlay.locator(".p1.container .name")).toContainText("E2E Player");
 });
 
+test("a player saved elsewhere is a candidate, without the database being pushed",
+     async ({page, request}) => {
+    const tag = "E2E Candidate";
+    const events: string[] = [];
+    page.on("websocket", (socket) => socket.on("framereceived", ({payload}) => {
+        const name = /^4\d+\["(playerdb\w*)"/.exec(String(payload))?.[1];
+        if (name) {
+            events.push(name);
+        }
+    }));
+    await page.goto(serverUrl("/web/scoreboard"));
+    const field = page.getByRole("combobox", {name: "1P player name"});
+    await expect(field).toBeVisible();
+    // Read once, ahead of the first focus.
+    await expect.poll(() => events).toEqual(["playerdb"]);
+
+    try {
+        const saved = await request.put(serverUrl("/api/v1/players"),
+                                        {data: {gamerTag: tag}});
+        expect(saved.ok()).toBe(true);
+        await expect.poll(() => events).toEqual(["playerdb", "playerdb_changed"]);
+
+        await field.click();
+        await field.fill("E2E Cand");
+        await expect(page.getByRole("option", {name: tag})).toBeVisible();
+        expect(events).toEqual(["playerdb", "playerdb_changed", "playerdb"]);
+    } finally {
+        await field.fill("");
+        await request.post(serverUrl("/api/v1/players:delete"),
+                           {data: {key: tag, confirm: true}});
+    }
+});
+
 test("a format switched elsewhere switches the board shown", async ({page, request}) => {
     await page.goto(serverUrl("/web/scoreboard"));
     await expect(page.getByRole("combobox", {name: "1P player name"})).toBeVisible();

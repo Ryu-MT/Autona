@@ -23,7 +23,6 @@
 | click              | 8.3.2       | BSD-3-Clause                                            | https://github.com/pallets/click/                                    |
 | colorama           | 0.4.6       | BSD License                                             | https://github.com/tartley/colorama                                  |
 | darkdetect         | 0.7.1       | BSD License                                             | http://github.com/albertosottile/darkdetect                          |
-| deepdiff           | 8.1.1       | MIT License                                             | https://github.com/seperman/deepdiff                                 |
 | flask-cors         | 6.0.2       | MIT                                                     | https://corydolphin.github.io/flask-cors/                            |
 | h11                | 0.16.0      | MIT License                                             | https://github.com/python-hyper/h11                                  |
 | idna               | 3.11        | BSD-3-Clause                                            | https://github.com/kjd/idna                                          |
@@ -32,7 +31,6 @@
 | loguru             | 0.7.3       | MIT License                                             | https://github.com/Delgan/loguru                                     |
 | msgpack            | 1.1.0       | Apache Software License                                 | https://msgpack.org/                                                 |
 | multivolumefile    | 0.2.3       | GNU Lesser General Public License v2 or later (LGPLv2+) | https://github.com/miurahr/multivolume                               |
-| orderly-set        | 5.5.0       | MIT License                                             | https://github.com/seperman/orderly-set                              |
 | orjson             | 3.11.8      | MPL-2.0 AND (Apache-2.0 OR MIT)                         | https://github.com/ijl/orjson                                        |
 | packaging          | 26.0        | Apache-2.0 OR BSD-2-Clause                              | https://github.com/pypa/packaging                                    |
 | pillow             | 12.2.0      | MIT-CMU                                                 | https://python-pillow.github.io                                      |

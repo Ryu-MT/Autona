@@ -349,7 +349,7 @@ _CLEARS = {
 def test_an_unchanged_clear_runs_no_save_cycle(monkeypatch, name):
     """The statistics are exempt from the hold, but an identical Set would
     still queue the key and run a save cycle (with a board's edits pending,
-    a deep clone of the whole state and a DeepDiff) for no delta."""
+    a deep clone of the whole state and a diff) for no delta."""
     service = _service()
     clear = _CLEARS[name]
     with SM.lock:
