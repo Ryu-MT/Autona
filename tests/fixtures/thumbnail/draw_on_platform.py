@@ -50,7 +50,7 @@ WebServer._preview_port = server.server_port
 from src.thumbnail.ThumbnailRenderer import ThumbnailRenderer  # noqa: E402
 
 
-def wait(predicate, timeout=90):
+def wait(predicate, timeout=180):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline and not predicate():
         loop = QEventLoop()

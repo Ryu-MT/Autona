@@ -51,6 +51,13 @@ if "QTWEBENGINE_CHROMIUM_FLAGS" not in os.environ:
     os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = "--disable-gpu"
     os.environ["AUTONA_TEST_GPU_OFF"] = "1"
 
+# How long a page gets for what a test waits for. It only decides how long a
+# failing test takes: the wait ends as soon as the page has done it. Well over a
+# minute: Windows has been seen to hold new render processes for about sixty
+# seconds before they ran at all -- three pytest processes' at once, let go
+# together -- and a limit of just that long failed a test with nothing wrong.
+PAGE_WAIT_SECS = 180.0
+
 
 # ── The real installation is off limits ──────────────────────────────────
 #

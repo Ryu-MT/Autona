@@ -49,13 +49,13 @@ from src.core.StateManager import StateManager as SM
 from src.core.TaskExecutor import TaskExecutor
 from src.core.ThumbnailService import ThumbnailService
 from src.thumbnail.ThumbnailRenderer import ThumbnailRenderer
-from tests.conftest import remove_tree
+from tests.conftest import PAGE_WAIT_SECS, remove_tree
 from tests.fixtures import template_packages
 from tests.fixtures.thumbnail import scenarios as world
 from tests.test_api_v1 import client, webApp  # noqa: F401
 
 PROJECT_ROOT = Path(__file__).parent.parent
-WAIT_SECS = 60.0
+WAIT_SECS = PAGE_WAIT_SECS
 LONG_TIMEOUT_MS = int(WAIT_SECS * 1000 * 2)
 
 RED = "#ff0000"

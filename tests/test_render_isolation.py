@@ -32,10 +32,10 @@ from qtpy.QtGui import QColor, QPixmap
 
 from src.core import RenderAssets
 from src.core.RenderLane import PREVIEW_UNAVAILABLE
-from tests.conftest import remove_tree
+from tests.conftest import PAGE_WAIT_SECS, remove_tree
 from tests.fixtures import template_packages
 
-WAIT_SECS = 60.0
+WAIT_SECS = PAGE_WAIT_SECS
 LONG_TIMEOUT_MS = int(WAIT_SECS * 1000 * 2)
 
 
@@ -510,17 +510,14 @@ def probePages(autonaApp):
     created = template_packages.Install(
         autonaApp.dir / "layout", template_packages.THUMBNAIL_FOLDERS,
         page=PROBE, contract=1)
-    served = autonaApp.dir / "assets" / "icons" / "render_probe.svg"
-    served.parent.mkdir(parents=True, exist_ok=True)
-    served.write_text('<svg xmlns="http://www.w3.org/2000/svg"/>',
-                      encoding="utf-8")
     folder = autonaApp.dir / "layout" / "thumbnail"
     scripts = {"probe_worker.js": WORKER, "probe_sw.js": SERVICE_WORKER,
                "probe_listen.html": LISTEN}
     for name, text in scripts.items():
         (folder / name).write_text(text, encoding="utf-8")
-    yield "assets/icons/render_probe.svg"
-    served.unlink()
+    # One of the app's own: the runtime's assets/ is a link to the checkout's
+    # (a file made there was the checkout's, and another run's to delete).
+    yield "assets/icons/analysis.svg"
     for name in scripts:
         (folder / name).unlink(missing_ok=True)
     for directory in created:
@@ -534,19 +531,40 @@ def _evaluate(renderer, script):
     return answers[0]
 
 
+def _listening(port):
+    """A page of the preview listener's origin in the default profile, its
+    script run. One that does not get there says how far it came: whether
+    its render process ended, or never got to run (tests/conftest.py,
+    PAGE_WAIT_SECS)."""
+    from qtpy.QtCore import QUrl
+    from qtpy.QtWebEngineCore import QWebEnginePage
+
+    page = QWebEnginePage()
+    seen = []
+    started = time.monotonic()
+
+    def note(what):
+        return lambda *values: seen.append(
+            (round(time.monotonic() - started, 2), what, *map(str, values)))
+
+    page.renderProcessPidChanged.connect(note("process"))
+    page.renderProcessTerminated.connect(note("process ended"))
+    page.loadProgress.connect(note("progress"))
+    page.loadFinished.connect(note("finished"))
+    page.titleChanged.connect(note("title"))
+    page.load(QUrl(f"http://127.0.0.1:{port}"
+                   "/layout/thumbnail/probe_listen.html"))
+    assert _waitUntil(lambda: page.title() == "LISTENING"), seen
+    return page
+
+
 def test_a_template_reads_its_origin_and_nothing_else(
         probePages, previewListener, sink, tmp_path):
     background = _image(tmp_path / "jobs" / "0001_bg.jpg", "JPEG")
     secret = _image(tmp_path / "elsewhere" / "private.png")
-    from qtpy.QtCore import QUrl
-    from qtpy.QtWebEngineCore import QWebEnginePage
-
     # The design preview's frame stands in: the same origin, the default
     # profile (the shared view's).
-    listener = QWebEnginePage()
-    listener.load(QUrl(f"http://127.0.0.1:{previewListener}"
-                       "/layout/thumbnail/probe_listen.html"))
-    assert _waitUntil(lambda: listener.title() == "LISTENING")
+    listener = _listening(previewListener)
     renderer = _renderer()
     try:
         results = []
@@ -610,10 +628,7 @@ def test_a_template_reads_its_origin_and_nothing_else(
             "'autona-render-probe'))") == "null"
         # While a page of its own profile is heard: one more page there says
         # something on the channel the render said its piece on.
-        other = QWebEnginePage()
-        other.load(QUrl(f"http://127.0.0.1:{previewListener}"
-                        "/layout/thumbnail/probe_listen.html"))
-        assert _waitUntil(lambda: other.title() == "LISTENING")
+        other = _listening(previewListener)
         _evaluateOn(other, "new BroadcastChannel('autona-render-probe')"
                     ".postMessage('from the same profile'), 1")
         assert _waitUntil(lambda: _evaluateOn(

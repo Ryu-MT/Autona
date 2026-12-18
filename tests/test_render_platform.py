@@ -71,7 +71,7 @@ def _draw(tmp_path, platform, script=SCRIPT):
     done = subprocess.run(
         [sys.executable, "-B", str(script), str(PROJECT_ROOT)],
         cwd=str(tmp_path), env=env, capture_output=True, text=True,
-        encoding="utf-8", errors="replace", timeout=180)
+        encoding="utf-8", errors="replace", timeout=420)
     lines = [line for line in done.stdout.splitlines()
              if line.startswith("DRAWN ")]
     output = done.stdout + done.stderr
