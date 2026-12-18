@@ -1563,6 +1563,11 @@ class HiveeDataProvider(TournamentDataProvider):
             "eventName": "",
             "address": _Str(event.get("venue_address"))
             or _Str(event.get("venue")),
+            # The venue's place in short (tournamentInfo.location): the
+            # prefecture's name, Hivee's only short one; "Online" for an
+            # online event, as start.gg's.
+            "location": "Online" if event.get("venue_type") == "online"
+            else _Str(event.get("prefecture_name")),
             "numEntrants": len(players) or len(entrants),
         }
         for key, field in (("startAt", "starts_at"), ("endAt", "ends_at")):

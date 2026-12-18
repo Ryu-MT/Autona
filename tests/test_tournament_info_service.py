@@ -150,6 +150,7 @@ def _payload(**overrides):
         "eventName": "Singles",
         "numEntrants": 128,
         "address": "Tokyo",
+        "location": "Shibuya, Tokyo (Japan)",
         "shortLink": "autona",
         "startAt": 1735689600,
         "endAt": 1735776000,
@@ -167,6 +168,7 @@ def test_a_payload_fills_every_field(service):
     assert _get("eventName") == "Singles"
     assert _get("numEntrants") == 128
     assert _get("address") == "Tokyo"
+    assert _get("location") == "Shibuya, Tokyo (Japan)"
     assert _get("shortLink") == "autona"
 
 
@@ -228,8 +230,113 @@ def test_a_new_payload_clears_the_fields_the_previous_one_filled(service):
         {"tournamentName": "Other Cup", "initial_load": False})
     # address came only from the first tournament and must not survive.
     assert _get("address") == ""
+    assert _get("location") == ""
     assert _get("numEntrants") == 0
     assert _get("tournamentName") == "Other Cup"
+
+
+# ── the location: an operator's correction survives the same tournament ──
+
+URL_A = "https://www.start.gg/tournament/a/event/singles"
+URL_B = "https://www.start.gg/tournament/b/event/singles"
+
+
+def _loaded(url):
+    """The URL TournamentService publishes before it loads a tournament."""
+    SM.Set(f"{PREFIX}.url", url)
+
+
+def test_a_typed_location_survives_the_same_tournament_loaded_again(service):
+    # Every import of the result's standings applies the tournament's data
+    # again (ResultService._RefreshThenFetch): the operator's correction stays.
+    _loaded(URL_A)
+    service.ApplyTournamentData(_payload())
+    service.SetTextField("location", "Online")
+
+    service.ApplyTournamentData(_payload(address="Osaka"))
+
+    assert _get("location") == "Online"
+    assert _get("address") == "Osaka"
+    # And again: it is still the operator's.
+    service.ApplyTournamentData(_payload(location="Elsewhere (Japan)"))
+    assert _get("location") == "Online"
+
+
+def test_a_typed_location_survives_a_payload_with_none(service):
+    _loaded(URL_A)
+    service.ApplyTournamentData(_payload())
+    service.SetTextField("location", "Online")
+
+    service.ApplyTournamentData(_payload(location=""))
+
+    assert _get("location") == "Online"
+
+
+def test_the_location_follows_the_provider_while_it_is_the_providers(service):
+    _loaded(URL_A)
+    service.ApplyTournamentData(_payload())
+
+    service.ApplyTournamentData(_payload(location="Shinjuku, Tokyo (Japan)"))
+
+    assert _get("location") == "Shinjuku, Tokyo (Japan)"
+
+
+def test_an_emptied_location_takes_the_providers_again(service):
+    _loaded(URL_A)
+    service.ApplyTournamentData(_payload())
+    service.SetTextField("location", "")
+
+    service.ApplyTournamentData(_payload())
+
+    assert _get("location") == "Shibuya, Tokyo (Japan)"
+
+
+def test_another_tournament_replaces_a_typed_location(service):
+    _loaded(URL_A)
+    service.ApplyTournamentData(_payload())
+    service.SetTextField("location", "Online")
+
+    _loaded(URL_B)
+    service.ApplyTournamentData(_payload(location="Umeda, Osaka (Japan)"))
+    assert _get("location") == "Umeda, Osaka (Japan)"
+
+    service.SetTextField("location", "Online")
+    _loaded(URL_A)
+    service.ApplyTournamentData(_payload(location=""))
+    assert _get("location") == ""
+
+
+def test_clearing_the_tournament_clears_a_typed_location(service):
+    _loaded(URL_A)
+    service.ApplyTournamentData(_payload())
+    service.SetTextField("location", "Online")
+
+    _loaded("")
+    service.ApplyTournamentData({})
+
+    assert _get("location") == ""
+
+
+def test_the_startup_restore_keeps_the_location_there(service):
+    # The process (and what the last payload put in) is new; the state
+    # restored is this tournament's, whoever wrote its location.
+    _loaded(URL_A)
+    service.SetTextField("location", "Online")
+
+    service.ApplyTournamentData(_payload(initial_load=True))
+    assert _get("location") == "Online"
+
+    service.ApplyTournamentData(_payload())
+    assert _get("location") == "Online"
+
+
+def test_the_startup_restore_fills_an_empty_location(service):
+    _loaded(URL_A)
+    service.ApplyTournamentData(_payload(initial_load=True))
+    assert _get("location") == "Shibuya, Tokyo (Japan)"
+
+    service.ApplyTournamentData(_payload(location="Shinjuku, Tokyo (Japan)"))
+    assert _get("location") == "Shinjuku, Tokyo (Japan)"
 
 
 def test_the_startup_restore_does_not_clear_anything(service):

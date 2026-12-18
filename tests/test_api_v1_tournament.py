@@ -86,18 +86,19 @@ def info(env, monkeypatch):
 
 # ── PATCH /tournament/info ───────────────────────────────────────────────
 
-def test_the_five_fields_are_one_publish(info, client):
+def test_the_six_fields_are_one_publish(info, client):
     before = SM.revision
 
     body = _ok(client.patch("/api/v1/tournament/info", json={
         "tournamentName": "Autona Cup", "eventName": "Singles",
-        "address": "Tokyo", "numEntrants": 64,
-        "startAtDate": "2026-11-01"}))
+        "address": "Tokyo", "location": "Shibuya, Tokyo (Japan)",
+        "numEntrants": 64, "startAtDate": "2026-11-01"}))
 
     assert body["revision"] == SM.revision == before + 1
     assert SM.Get("tournamentInfo.tournamentName") == "Autona Cup"
     assert SM.Get("tournamentInfo.eventName") == "Singles"
     assert SM.Get("tournamentInfo.address") == "Tokyo"
+    assert SM.Get("tournamentInfo.location") == "Shibuya, Tokyo (Japan)"
     assert SM.Get("tournamentInfo.numEntrants") == 64
     # The day, and the PC's short date beside it (as the EVENT tab wrote).
     assert SM.Get("tournamentInfo.startAtDate") == "2026-11-01"
@@ -161,6 +162,8 @@ def test_a_day_this_pc_cannot_convert_is_rejected_without_writing(
     {"startAt": "2026-11-01"},
     {"tournamentName": 5},
     {"address": None},
+    {"location": None},
+    {"location": 1},
     {"numEntrants": -1},
     {"numEntrants": 1000000},
     {"numEntrants": "64"},
@@ -189,7 +192,7 @@ def test_the_v1_field_names_are_the_schemas():
     # TOURNAMENT_INPUT_KEYS names the fields this route takes since the
     # EVENT tab is gone (ADR-005 S4g): the raw day, not the formatted date.
     assert schema.TOURNAMENT_INPUT_KEYS == (
-        "tournamentName", "eventName", "address", "numEntrants",
+        "tournamentName", "eventName", "address", "location", "numEntrants",
         "startAtDate")
     assert set(schema.TOURNAMENT_INPUT_KEYS) <= set(
         schema.TOURNAMENT_INFO_KEYS)

@@ -29,6 +29,7 @@ BUNDLED = {
         "horizontal_16": "result_top16",
         "vertical": "result_vertical",
         "vertical_geki": "result_vertical_geki",
+        "vertical_list": "result_vertical_list",
         "team": "result_team",
         "team_split": "result_team_split",
     },

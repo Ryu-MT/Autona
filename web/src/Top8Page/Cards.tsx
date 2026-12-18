@@ -182,7 +182,7 @@ function Flag({asset}: {asset: unknown}) {
 
 // Shared with the SCORE page's player details (S4aa), which names it its own
 // way (`label`).
-export function CountryField({code, countries, send, label}: {
+export function CountryField({code, countries, send, label, disabled = false}: {
     // The state's country code ("" none).
     code: string;
     // GET /api/v1/countries; null while the country data is not loaded
@@ -190,6 +190,8 @@ export function CountryField({code, countries, send, label}: {
     countries: CountryEntry[] | null;
     send: (code: string) => unknown;
     label?: string;
+    // Not to be changed now (the RESULT page's row about to move).
+    disabled?: boolean;
 }) {
     const [shown, choose] = useStateChoice(code, send);
     // First row wins, as core's (CountryCatalog.CountryByCode).
@@ -208,7 +210,7 @@ export function CountryField({code, countries, send, label}: {
     return (
         <Autocomplete<CountryEntry, false, false, false>
             size="small"
-            disabled={countries === null}
+            disabled={disabled || countries === null}
             options={countries ?? (country ? [country] : [])}
             filterOptions={filterCountries}
             getOptionLabel={(option) => option.label}

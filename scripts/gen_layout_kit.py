@@ -322,14 +322,19 @@ RESULT_TITLES = {
 # How many rows a layout of each kind is handed (ResultService.SlotsFor: a
 # players' layout sixteen, a teams' eight).
 RESULT_SLOTS = {"players": 16, "teams": 8}
-# (rank, name, sponsor, its characters' numbers): a top 8 with ties at 5th
-# and 7th, a player without a character; the rest of the sixteen are empty.
+# (rank, name, sponsor, its characters' numbers, its country: the team of
+# the sample state's board whose first player's it is, or None): a top 8
+# with ties at 5th and 7th, a player without a character, players without a
+# country; the rest of the sixteen are empty.
 SAMPLE_PLAYERS = (
-    (1, "Alpha", "TEAM A", (1, 2)), (2, "Bravo", "", (2,)),
-    (3, "Charlie", "", (3,)), (4, "Delta", "SP", (0,)),
-    (5, "Echo", "", (1,)), (5, "Foxtrot", "", (2,)),
-    (7, "Golf", "", (3, 0, 1)), (7, "Hotel", "", ()),
+    (1, "Alpha", "TEAM A", (1, 2), "1"), (2, "Bravo", "", (2,), "2"),
+    (3, "Charlie", "", (3,), "1"), (4, "Delta", "SP", (0,), None),
+    (5, "Echo", "", (1,), "2"), (5, "Foxtrot", "", (2,), "1"),
+    (7, "Golf", "", (3, 0, 1), None), (7, "Hotel", "", (), "1"),
 )
+# The tournament's place in short (tournamentInfo.location): the sample
+# state has none.
+SAMPLE_LOCATION = "Shibuya, Tokyo (Japan)"
 # (rank, team name, its members' (name, character number or None)); the
 # last of the eight is empty.
 SAMPLE_TEAMS = (
@@ -359,9 +364,18 @@ def _sample_character(state, number):
     return json.loads(text)
 
 
+def _sample_country(state, team):
+    """The sample state's country value of board 1, team `team`'s first
+    player; {} for None."""
+    if team is None:
+        return {}
+    return state["score"][SAMPLE_BOARD]["team"][team]["player"]["1"][
+        "country"]
+
+
 def _empty_row(rank):
-    return {"rank": rank, "name": "", "sponsor": "", "character": {},
-            "characters": [], "members": []}
+    return {"rank": rank, "name": "", "sponsor": "", "country": {},
+            "character": {}, "characters": [], "members": []}
 
 
 def _result_payload(contract, state, rows):
@@ -371,23 +385,26 @@ def _result_payload(contract, state, rows):
         "tournamentName": info["tournamentName"],
         "eventName": info["eventName"],
         "startAt": info["startAt"],
+        "startAtDate": info["startAtDate"],
         "numEntrants": info["numEntrants"],
+        "location": SAMPLE_LOCATION,
         "players": [],
         "rows": rows,
     }
     if rows == "teams":
         for rank, name, members in SAMPLE_TEAMS:
             data["players"].append({
-                "rank": rank, "name": name, "sponsor": "", "character": {},
-                "characters": [],
+                "rank": rank, "name": name, "sponsor": "", "country": {},
+                "character": {}, "characters": [],
                 "members": [{"name": member, "character": {} if number is None
                              else _sample_character(state, number)}
                             for member, number in members]})
     else:
-        for rank, name, sponsor, numbers in SAMPLE_PLAYERS:
+        for rank, name, sponsor, numbers, country in SAMPLE_PLAYERS:
             characters = [_sample_character(state, n) for n in numbers]
             data["players"].append({
                 "rank": rank, "name": name, "sponsor": sponsor,
+                "country": _sample_country(state, country),
                 "character": characters[0] if characters else {},
                 "characters": characters, "members": []})
     while len(data["players"]) < RESULT_SLOTS[rows]:

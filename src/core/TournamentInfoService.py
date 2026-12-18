@@ -108,6 +108,10 @@ class TournamentInfoService:
         # Bookkeeping for the 表示大会名 follow rule below. Seeded from the
         # restored state by Seed().
         self._lastTournamentName = ""
+        # The location's follow rule (_OperatorLocation): the tournament
+        # (its URL) a payload was last applied for, and the location that
+        # payload had. Main thread, as the payloads.
+        self._locationFollowed = ("", "")
 
     # ── helpers ──────────────────────────────────────────────────────────
 
@@ -413,17 +417,21 @@ class TournamentInfoService:
         if not isinstance(data, dict):
             return True
 
+        url = self._TournamentUrl()
+        kept = self._OperatorLocation(data, url)
         with StateManager.SaveBlock():
             # A payload that is not the startup restore replaces the whole
             # form, so stale fields are cleared first: a tournament without
             # a venue address must not keep the previous one's.
             if not data.get("initial_load"):
-                self._ClearFields()
+                self._ClearFields(keep=kept is not None)
 
             for key in list(data.keys()):
                 if isinstance(key, str) and key.startswith("_"):
                     # A provider's word to the shell, not a field
                     # (TournamentService.LOAD_ERROR_KEY): never published.
+                    continue
+                if key == schema.TOURNAMENT_LOCATION_KEY and kept is not None:
                     continue
                 try:
                     self._ApplyKey(key, data.get(key))
@@ -431,10 +439,50 @@ class TournamentInfoService:
                     logger.error(traceback.format_exc())
                     SettingsManager.Set("TOURNAMENT_URL", '')
                     return False
+        self._locationFollowed = (
+            url, data.get(schema.TOURNAMENT_LOCATION_KEY) or "")
         return True
 
-    def _ClearFields(self):
+    @staticmethod
+    def _TournamentUrl():
+        # The URL TournamentService published before it loaded the
+        # tournament (TournamentService._Apply); "" once it is cleared.
+        return StateManager.Get(
+            f"{schema.TOURNAMENT_INFO_ROOT}.{schema.TOURNAMENT_URL_KEY}",
+            "") or ""
+
+    def _OperatorLocation(self, data, url):
+        """The location the operator typed, kept over `data`'s, or None
+        (the payload's location replaces it, as every other field's does).
+
+        The tournament's location is the one field of the form an operator
+        is expected to correct ("Online" for a venue start.gg has, a city
+        written their way), and a payload comes again for the same
+        tournament: every import of the result's standings asks for the
+        tournament's data first (ResultService._RefreshThenFetch). So, as
+        the 表示大会名 follows the tournament name (FollowDisplayName), the
+        location follows the provider only while it is empty or still what
+        the last payload of this tournament put in. Another tournament (a
+        URL other than the last payload's, or none: the clear's empty
+        payload) replaces it. The startup restore keeps a location that is
+        there: it was this tournament's, whoever wrote it."""
+        current = StateManager.Get(
+            self.Key(schema.TOURNAMENT_LOCATION_KEY), "") or ""
+        if not current or not url:
+            return None
+        if data.get("initial_load"):
+            return current
+        followedUrl, followed = self._locationFollowed
+        if url == followedUrl and current != followed:
+            return current
+        return None
+
+    def _ClearFields(self, keep=False):
+        """Blank the form's fields; the location too unless `keep` (the
+        operator's, _OperatorLocation)."""
         for field in self.TEXT_FIELDS:
+            if keep and field == schema.TOURNAMENT_LOCATION_KEY:
+                continue
             # Through the same operation the panel calls: blanking the name
             # is an edit like any other, so the display name follows it --
             # which is what lets the next payload's name be adopted even

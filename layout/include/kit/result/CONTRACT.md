@@ -19,12 +19,19 @@ Autona のリザルト画像のテンプレートの契約 2（ADR-008 D7 R4）�
 | `data.tournamentName` | string | 大会名。空のことがある。見本のデータ（入力の無いとき）では「サンプル大会」などの言葉 |
 | `data.eventName` | string | イベント名（例: スマブラSP シングルス）。空のことがある。見本のデータでは「Top 8」「Top 16」 |
 | `data.startAt` | string\|number\|null | 大会の日付。日付の文字列（例: 2026/11/24・ISO 8601）か Unix 時刻の数（秒かミリ秒）か null。見本のデータには無い（キーごと無い） |
+| `data.startAtDate` | string\|null | 大会の日付を "YYYY-MM-DD"（例: "2026-11-24"）で。無ければ null。日付を描くならこちらを読む（startAt の文字列は PC の地域の書き方で、形が決まっていない）。見本のデータには無い（キーごと無い） |
 | `data.numEntrants` | number | 参加者の数。0 は不明。見本のデータには無い（キーごと無い） |
+| `data.location` | string | 開催地の短い表記（例: "Shibuya, Tokyo (Japan)"・"Online"・"東京都"）。空のことがある。start.gg の大会は「市, 州 (国の英語名)」（欠けた部分は区切りごと詰める）かオンラインなら "Online"、Hivee の大会は都道府県名かオンラインなら "Online"。Autona の大会の設定ページの「開催地」で書き換えられる。見本のデータには無い（キーごと無い） |
 | `data.rows` | string | 行の種類: "players"（個人の順位）か "teams"（チームの順位）。このフォルダの settings.json の rows と同じ |
-| `data.players` | array | 順位の行の配列。Autona のリザルトのページの枠の順（1 枠目から）で、順位の順とは限らない。数はいつも同じで、「新しいデザインを作る」で作ったレイアウトは rows が players なら 16 行、teams なら 8 行（Top 8 しか入れていなくても 16 行）。入力の無い枠も空の行（name が ""）として入る。（同梱の horizontal / vertical / vertical_geki の 3 つだけは昔からの 8 行。新しく作るレイアウトには関係ない） |
+| `data.players` | array | 順位の行の配列。Autona のリザルトのページの枠の順（1 枠目から）で、順位の順とは限らない。数はいつも同じで、「新しいデザインを作る」で作ったレイアウトは rows が players なら 16 行、teams なら 8 行（Top 8 しか入れていなくても 16 行）。ただし settings.json に maxRows（1〜64）があるレイアウトは、リザルトのページで利用者が決めた人数（1〜maxRows。既定 8）の行。入力の無い枠も空の行（name が ""）として入る。（同梱の horizontal / vertical / vertical_geki の 3 つは 8 行、vertical_list は人数の行で描く。新しく作るレイアウトには関係ない） |
 | `data.players[{R}].rank` | number | 順位（1〜999 の整数。いつも整数）。同じ順位が続くことがある（5 位が 2 人・7 位が 2 人など）。行の位置（{R} + 1）と同じとは限らない |
 | `data.players[{R}].name` | string | 選手名（teams の行ではチーム名）。"" なら入力の無い枠 |
 | `data.players[{R}].sponsor` | string | スポンサー（チームの略称など）。空のことが多い。teams の行ではいつも "" |
+| `data.players[{R}].country` | object | players の行: 選手の国 {code, name, display_name, en_name, asset, …}（ほかのキーもありうる）。行に国が無ければ、スコアボードの同じ名前の選手の国。それも無ければ {}。teams の行ではいつも {}。見本のデータ（入力の無いとき）の行にはキーごと無い |
+| `data.players[{R}].country.code` | string | 国のコード（ISO 3166-1 alpha-2 の大文字。例: "JP"）。カスタムの旗ではその旗の名前。country が {} なら無い |
+| `data.players[{R}].country.asset` | string | 国旗の画像のパス（Autona のフォルダ基準。例: ./assets/country_flag/jp.png。サンプルの resolve() で URL にする）。country が {} なら無い |
+| `data.players[{R}].country.display_name` | string | 国名（Autona の表示言語。例: "日本"）。country が {} なら無い |
+| `data.players[{R}].country.en_name` | string | 国名（英語。例: "Japan"）。country が {} なら無い |
 | `data.players[{R}].character` | object | players の行: 主に使うキャラ（characters の 1 体目と同じ。characters が空でなければいつもその 1 体目）。{name, en_name, display_name, codename, skin, assets}（見本のデータも同じキー。ほかのキーもありうる）。キャラが無ければ {}。teams の行では {}（見本のデータの teams の行にはキーごと無い） |
 | `data.players[{R}].character.assets.{A}.asset` | string | キャラの画像のパス（Autona のフォルダ基準。サンプルの resolve() で URL にする）。{A} は画像の種類で、種類はゲームのアセットで違う（スマブラSP: full が全身、portrait が胸から上、base_files/icon が 64×64 のストックアイコン）。大きく出すなら full、無ければほかの種類。小さく出すなら type に "icon" を含む種類（base_files/icon）、無ければ portrait、無ければ full |
 | `data.players[{R}].character.assets.{A}.eyesight` | object | その画像の中のキャラの目の位置 {x, y}（画像の px）。無いこともある。使わなくてよい（object-fit: cover と object-position で上寄せにすれば足りる）。使うなら image_size（無ければ読み込んだ <img> の naturalWidth / naturalHeight）で割って割合にする |

@@ -42,12 +42,22 @@ jest.mock("../websocketConnection", () => {
 
 const LAYOUTS = [
     {id: "horizontal", name: "H", width: 1920, height: 1080, slots: 8,
-     team: false},
+     team: false, maxRows: null, fitHeight: false},
     {id: "horizontal_16", name: "H16", width: 1920, height: 1080, slots: 16,
-     team: false},
+     team: false, maxRows: null, fitHeight: false},
     {id: "vertical", name: "V", width: 960, height: 1080, slots: 8,
-     team: false},
-    {id: "team", name: "T", width: 1920, height: 1080, slots: 8, team: true},
+     team: false, maxRows: null, fitHeight: false},
+    {id: "team", name: "T", width: 1920, height: 1080, slots: 8, team: true,
+     maxRows: null, fitHeight: false},
+    // Its rows are the count (vertical_list), its picture its content's height.
+    {id: "vertical_list", name: "VL", width: 720, height: 1350, slots: 8, team: false,
+     maxRows: 64, fitHeight: true},
+];
+const COUNTRIES = [
+    {code: "JP", label: "日本 / Japan (JP)",
+     asset: "./assets/country_flag/jp.png", custom: false},
+    {code: "US", label: "アメリカ合衆国 / United States (US)",
+     asset: "./assets/country_flag/us.png", custom: false},
 ];
 const POST_TEXT = "Big Cup #1\n1st Alpha & co";
 const PATH = "out/results/Big Cup-top8-1.png";
@@ -64,7 +74,7 @@ let refuse;
 let gates;
 
 function player(slot, fields = {}) {
-    return {slot, rank: slot, name: "", sponsor: "", twitter: "",
+    return {slot, rank: slot, name: "", sponsor: "", twitter: "", country: "",
             characters: [null, null, null], fromScoreboard: null, ...fields};
 }
 
@@ -86,7 +96,7 @@ function freshWorld() {
     return {
         catalog: catalogOf(LAYOUTS),
         layout: "horizontal",
-        players: Array.from({length: 16}, (_unused, index) => player(index + 1)),
+        players: Array.from({length: 64}, (_unused, index) => player(index + 1)),
         teams: Array.from({length: 8}, (_unused, index) => team(index + 1)),
         sample: true,
         game: {codename: "tgame", name: "T Game"},
@@ -102,13 +112,21 @@ function freshWorld() {
         // view alone), and /api/v1/layouts' "unlisted".
         shellSession: 403,
         unlisted: undefined,
+        // GET /api/v1/countries' answer (a number: refused with that status).
+        countries: COUNTRIES,
+        // result_config.count.
+        count: 8,
     };
 }
 
 function described() {
-    const {layout, players, teams, sample, game, canRender, render} = world;
-    return JSON.parse(JSON.stringify({layout, layouts: LAYOUTS, players, teams,
-                                      sample, game, canRender, render}));
+    const {layout, players, teams, sample, game, canRender, render,
+           count} = world;
+    // The list's rows are the count, as core's SlotsFor.
+    const layouts = LAYOUTS.map((entry) => entry.maxRows
+        ? {...entry, slots: Math.min(count, entry.maxRows)} : entry);
+    return JSON.parse(JSON.stringify({layout, layouts, players, teams, sample,
+                                      game, canRender, render, count}));
 }
 
 // What PATCH /result/players/<n> and /teams/<n> do with the places a body names,
@@ -374,6 +392,11 @@ beforeEach(() => {
             if (path === "/api/v1/characters") {
                 return answer(200, {ok: true, data: table.characters});
             }
+            if (path === "/api/v1/countries") {
+                return typeof world.countries === "number"
+                    ? refusal(world.countries, "NOT_READY")
+                    : answer(200, {ok: true, data: world.countries});
+            }
             if (path === "/api/v1/layouts") {
                 return answer(200, {ok: true, data: world.catalog,
                                     ...(world.unlisted
@@ -403,7 +426,8 @@ beforeEach(() => {
             return answer(404, {ok: false});
         }
         if (path === RESULT && method === "PATCH") {
-            world.layout = body.layout;
+            world.layout = body.layout ?? world.layout;
+            world.count = body.count ?? world.count;
             return answer(200, {ok: true});
         }
         const edited = path.match(/\/api\/v1\/result\/(players|teams)\/(\d+)$/);
@@ -595,6 +619,75 @@ test("a player's fields go one at a time, to that row", async () => {
     expect(writes("PATCH", `${RESULT}/players/2`))
         .toEqual([{name: "Bravo"}, {sponsor: "SP"}]);
     expect(writes("PATCH", `${RESULT}/players/3`)).toEqual([{twitter: "@c"}]);
+});
+
+test("a player's country is sent by its code, and emptied by null", async () => {
+    world.players[1] = player(2, {country: "US"});
+    await renderPage();
+
+    expect(combo(2, "result_country"))
+        .toHaveValue("アメリカ合衆国 / United States (US)");
+    await pickOption(combo(1, "result_country"), "japan", "日本 / Japan (JP)");
+    fireEvent.click(combo(2, "result_country").closest(".MuiAutocomplete-root")
+        .querySelector("button[title='Clear']"));
+    await settle();
+
+    expect(writes("PATCH", `${RESULT}/players/1`)).toEqual([{country: "JP"}]);
+    expect(writes("PATCH", `${RESULT}/players/2`)).toEqual([{country: null}]);
+});
+
+test("without the country data, the country fields wait and the rest is edited",
+     async () => {
+    world.countries = 409;
+    await renderPage();
+
+    expect(combo(1, "result_country")).toBeDisabled();
+    expect(screen.queryByText(i18n.t("result_load_failed"))).toBeNull();
+    await type(field(1, "result_name"), "Alpha");
+    expect(writes("PATCH", `${RESULT}/players/1`)).toEqual([{name: "Alpha"}]);
+
+    // Said as the Top 8 page says it, with the button that reads it again.
+    expect(screen.getByText(i18n.t("top8_countries_unavailable")))
+        .toBeInTheDocument();
+    world.countries = COUNTRIES;
+    const asked = reads("/api/v1/countries");
+    fireEvent.click(screen.getByRole("button", {name: i18n.t("top8_reload")}));
+    await settle();
+    await settle();
+    expect(reads("/api/v1/countries")).toBe(asked + 1);
+    expect(screen.queryByText(i18n.t("top8_countries_unavailable"))).toBeNull();
+    expect(combo(1, "result_country")).not.toBeDisabled();
+});
+
+test("with the country data, nothing is said of it", async () => {
+    await renderPage();
+    expect(screen.queryByText(i18n.t("top8_countries_unavailable"))).toBeNull();
+});
+
+test.each([
+    ["a code the list has not (any more)", 400, "INVALID_ARGUMENT",
+     "top8_pick_refused"],
+    ["before the country data is loaded", 409, "NOT_READY",
+     "top8_countries_not_ready"],
+])("a country refused, %s, says it as the Top 8 page", async (
+    _how, status, code, words) => {
+    await renderPage();
+    refuse[`${RESULT}/players/1`] = {status, code};
+
+    await pickOption(combo(1, "result_country"), "japan", "日本 / Japan (JP)");
+    await settle();
+
+    expect(await screen.findByText(i18n.t(words))).toBeInTheDocument();
+    expect(screen.queryByText(i18n.t("result_row_refused")))
+        .not.toBeInTheDocument();
+});
+
+test("a team's rows have no country", async () => {
+    world.layout = "team";
+    await renderPage();
+
+    expect(within(row(1)).queryByLabelText(i18n.t("result_country")))
+        .toBeNull();
 });
 
 test("a rank goes on Enter or on leaving, within its range", async () => {
@@ -2848,4 +2941,84 @@ test("the Plugins menu waits for the image, then hands over its file name",
         job: "post_image",
         trigger: {kind: "action", target: "result_image"},
         params: {}, inputs: {image: "Big Cup-top8-1.png"}});
+});
+
+
+// ── the count of a layout with maxRows, and a picture as tall as its content ──
+
+// A write answered, and the description read again after it.
+async function untilRead() {
+    await settle();
+    await settle();
+    await settle(READ_DEBOUNCE_MS);
+    await settle();
+}
+
+test("the count's field is only a layout with maxRows's, and its rows follow it",
+     async () => {
+    world.layout = "vertical_list";
+    await renderPage();
+    const field = screen.getByRole("textbox", {name: i18n.t("result_count")});
+    expect(field).toHaveValue("8");
+    expect(rowCount()).toBe(8);
+
+    // Not sent while typing ("40" would be 4 first): when the field is left.
+    await type(field, "40");
+    expect(writes("PATCH", RESULT)).toEqual([]);
+    fireEvent.blur(field);
+    await untilRead();
+
+    expect(writes("PATCH", RESULT)).toEqual([{count: 40}]);
+    expect(rowCount()).toBe(40);
+    expect(field).toHaveValue("40");
+
+    // Or when Enter is pressed.
+    await type(field, "12");
+    fireEvent.keyDown(field, {key: "Enter"});
+    await untilRead();
+    expect(writes("PATCH", RESULT)).toEqual([{count: 40}, {count: 12}]);
+    expect(rowCount()).toBe(12);
+
+    // The count it is: nothing sent.
+    await type(field, "12");
+    fireEvent.blur(field);
+    await settle();
+    expect(writes("PATCH", RESULT)).toHaveLength(2);
+});
+
+test("a layout without maxRows has no count's field", async () => {
+    await renderPage();
+    expect(screen.queryByRole("textbox", {name: i18n.t("result_count")}))
+        .toBeNull();
+});
+
+test.each(["0", "65", "abc", "4.5", ""])(
+    "a count that is not 1..maxRows (%s) is not sent", async (typed) => {
+    world.layout = "vertical_list";
+    await renderPage();
+    const field = screen.getByRole("textbox", {name: i18n.t("result_count")});
+
+    await type(field, typed);
+    fireEvent.blur(field);
+    await settle();
+    await settle(READ_DEBOUNCE_MS);
+
+    expect(writes("PATCH", RESULT)).toEqual([]);
+    expect(field).toHaveValue("8");
+});
+
+test("a layout as tall as its content is previewed by the renderer's image, not live",
+     async () => {
+    world.catalog = catalogOf(LAYOUTS).map((entry) => ({
+        ...entry, contract: 2, folder: entry.id, entry: "result.html"}));
+    world.livePayload = liveAnswer({layout: "vertical_list", folder: "vertical_list",
+                                    size: [720, 1350]});
+    world.previewPort = LIVE_PORT;
+    world.layout = "vertical_list";
+    await renderPage();
+    await untilPreviewed();
+
+    expect(reads(PAYLOAD)).toBe(0);
+    expect(previews()).toBe(1);
+    expect(frame()).toBeNull();
 });

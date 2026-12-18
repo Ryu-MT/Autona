@@ -1296,7 +1296,8 @@ def test_the_tournament_is_the_event(provider):
     assert provider.videogame is None
     assert provider.GetTournamentData() == {
         "tournamentName": "Autona Cup", "eventName": "",
-        "address": "1-2-3 Example, Tokyo", "numEntrants": 10,
+        "address": "1-2-3 Example, Tokyo", "location": "東京都",
+        "numEntrants": 10,
         "startAt": 1796086800, "endAt": 1796119200,
         "_videogame": hivee.SSBU_STARTGG_ID}
     assert provider.videogame == hivee.SSBU_STARTGG_ID
@@ -1304,6 +1305,21 @@ def test_the_tournament_is_the_event(provider):
     assert provider.GetBannerURL(strict=True) == \
         "https://img.example.com/cover.png"
     assert provider.name == "Hivee"
+
+
+@pytest.mark.parametrize("venue, prefecture, location", [
+    ("online", None, "Online"),
+    ("online", "東京都", "Online"),
+    ("offline", None, ""),
+    ("hybrid", "大阪府", "大阪府"),
+])
+def test_the_place_is_the_prefectures_name(provider, http, venue, prefecture,
+                                           location):
+    event = _event()
+    event["venue_type"] = venue
+    event["prefecture_name"] = prefecture
+    http.answers[f"/events/{EVENT}"] = event
+    assert provider.GetTournamentData()["location"] == location
 
 
 def test_an_event_of_another_title_selects_no_game(provider, http):

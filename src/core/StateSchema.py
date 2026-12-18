@@ -422,6 +422,9 @@ COMMENTARY_SLOT_KEYS = (
 TOURNAMENT_NAME_KEY = "tournamentName"
 TOURNAMENT_EVENT_NAME_KEY = "eventName"
 TOURNAMENT_ADDRESS_KEY = "address"
+# The venue's place in short, for a picture ("Shibuya, Tokyo (Japan)",
+# "Online"): what a provider has of it, else what the operator types.
+TOURNAMENT_LOCATION_KEY = "location"
 TOURNAMENT_ENTRANTS_KEY = "numEntrants"      # QSpinBox
 TOURNAMENT_START_AT_KEY = "startAt"          # QDateEdit
 
@@ -429,6 +432,7 @@ TOURNAMENT_TEXT_FIELDS = (
     TOURNAMENT_NAME_KEY,
     TOURNAMENT_EVENT_NAME_KEY,
     TOURNAMENT_ADDRESS_KEY,
+    TOURNAMENT_LOCATION_KEY,
 )
 TOURNAMENT_NUMBER_FIELDS = (TOURNAMENT_ENTRANTS_KEY,)
 TOURNAMENT_DATE_FIELDS = (TOURNAMENT_START_AT_KEY,)
@@ -443,7 +447,7 @@ TOURNAMENT_START_AT_DATE_KEY = "startAtDate"
 TOURNAMENT_RAW_DATE_KEYS = {TOURNAMENT_START_AT_KEY: TOURNAMENT_START_AT_DATE_KEY}
 
 # The fields an operator edits, by the names /api/v1's PATCH
-# /tournament/info takes them (ADR-005 S4g): the three texts, the entrant
+# /tournament/info takes them (ADR-005 S4g): the texts, the entrant
 # count and the start day -- its raw day, the formatted startAt being
 # derived from it. They were the Qt EVENT tab's objectNames (with startAt
 # for the date edit) until the tab became the React Event page.
@@ -831,6 +835,7 @@ RESULT_TEAMS_ROOT = "result_teams"
 RESULT_RENDER_ROOT = "result_render"
 RESULT_STANDINGS_ROOT = "result_standings"
 RESULT_LAYOUT_ROOT = "result_layout"
+RESULT_COUNT_ROOT = "result_count"
 PROVIDER_VIDEOGAME_ROOT = "provider_videogame"
 ANALYSIS_ROOT = "analysis"
 SET_SELECTION_ROOT = "set_selection"
@@ -880,6 +885,8 @@ KEY_CATALOG = {
     RESULT_STANDINGS_ROOT: RESULT_STANDINGS_KEYS,
     # A string: the layout in effect, the settings' (core/ResultService.py).
     RESULT_LAYOUT_ROOT: (),
+    # An int: the players' count last set (0: none since the launch).
+    RESULT_COUNT_ROOT: (),
 }
 
 # Key families whose final segment comes from a Qt objectName at runtime
@@ -1190,6 +1197,9 @@ def SeedPanelState():
     # The layout's echo says nothing until it is chosen or followed (the
     # layout itself is settings.json's: GET /api/v1/result reads it).
     StateManager.SetIfChanged(RESULT_LAYOUT_ROOT, "")
+    # The count's echo the same way (0: not set since the launch; the count
+    # itself is settings.json's result_config.count).
+    StateManager.SetIfChanged(RESULT_COUNT_ROOT, 0)
     # A row with `members` in result_players is a team layout's, as the Qt
     # panel wrote it until ADR-005 S4r removed the panel. StateMigrations' v1 ->
     # v2 moved the ones it found, once; a state saved at version 2 may hold

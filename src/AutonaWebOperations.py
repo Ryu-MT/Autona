@@ -1200,6 +1200,32 @@ def set_result_layout(layout):
     return ResultService.instance.SetLayout(layout)
 
 
+def get_result_count():
+    entries = results.LayoutEntries()
+    return results.ShownCount(ResultService.instance.Layout(entries), entries)
+
+
+def set_result_config(fields):
+    """Some of {"layout", "count"} saved, the layout first, the count checked
+    against the layout it will be drawn on (ResultService.CountFits). None
+    when written; else the field refused ("layout" | "count", and the most a
+    count may be), nothing written."""
+    service = ResultService.instance
+    entries = results.LayoutEntries()
+    layout = fields["layout"] if "layout" in fields else service.Layout(entries)
+    if "layout" in fields and (not isinstance(layout, str)
+                               or layout not in entries):
+        return "layout", None
+    if "count" in fields \
+            and not results.CountFits(fields["count"], layout, entries):
+        return "count", results.CountLimit(layout, entries)
+    if "layout" in fields:
+        service.SetLayout(layout, entries)
+    if "count" in fields:
+        service.SetCount(fields["count"], layout, entries)
+    return None
+
+
 def update_result_player(slot, fields):
     return results.UpdatePlayer(slot, fields)
 

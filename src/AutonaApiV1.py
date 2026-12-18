@@ -3722,7 +3722,7 @@ TOURNAMENT_ENTRANTS_MAX = 999999
 @api_v1.route("/tournament/info", methods=["PATCH"])
 @write_op("tournament.info")
 def tournament_info_update():
-    # Some of {"tournamentName", "eventName", "address": str,
+    # Some of {"tournamentName", "eventName", "address", "location": str,
     # "numEntrants": 0..999999, "startAtDate": "YYYY-MM-DD" (2000-01-01 to
     # 2999-12-31, ASCII digits), "displayTournamentName": str}:
     # tournamentInfo.* through TournamentInfoService, in one save cycle. The
@@ -4511,7 +4511,8 @@ def thumbnail_generate():
 # and far less than the state and settings.json should be asked to hold.
 _RESULT_MAX_BODY = 64 * 1024
 _RESULT_KINDS = (results.PLAYERS, results.TEAMS)
-_RESULT_PLAYER_FIELDS = ("rank", *results.PLAYER_TEXT_FIELDS, "characters")
+_RESULT_PLAYER_FIELDS = ("rank", *results.PLAYER_TEXT_FIELDS, "country",
+                         "characters")
 _RESULT_TEAM_FIELDS = ("rank", "name", "members")
 _RESULT_MEMBER_FIELDS = ("name", "twitter", "character")
 _RESULT_PICK_SHAPE = ('{"en_name": str, "skin": int, "game": str} or null')
@@ -4588,6 +4589,9 @@ def _result_refused(refused):
     # What UpdatePlayer / UpdateTeam refused: nothing was written.
     if refused is None:
         return
+    if refused.code == results.UNKNOWN_COUNTRY:
+        raise ApiError(
+            INVALID_ARGUMENT, f"unknown country: {refused.pick}", 400)
     en_name, skin, game = refused.pick
     if refused.code == results.UNKNOWN_SKIN:
         raise ApiError(INVALID_ARGUMENT, f"no skin {skin} for {en_name}", 400)
@@ -4621,16 +4625,24 @@ def _result_kind(body):
 @api_v1.route("/result", methods=["PATCH"])
 @write_op("result.update", max_body=_RESULT_MAX_BODY)
 def result_update():
-    # {"layout": one of GET /result's}: the layout, in settings.json. The
-    # paths of result_config are not taken: a path would have the render read
-    # any local file. Answers the layout.
+    # Some of {"layout": one of GET /result's, "count": the players' rows a
+    # layout with maxRows draws, 1..its maxRows (that of the layout in the
+    # same body, else of the one in effect)}: in settings.json, the layout
+    # first; one refused writes neither. The paths of result_config are not
+    # taken: a path would have the render read any local file. Answers the
+    # layout and the count.
     body = _json_body()
-    _result_fields(body, ("layout",))
-    if not WebOps.set_result_layout(body["layout"]):
+    _result_fields(body, ("layout", "count"))
+    refused = WebOps.set_result_config(body)
+    if refused is not None:
+        field, limit = refused
+        if field == "count":
+            raise ApiError(INVALID_ARGUMENT, f"count must be 1..{limit}", 400)
         raise ApiError(
             INVALID_ARGUMENT,
             f"layout must be {' | '.join(results.LayoutEntries())}", 400)
-    return ok(data={"layout": WebOps.get_result_layout()},
+    return ok(data={"layout": WebOps.get_result_layout(),
+                    "count": WebOps.get_result_count()},
               revision=current_revision())
 
 
@@ -4638,13 +4650,15 @@ def result_update():
 @write_op("result.player", log_keys_only=True, max_body=_RESULT_MAX_BODY)
 def result_player_update(slot):
     # Some of {"rank": int, "name", "sponsor", "twitter": str ("" empties it),
-    # "characters": up to three of {"en_name", "skin", "game"} or null for an
-    # empty one, replacing them all, or {"1".."3": the same}, changing those
-    # places only}: one row of the singles' layouts, in one save cycle
-    # (ResultService.UpdatePlayer). The values are built by core
-    # from the catalog. Nothing is written when anything is refused: 400 for a
-    # bad field or a character the catalog does not have, 409 CONFLICT for one
-    # whose "game" is not the game loaded.
+    # "country": a code (a custom flag's name, GET /countries), or null / "" to
+    # empty it, "characters": up to three of {"en_name", "skin", "game"} or
+    # null for an empty one, replacing them all, or {"1".."3": the same},
+    # changing those places only}: one row of the singles' layouts, in one save
+    # cycle (ResultService.UpdatePlayer). The values are built by core from the
+    # catalogs, as the Top 8's are. Nothing is written when anything is
+    # refused: 400 for a bad field, a country or a character the catalogs do
+    # not have, 409 NOT_READY for a country before the country data is loaded,
+    # 409 CONFLICT for a character whose "game" is not the game loaded.
     slot = _result_slot(slot, results.PLAYERS)
     body = _json_body()
     _result_fields(body, _RESULT_PLAYER_FIELDS)
@@ -4665,8 +4679,16 @@ def result_player_update(slot):
                     f"characters must be a list of up to "
                     f"{results.MAX_CHARACTERS}", 400)
             fields[key] = [_result_pick(pick, "a character") for pick in value]
+        elif key == "country":
+            if value is not None and not isinstance(value, str):
+                raise ApiError(
+                    INVALID_ARGUMENT,
+                    "country must be a country code or null", 400)
+            fields[key] = value or None
         else:
             fields[key] = _result_text(value, key)
+    if fields.get("country") and not CountryCatalog.instance.IsLoaded():
+        raise ApiError(NOT_READY, "country data is not loaded yet", 409)
     _result_refused(WebOps.update_result_player(slot, fields))
     return ok(revision=current_revision())
 

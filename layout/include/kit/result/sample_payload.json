@@ -3,12 +3,21 @@
     "tournamentName": "Autona Cup 2026",
     "eventName": "Singles",
     "startAt": "2026/11/21",
+    "startAtDate": "2026-11-21",
     "numEntrants": 128,
+    "location": "Shibuya, Tokyo (Japan)",
     "players": [
       {
         "rank": 1,
         "name": "Alpha",
         "sponsor": "TEAM A",
+        "country": {
+          "code": "JP",
+          "name": "Japan",
+          "display_name": "日本",
+          "en_name": "Japan",
+          "asset": "./assets/country_flag/jp.png"
+        },
         "character": {
           "name": "Fighter 1",
           "en_name": "Fighter 1",
@@ -95,6 +104,13 @@
         "rank": 2,
         "name": "Bravo",
         "sponsor": "",
+        "country": {
+          "code": "US",
+          "name": "United States",
+          "display_name": "アメリカ合衆国",
+          "en_name": "United States",
+          "asset": "./assets/country_flag/us.png"
+        },
         "character": {
           "name": "Fighter 2",
           "en_name": "Fighter 2",
@@ -155,6 +171,13 @@
         "rank": 3,
         "name": "Charlie",
         "sponsor": "",
+        "country": {
+          "code": "JP",
+          "name": "Japan",
+          "display_name": "日本",
+          "en_name": "Japan",
+          "asset": "./assets/country_flag/jp.png"
+        },
         "character": {
           "name": "Fighter 3",
           "en_name": "Fighter 3",
@@ -215,6 +238,7 @@
         "rank": 4,
         "name": "Delta",
         "sponsor": "SP",
+        "country": {},
         "character": {
           "name": "Fighter 0",
           "en_name": "Fighter 0",
@@ -275,6 +299,13 @@
         "rank": 5,
         "name": "Echo",
         "sponsor": "",
+        "country": {
+          "code": "US",
+          "name": "United States",
+          "display_name": "アメリカ合衆国",
+          "en_name": "United States",
+          "asset": "./assets/country_flag/us.png"
+        },
         "character": {
           "name": "Fighter 1",
           "en_name": "Fighter 1",
@@ -335,6 +366,13 @@
         "rank": 5,
         "name": "Foxtrot",
         "sponsor": "",
+        "country": {
+          "code": "JP",
+          "name": "Japan",
+          "display_name": "日本",
+          "en_name": "Japan",
+          "asset": "./assets/country_flag/jp.png"
+        },
         "character": {
           "name": "Fighter 2",
           "en_name": "Fighter 2",
@@ -395,6 +433,7 @@
         "rank": 7,
         "name": "Golf",
         "sponsor": "",
+        "country": {},
         "character": {
           "name": "Fighter 3",
           "en_name": "Fighter 3",
@@ -507,6 +546,13 @@
         "rank": 7,
         "name": "Hotel",
         "sponsor": "",
+        "country": {
+          "code": "JP",
+          "name": "Japan",
+          "display_name": "日本",
+          "en_name": "Japan",
+          "asset": "./assets/country_flag/jp.png"
+        },
         "character": {},
         "characters": [],
         "members": []
@@ -515,6 +561,7 @@
         "rank": 9,
         "name": "",
         "sponsor": "",
+        "country": {},
         "character": {},
         "characters": [],
         "members": []
@@ -523,6 +570,7 @@
         "rank": 10,
         "name": "",
         "sponsor": "",
+        "country": {},
         "character": {},
         "characters": [],
         "members": []
@@ -531,6 +579,7 @@
         "rank": 11,
         "name": "",
         "sponsor": "",
+        "country": {},
         "character": {},
         "characters": [],
         "members": []
@@ -539,6 +588,7 @@
         "rank": 12,
         "name": "",
         "sponsor": "",
+        "country": {},
         "character": {},
         "characters": [],
         "members": []
@@ -547,6 +597,7 @@
         "rank": 13,
         "name": "",
         "sponsor": "",
+        "country": {},
         "character": {},
         "characters": [],
         "members": []
@@ -555,6 +606,7 @@
         "rank": 14,
         "name": "",
         "sponsor": "",
+        "country": {},
         "character": {},
         "characters": [],
         "members": []
@@ -563,6 +615,7 @@
         "rank": 15,
         "name": "",
         "sponsor": "",
+        "country": {},
         "character": {},
         "characters": [],
         "members": []
@@ -571,6 +624,7 @@
         "rank": 16,
         "name": "",
         "sponsor": "",
+        "country": {},
         "character": {},
         "characters": [],
         "members": []

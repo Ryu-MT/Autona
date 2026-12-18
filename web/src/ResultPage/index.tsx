@@ -46,6 +46,7 @@ import DesignPane, {RenderPayload} from "../CommentaryPage/DesignPane";
 import NewDesignActions from "../CommentaryPage/NewDesign";
 import {generatedUrl} from "../ThumbnailPage/Cards";
 import {useCharacters} from "../Top8Page";
+import {CountryEntry} from "../Top8Page/Cards";
 import {ConfirmDialog} from "../StreamPage/Dialogs";
 import {
     GenerateResult,
@@ -99,7 +100,9 @@ import {
 // them (result_render.errors). The first preview waits for the catalog
 // (which contract the layout is); a payload refused (no access token on the
 // LAN: PLAYERDB) or not of contract 2 falls back to the renderer's image (GET
-// /result/preview, READ). A contract 1 layout (a user's) is the image.
+// /result/preview, READ). A contract 1 layout (a user's) is the image, and
+// so is one whose picture is as tall as its content (fitHeight: the shipped
+// vertical_list), shown whole in the image's box.
 //
 // The layout kit (ADR-008 D7 R4): "make a new design" and "copy for an AI"
 // under the layout select (NewDesignActions, kind "result"; the desktop's
@@ -125,6 +128,8 @@ interface Envelope<T> {
 interface Description {
     layout: string;
     layouts: ResultLayout[];
+    // The count of players' rows a layout with maxRows draws.
+    count: number;
     players: ResultPlayerRow[];
     teams: ResultTeamRow[];
     // A preview now draws the sample.
@@ -195,6 +200,7 @@ interface ResultStateRoot {
     result_players?: unknown;
     result_teams?: unknown;
     result_layout?: unknown;
+    result_count?: unknown;
     result_render?: Partial<ResultRender>;
     result_standings?: Partial<ResultStandings>;
     colors?: Record<string, {themeColor?: string; accentColor?: string}>;
@@ -228,8 +234,14 @@ function drawnCharacter(value: unknown) {
             character.skin ?? null];
 }
 
-// Every player on the boards with their characters: what core lends a row
-// without a character (ResultService._FromScoreboard).
+// A country value of the state, as what tells it from another.
+function drawnCountry(value: unknown) {
+    return fields(value).code ?? null;
+}
+
+// Every player on the boards with their characters and country: what core
+// lends a row without one (ResultService._FromScoreboard /
+// _CountryFromScoreboard).
 function scoreboardPlayers(state: ReduxState) {
     return Object.values(fields(root(state).score)).map((board) => {
         const teams = fields(fields(board).team);
@@ -238,7 +250,8 @@ function scoreboardPlayers(state: ReduxState) {
                 const player = fields(value);
                 return [player.name,
                         Object.values(fields(player.character))
-                            .map(drawnCharacter)];
+                            .map(drawnCharacter),
+                        drawnCountry(player.country)];
             }));
     });
 }
@@ -259,6 +272,7 @@ function rowsSignature(state: ReduxState): string {
         scoreboard: scoreboardPlayers(state),
         game: data.game?.codename,
         layout: data.result_layout,
+        count: data.result_count,
     });
 }
 
@@ -271,7 +285,7 @@ function previewSignature(state: ReduxState): string {
     const tournament = fields(data.tournamentInfo);
     const drawn = (value: unknown) => rowsOf(value).map(
         ({slot, row, members}) => [
-            slot, row.rank, row.name, row.sponsor,
+            slot, row.rank, row.name, row.sponsor, drawnCountry(row.country),
             drawnCharacter(row.character),
             list(row.characters).map(drawnCharacter),
             members.map((member) => [member.name,
@@ -283,9 +297,10 @@ function previewSignature(state: ReduxState): string {
         scoreboard: scoreboardPlayers(state),
         tournament: [tournament.tournamentName, tournament.eventName,
                      tournament.startAt, tournament.numEntrants,
-                     tournament.bannerVersion],
+                     tournament.location, tournament.bannerVersion],
         game: data.game?.codename,
         layout: data.result_layout,
+        count: data.result_count,
     });
 }
 
@@ -415,6 +430,12 @@ function namesCharacter(next: PlayerFields | TeamFields): boolean {
             (member) => "character" in member);
 }
 
+// Whether a write picks a country (a code of the list).
+function namesCountry(next: PlayerFields | TeamFields): boolean {
+    return typeof (next as PlayerFields).country === "string"
+        && (next as PlayerFields).country !== "";
+}
+
 // The clipboard is asked now for what `made` is going to be (in the click). A
 // failure of the making is told by the making, which says why. An image made and
 // not copied is told after "saved", which would leave the operator pasting what
@@ -501,13 +522,26 @@ function ResultContent() {
     // LAN without the token, or not of contract 2 after all): previewed by
     // the renderer's image instead, until the page loads again.
     const [liveRefused, setLiveRefused] = React.useState<string | null>(null);
+    // A layout as tall as its content (fitHeight) is previewed by the
+    // renderer's image, shrunk to fit the box: the live frame has the
+    // manifest's size, and the page cannot know the content's height.
+    const fitsHeight = description?.layouts.some(
+        (entry) => entry.id === layoutId && entry.fitHeight) ?? false;
     const live = chosen !== null && chosen.contract === LIVE_CONTRACT
-        && liveRefused !== chosen.id;
+        && !fitsHeight && liveRefused !== chosen.id;
     const [livePreview, setLivePreview] =
         React.useState<LivePreview | null>(null);
 
     const fail = React.useCallback(() => setLoadFailed(true), []);
     const characters = useCharacters(codename, loads, fail);
+    // GET /api/v1/countries, for the players' country fields; null while the
+    // country data is not loaded (NOT_READY), or could not be read: the fields
+    // disabled until the page is loaded again. Not a failure of the page: the
+    // rows are edited without it.
+    const [countries, setCountries] = React.useState<CountryEntry[] | null>(null);
+    // The list was asked for and not had (not null while it is on its way):
+    // said above the rows, with the button that reads the page again.
+    const [countriesUnread, setCountriesUnread] = React.useState(false);
 
     // A refusal for want of the access token is told once: every write after
     // it is refused too.
@@ -607,6 +641,26 @@ function ResultContent() {
             live = false;
         };
     }, [loads, apply]);
+
+    React.useEffect(() => {
+        let live = true;
+        getWithRetry<Envelope<CountryEntry[]>>("/api/v1/countries", () => live)
+            .then((body) => body.data ?? [], (error) => {
+                if (apiErrorStatus(error) !== 409) {
+                    console.error(error);
+                }
+                return null;
+            })
+            .then((list) => {
+                if (live) {
+                    setCountries(list);
+                    setCountriesUnread(list === null);
+                }
+            });
+        return () => {
+            live = false;
+        };
+    }, [loads]);
 
     const reload = React.useCallback(() => {
         setLoadFailed(false);
@@ -959,17 +1013,26 @@ function ResultContent() {
         (layout: string) => writeRows(
             () => apiPatch("/api/v1/result", {layout}, WRITE_OPTIONS)),
         [writeRows]);
+    const sendCount = React.useCallback(
+        (count: number) => writeRows(
+            () => apiPatch("/api/v1/result", {count}, WRITE_OPTIONS)),
+        [writeRows]);
 
-    // Nothing was written. A 400 of a write with a character is an identifier
-    // the catalog does not have (any more): a list read before the game's assets
-    // changed. A 409 CONFLICT is a character picked on the list of a game that
-    // is not the one loaded any more: the list is read again.
+    // Nothing was written. A 400 of a write with a character or a country is
+    // an identifier the catalogs do not have (any more): a list read before the
+    // game's assets or the countries changed. A 409 NOT_READY is a country
+    // picked before the country data is loaded; a 409 CONFLICT is a character
+    // picked on the list of a game that is not the one loaded any more: the
+    // list is read again. The Top 8 page's words (its rows' are the same).
     const reloadCharacters = characters.reload;
     const rowRefusal = React.useCallback(
         (next: PlayerFields | TeamFields): Refusal => (status, code) => {
             if (status === 400) {
-                return i18n.t(namesCharacter(next) ? "top8_pick_refused"
-                    : "result_row_refused");
+                return i18n.t(namesCharacter(next) || namesCountry(next)
+                    ? "top8_pick_refused" : "result_row_refused");
+            }
+            if (status === 409 && code === "NOT_READY") {
+                return i18n.t("top8_countries_not_ready");
             }
             if (status === 409 && code === "CONFLICT") {
                 reloadCharacters();
@@ -1327,18 +1390,35 @@ function ResultContent() {
         : undefined;
     const count = layout?.slots ?? description.players.length;
     // Keeps the page's rows from taking the selects away: what is disabled,
-    // and how to read it again.
-    const notices = characters.failed && (
-        <Alert
-            severity="warning"
-            action={
-                <Button color="inherit" size="small" onClick={characters.reload}>
-                    {i18n.t("top8_characters_reload")}
-                </Button>
-            }
-        >
-            {i18n.t("top8_characters_unavailable")}
-        </Alert>
+    // and how to read it again (the Top 8 page's notices).
+    const notices = (countriesUnread || characters.failed) && (
+        <>
+            {countriesUnread && (
+                <Alert
+                    severity="info"
+                    action={
+                        <Button color="inherit" size="small" onClick={reload}>
+                            {i18n.t("top8_reload")}
+                        </Button>
+                    }
+                >
+                    {i18n.t("top8_countries_unavailable")}
+                </Alert>
+            )}
+            {characters.failed && (
+                <Alert
+                    severity="warning"
+                    action={
+                        <Button color="inherit" size="small"
+                                onClick={characters.reload}>
+                            {i18n.t("top8_characters_reload")}
+                        </Button>
+                    }
+                >
+                    {i18n.t("top8_characters_unavailable")}
+                </Alert>
+            )}
+        </>
     );
 
     return (
@@ -1368,12 +1448,17 @@ function ResultContent() {
                         actions={<NewDesignActions kind="result"
                                                    onCreated={layoutCreated}
                                                    onRelist={relistLayouts}/>}
+                        count={description.count}
+                        maxRows={kind === "players"
+                            ? layout?.maxRows ?? null : null}
+                        sendCount={sendCount}
                     />
                     <RowsCard
                         kind={kind}
                         players={description.players.slice(0, count)}
                         teams={description.teams.slice(0, count)}
                         characters={characters.list}
+                        countries={countries}
                         game={codename}
                         sendPlayer={sendPlayer}
                         sendTeam={sendTeam}

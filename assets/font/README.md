@@ -7,6 +7,7 @@ Autona が同梱するフォントと、その出典・ライセンスの対応�
 |---------|------|-----------|----------------|
 | LINE Seed JP | `LINESeedJP/` | SIL OFL 1.1 → [OFL-1.1.txt](OFL-1.1.txt) | LY Corporation — https://seed.line.me/ |
 | 源暎Mゴシック (GenEi M Gothic) | `GenEiMGothic/` | SIL OFL 1.1 → [OFL-1.1.txt](OFL-1.1.txt) | おたもん — https://okoneya.jp/font/ |
+| Noto Sans JP（可変ウェイト。WOFF2 に再圧縮） | `NotoSansJP/` | SIL OFL 1.1 → [OFL-1.1.txt](OFL-1.1.txt) | Adobe / Google — https://github.com/notofonts/noto-cjk |
 | Roboto Condensed | `RobotoCondensed.ttf` | Apache License 2.0 → [Apache-License-2.0.txt](Apache-License-2.0.txt) | Google — https://fonts.google.com/specimen/Roboto+Condensed |
 
 オーバーレイ (`layout/include/`) にも Noto Sans / Roboto / Roboto Condensed を

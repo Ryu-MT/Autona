@@ -14,6 +14,9 @@ query TournamentDataQuery($eventSlug: String!) {
 			name
 			shortSlug
 			venueAddress
+			city
+			addrState
+			countryCode
 			startAt
 			endAt
 		}

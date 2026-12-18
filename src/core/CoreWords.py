@@ -56,6 +56,9 @@ WORDS = {
     "result_layout_vertical_geki": {
         ENGLISH: "Vertical Dark Gold 激 (960x1080)",
         JAPANESE: "縦向き Dark Gold 激 (960x1080)"},
+    "result_layout_vertical_list": {
+        ENGLISH: "Vertical list (720 wide)",
+        JAPANESE: "縦 リスト（横 720）"},
     "result_layout_team": {ENGLISH: "Team / Crew (1920x1080)",
                            JAPANESE: "チーム / クルー (1920x1080)"},
     "result_layout_team_split": {ENGLISH: "Team / Crew vertical (1920x1080)",

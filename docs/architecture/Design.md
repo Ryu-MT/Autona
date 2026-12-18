@@ -169,7 +169,7 @@ Autona は格闘ゲーム大会の配信支援ツール。利用シーンは 2 �
 | `tournamentInfo` | 大会の情報・大会カラー・アイコン / バナーの版・`media` / `load` の進み具合・`url` | `TournamentInfoService`・`TournamentMediaService`・`TournamentService` | ○ |
 | `colors.{feature}` | 機能別カラーの上書き（明示設定がある feature だけ現れる） | `ColorService` | ○ |
 | `stream` | 配信先・タイトル・団体素材の版・サムネ生成の状態 | `StreamService` | ○ |
-| `thumbnail.render` / `result_*` | 画像生成の状態（`status` / `path` / `error` / `revision`）とリザルトの行（`result_players` / `result_teams`）・`result_layout` | `ThumbnailService`・`ResultService` | 行は ○、状態は起動で idle |
+| `thumbnail.render` / `result_*` | 画像生成の状態（`status` / `path` / `error` / `revision`）とリザルトの行（`result_players` / `result_teams`）・`result_layout`・`result_count`（`0` は起動してからまだ人数を設定していない。人数の正本は設定の `result_config.count`） | `ThumbnailService`・`ResultService` | 行は ○、状態は起動で idle |
 | `top8` | Top 8 の選手・試合 | `Top8Service`（トポロジーは `Top8Model`） | ○ |
 | `top8_import` | Top 8 の取り込みの進み具合（`status` / `error`（`fetch_failed` / `no_bracket` / `no_top8` / `failed`）/ `revision`） | `Top8Service` | 起動で idle |
 | `commentary.{1..12}` | 実況者 12 スロット固定 | `CommentaryService`（形は `CommentaryModel`） | ○ |
@@ -447,7 +447,7 @@ BOARD / 実況 / TOP 8 のページのプルダウン・Designer の「開く」
 
 #### 4.4.2 リザルト
 
-一覧の正本はカタログの result パッケージ（`ResultService.LayoutEntries()`）。枠の数は `SlotsFor()`、既定は `DEFAULT_LAYOUT`（単独）/ `DEFAULT_TEAM_LAYOUT`（団体）。同梱の名前は `core/CoreWords` の `result_layout_<id>`。ファイルは `settings.json`・`result.html`・`result.css`・`result.js`（同梱の多くは `../include/` を共有）。同梱の 6 種は契約 2（ADR-008 D7 R4。`../include/autona.js` を読み、共有の `include/result.js` の `drawResult` を各 `result.html` のインラインの `Autona.onRender(drawResult)` で登録する。`include/result.js` 自身は何も登録しない。geki は自分の `result.js` が登録する）。`include/result.js` は `autona.js` の無い契約 1 のページのために `initResult(payload)` も残す。団体のレイアウトは `placeTeams()`（`include/result.js`）がメンバーのファイターを配置する（`data.rows` が `teams` のとき。`rows` の無い payload では `layout` が `team` で始まるとき）。
+一覧の正本はカタログの result パッケージ（`ResultService.LayoutEntries()`）。枠の数は `SlotsFor()`（マニフェストに `maxRows` があるレイアウトは設定の人数 `result_config.count`。単独の行の枠は 64 まで持つ）、マニフェストの `fitHeight` は画像の高さを描いた中身の高さにする（オフスクリーン描画が測ってから撮る。ライブプレビューの代わりに画像のプレビューなので、描画の無いヘッドレスではプレビューが出ない）、既定は `DEFAULT_LAYOUT`（単独）/ `DEFAULT_TEAM_LAYOUT`（団体）。同梱の名前は `core/CoreWords` の `result_layout_<id>`。ファイルは `settings.json`・`result.html`・`result.css`・`result.js`（同梱の多くは `../include/` を共有）。同梱の 7 種は契約 2（ADR-008 D7 R4。`../include/autona.js` を読み、共有の `include/result.js` の `drawResult` を各 `result.html` のインラインの `Autona.onRender(drawResult)` で登録する。`include/result.js` 自身は何も登録しない。geki と vertical_list は自分の `result.js` が登録する）。`include/result.js` は `autona.js` の無い契約 1 のページのために `initResult(payload)` も残す。団体のレイアウトは `placeTeams()`（`include/result.js`）がメンバーのファイターを配置する（`data.rows` が `teams` のとき。`rows` の無い payload では `layout` が `team` で始まるとき）。
 
 ページのプレビュー（R4）: 選んだレイアウトが契約 2 なら、サムネイル（§4.4.1）と同じく `GET /api/v1/result/payload`（PLAYERDB。`ResultService.PreviewPayload`。`{data, config, layout}` を `RenderAssets.ForPreview` に通したものと、レイアウトの id・フォルダ・entry・contract・大きさ・`rows`）を `DesignPane` の iframe に描く。戻り方（401 / 403・契約 2 でない）・`omitted` の文言・ヘッドレスでも出ること・契約 1 は画像のプレビューのままもサムネイルと同じ。
 

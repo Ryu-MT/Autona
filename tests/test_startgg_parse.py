@@ -2959,3 +2959,106 @@ def test_the_last_sets_query_asks_for_the_round_and_its_phase():
     assert group is not None
     assert "id" in group.group(1).split()
     assert {"numSeeds", "bracketType"} <= set(group.group(2).split())
+
+
+# ---------------------------------------------------------------------------
+# The tournament's place in short (tournamentInfo.location)
+# ---------------------------------------------------------------------------
+def _event(online=False, **tournament):
+    return {"isOnline": online, "tournament": tournament}
+
+
+@pytest.mark.parametrize("event, location", [
+    (_event(city="Shibuya", addrState="Tokyo", countryCode="JP"),
+     "Shibuya, Tokyo (Japan)"),
+    # A part start.gg leaves out goes with its separator.
+    (_event(city="Shibuya", countryCode="JP"), "Shibuya (Japan)"),
+    (_event(addrState="CA", countryCode="US"), "CA (United States)"),
+    (_event(city="Shibuya", addrState="Tokyo"), "Shibuya, Tokyo"),
+    (_event(countryCode="JP"), "Japan"),
+    (_event(city=None, addrState="", countryCode=None), ""),
+    # The same city and state, once.
+    (_event(city="Tokyo", addrState="tokyo", countryCode="JP"),
+     "Tokyo (Japan)"),
+    # A code the country data does not know is said as it is.
+    (_event(city="Somewhere", countryCode="ZZ"), "Somewhere (ZZ)"),
+    (_event(True, city="Shibuya", addrState="Tokyo", countryCode="JP"),
+     "Online"),
+    (None, ""),
+    ({}, ""),
+])
+def test_the_place_is_the_tournaments_city_state_and_country(event, location):
+    assert _startgg_mod.TournamentLocation(event) == location
+
+
+def test_the_tournament_query_asks_for_the_place():
+    text = _query_text("StartGGTournamentDataQuery.txt")
+    tournament = re.search(r"tournament \{ ([^{}]*) \}", text)
+    assert tournament is not None
+    assert {"venueAddress", "city", "addrState", "countryCode"} <= set(
+        tournament.group(1).split())
+    assert "isOnline" in text.split()
+
+
+# ---------------------------------------------------------------------------
+# The result's standings, a page at a time
+# ---------------------------------------------------------------------------
+def _standing(placement):
+    return {"placement": placement, "entrant": {
+        "id": placement, "name": f"P{placement}",
+        "participants": [{"player": {"id": placement,
+                                     "gamerTag": f"P{placement}"}}],
+        "paginatedSets": {"nodes": []}}}
+
+
+def _standingsProvider(total, asked):
+    """A provider whose start.gg has `total` standings; what each request
+    asked for goes in `asked`."""
+    provider = _make_provider()
+    provider.url = "https://www.start.gg/tournament/t/event/e"
+
+    def answer(*args, jsonParams=None, **kwargs):
+        variables = jsonParams["variables"]
+        asked.append((variables["page"], variables["perPage"]))
+        first = (variables["page"] - 1) * variables["perPage"]
+        nodes = [_standing(placement) for placement in range(
+            first + 1, min(total, first + variables["perPage"]) + 1)]
+        return {"data": {"event": {"standings": {"nodes": nodes}}}}
+
+    provider.QueryRequests = answer
+    return provider
+
+
+@pytest.mark.parametrize("wanted, total, pages, placements", [
+    (8, 100, [(1, 8)], 8),
+    (16, 100, [(1, 16)], 16),
+    (64, 100, [(1, 16), (2, 16), (3, 16), (4, 16)], 64),
+    (40, 100, [(1, 16), (2, 16), (3, 16)], 40),
+    # An event with fewer: the short page is the last asked for.
+    (64, 20, [(1, 16), (2, 16)], 20),
+    (64, 32, [(1, 16), (2, 16), (3, 16)], 32),
+])
+def test_the_standings_are_asked_for_sixteen_at_a_time(
+        wanted, total, pages, placements):
+    asked = []
+    standings = _standingsProvider(total, asked).GetStandings(wanted)
+
+    assert asked == pages
+    assert [standing["placement"] for standing in standings] \
+        == list(range(1, placements + 1))
+
+
+def test_a_page_with_no_answer_fails_the_standings():
+    provider = _standingsProvider(64, [])
+    answer = provider.QueryRequests
+    provider.QueryRequests = lambda *args, jsonParams=None, **kwargs: (
+        {} if jsonParams["variables"]["page"] == 2
+        else answer(jsonParams=jsonParams))
+
+    with pytest.raises(LookupError):
+        provider.GetStandings(64)
+
+
+def test_the_standings_query_takes_its_page():
+    text = _query_text("StartGGTournamentStandingsQuery.txt")
+    assert "standings(query: {page: $page, perPage: $perPage})" in text

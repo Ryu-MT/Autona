@@ -103,7 +103,7 @@ GraphQL クエリは [src/TournamentDataProvider/](../../src/TournamentDataProvi
 
 | メソッド | クエリ | 戻り値の主要キー |
 |---------|-------|----------------|
-| `GetTournamentData` ([StartGGDataProvider.py:92](../../src/TournamentDataProvider/StartGGDataProvider.py:92)) | TournamentDataQuery | `tournamentName`, `eventName`, `numEntrants`, `address`, `shortLink`, `startAt`, `endAt`, `_videogame` |
+| `GetTournamentData` ([StartGGDataProvider.py:92](../../src/TournamentDataProvider/StartGGDataProvider.py:92)) | TournamentDataQuery | `tournamentName`, `eventName`, `numEntrants`, `address`, `location`（`city` / `addrState` / `countryCode` から「Shibuya, Tokyo (Japan)」の形。`isOnline` なら `Online`）, `shortLink`, `startAt`, `endAt`, `_videogame` |
 | `GetIconURL` / `GetBannerURL` ([StartGGDataProvider.py:138](../../src/TournamentDataProvider/StartGGDataProvider.py:138)) | （Python 内インライン） | `images[0].url` |
 | `GetTournamentPhases` ([StartGGDataProvider.py:210](../../src/TournamentDataProvider/StartGGDataProvider.py:210)) | TournamentPhasesQuery | `[{id, name, groups: [{id, name, bracketType}]}]` |
 | `GetEntrants` / `GetEntrantsWorker` ([StartGGDataProvider.py:1487](../../src/TournamentDataProvider/StartGGDataProvider.py:1487), [:1870](../../src/TournamentDataProvider/StartGGDataProvider.py:1870)) | EventEntrantsListQuery | `AutonaPlayerDB` に登録 + `top_entrants` キャッシュ |

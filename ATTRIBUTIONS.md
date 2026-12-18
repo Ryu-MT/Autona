@@ -63,6 +63,7 @@ Autona は [TournamentStreamHelper](https://github.com/joaorb64/TournamentStream
 |---------|------|-----------|----------------|
 | LINE Seed JP | `assets/font/LINESeedJP/` | SIL OFL 1.1 | LY Corporation — https://seed.line.me/ |
 | 源暎Mゴシック | `assets/font/GenEiMGothic/` | SIL OFL 1.1 | おたもん — https://okoneya.jp/font/ |
+| Noto Sans JP | `assets/font/NotoSansJP/NotoSansJP-VF.woff2`（WOFF2 に再圧縮） | SIL OFL 1.1 | Adobe — https://github.com/notofonts/noto-cjk |
 | Roboto Condensed | `assets/font/RobotoCondensed.ttf` 他 | Apache 2.0 | Google |
 | Noto Sans | `layout/include/NotoSans-Regular.ttf` | SIL OFL 1.1 | The Noto Project Authors |
 | Roboto | `layout/include/Roboto-Regular.ttf` | Apache 2.0 | Google |

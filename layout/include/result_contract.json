@@ -63,12 +63,28 @@
       "ja": "大会の日付。日付の文字列（例: 2026/11/24・ISO 8601）か Unix 時刻の数（秒かミリ秒）か null。見本のデータには無い（キーごと無い）"
     },
     {
+      "key": "data.startAtDate",
+      "type": "string|null",
+      "source": [
+        "tournamentInfo.startAtDate"
+      ],
+      "ja": "大会の日付を \"YYYY-MM-DD\"（例: \"2026-11-24\"）で。無ければ null。日付を描くならこちらを読む（startAt の文字列は PC の地域の書き方で、形が決まっていない）。見本のデータには無い（キーごと無い）"
+    },
+    {
       "key": "data.numEntrants",
       "type": "number",
       "source": [
         "tournamentInfo.numEntrants"
       ],
       "ja": "参加者の数。0 は不明。見本のデータには無い（キーごと無い）"
+    },
+    {
+      "key": "data.location",
+      "type": "string",
+      "source": [
+        "tournamentInfo.location"
+      ],
+      "ja": "開催地の短い表記（例: \"Shibuya, Tokyo (Japan)\"・\"Online\"・\"東京都\"）。空のことがある。start.gg の大会は「市, 州 (国の英語名)」（欠けた部分は区切りごと詰める）かオンラインなら \"Online\"、Hivee の大会は都道府県名かオンラインなら \"Online\"。Autona の大会の設定ページの「開催地」で書き換えられる。見本のデータには無い（キーごと無い）"
     },
     {
       "key": "data.rows",
@@ -85,7 +101,7 @@
         "result_players",
         "result_teams"
       ],
-      "ja": "順位の行の配列。Autona のリザルトのページの枠の順（1 枠目から）で、順位の順とは限らない。数はいつも同じで、「新しいデザインを作る」で作ったレイアウトは rows が players なら 16 行、teams なら 8 行（Top 8 しか入れていなくても 16 行）。入力の無い枠も空の行（name が \"\"）として入る。（同梱の horizontal / vertical / vertical_geki の 3 つだけは昔からの 8 行。新しく作るレイアウトには関係ない）"
+      "ja": "順位の行の配列。Autona のリザルトのページの枠の順（1 枠目から）で、順位の順とは限らない。数はいつも同じで、「新しいデザインを作る」で作ったレイアウトは rows が players なら 16 行、teams なら 8 行（Top 8 しか入れていなくても 16 行）。ただし settings.json に maxRows（1〜64）があるレイアウトは、リザルトのページで利用者が決めた人数（1〜maxRows。既定 8）の行。入力の無い枠も空の行（name が \"\"）として入る。（同梱の horizontal / vertical / vertical_geki の 3 つは 8 行、vertical_list は人数の行で描く。新しく作るレイアウトには関係ない）"
     },
     {
       "key": "data.players[{R}].rank",
@@ -112,6 +128,46 @@
         "result_players.{S}.sponsor"
       ],
       "ja": "スポンサー（チームの略称など）。空のことが多い。teams の行ではいつも \"\""
+    },
+    {
+      "key": "data.players[{R}].country",
+      "type": "object",
+      "source": [
+        "result_players.{S}.country"
+      ],
+      "ja": "players の行: 選手の国 {code, name, display_name, en_name, asset, …}（ほかのキーもありうる）。行に国が無ければ、スコアボードの同じ名前の選手の国。それも無ければ {}。teams の行ではいつも {}。見本のデータ（入力の無いとき）の行にはキーごと無い"
+    },
+    {
+      "key": "data.players[{R}].country.code",
+      "type": "string",
+      "source": [
+        "result_players.{S}.country"
+      ],
+      "ja": "国のコード（ISO 3166-1 alpha-2 の大文字。例: \"JP\"）。カスタムの旗ではその旗の名前。country が {} なら無い"
+    },
+    {
+      "key": "data.players[{R}].country.asset",
+      "type": "string",
+      "source": [
+        "result_players.{S}.country"
+      ],
+      "ja": "国旗の画像のパス（Autona のフォルダ基準。例: ./assets/country_flag/jp.png。サンプルの resolve() で URL にする）。country が {} なら無い"
+    },
+    {
+      "key": "data.players[{R}].country.display_name",
+      "type": "string",
+      "source": [
+        "result_players.{S}.country"
+      ],
+      "ja": "国名（Autona の表示言語。例: \"日本\"）。country が {} なら無い"
+    },
+    {
+      "key": "data.players[{R}].country.en_name",
+      "type": "string",
+      "source": [
+        "result_players.{S}.country"
+      ],
+      "ja": "国名（英語。例: \"Japan\"）。country が {} なら無い"
     },
     {
       "key": "data.players[{R}].character",

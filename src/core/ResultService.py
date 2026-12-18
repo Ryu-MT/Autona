@@ -4,8 +4,8 @@ Everything about a result image that needs no Qt, so that it also answers in
 the headless shell and its page is a React one (web/src/ResultPage, ADR-005
 S4r, which removed the Qt panel and src/result/main_generate_result.py):
 
-- **the rows**, which are the state: a player's in ``result_players`` (sixteen
-  of them), a team's in ``result_teams`` (eight), so that a switch of layout
+- **the rows**, which are the state: a player's in ``result_players`` (up to
+  sixty-four of them), a team's in ``result_teams`` (eight), so that a switch of layout
   leaves the other's alone. What the operator typed stays in state.json until
   ``Clear``. One row is written at a time (``UpdatePlayer`` / ``UpdateTeam``),
   so two clients editing two rows do not undo each other; ``Reorder``, ``Clear``
@@ -14,13 +14,15 @@ S4r, which removed the Qt panel and src/result/main_generate_result.py):
 - **the values**: a character comes as identifiers -- an en_name and its skin
   row -- and the value is built here (``Top8Service.CharacterValue``, the player
   cards' shape), against one snapshot of the catalog, all of a row's or none.
+  A country comes as its code, and its value is the Top 8's
+  (``Top8Service.CountryValue``; an import's, ``BasicCountryInfo``).
   ``Top8Service.CharacterPick`` reads a value back, and the shapes the Qt panel
   wrote too (a saved state may hold them);
 - **the payload** the templates are given (``BuildPayload``), moved here from
   the old main_generate_result.prepare_data: tests/test_result_service.py
   replays what it answered (tests/fixtures/result/golden.json). A player without
-  a character is drawn with the character the scoreboard has for the same name:
-  looked up when drawing, never written;
+  a character (or a country) is drawn with the one the scoreboard has for the
+  same name: looked up when drawing, never written;
 - **the sample**, drawn by a preview while no row has a name. It is always the
   same one (the old code's was random, a new one per render);
 - **a render in the background** (``Preview`` / ``Generate``), whose progress
@@ -35,8 +37,15 @@ S4r, which removed the Qt panel and src/result/main_generate_result.py):
   catalog's result packages (core/LayoutCatalog, ADR-007 T1), read when asked:
   their ids, sizes, and whether they draw teams (``rows``). A saved layout
   whose package is gone is drawn on the default one, and stays saved;
+- **the count** of players' rows a layout with ``maxRows`` draws, in
+  settings.json too (``result_config.count``, 1 to RESULT_MAX_ROWS, default 8;
+  drawn up to the layout's ``maxRows``), echoed in the state's ``result_count``
+  as the layout is in ``result_layout``. The rows after it stay as they are
+  (they are drawn again when the count goes up);
 - **the standings' import** (``LoadStandings``), a job on the provider's worker
-  whose progress is the state's ``result_standings``;
+  whose progress is the state's ``result_standings``. A standing's player
+  without a country is given the player database's, by "prefix gamerTag" and
+  then gamerTag (read before the state's lock is taken);
 - **the X post's text** (``PostText``), in the order of the ranks, and **the
   player database** (``SaveToDb``; a generate does it too, a preview never).
 
@@ -68,6 +77,7 @@ from . import ThumbnailService as thumbnails
 from . import Top8Service
 from .Actions import AutonaActions
 from .ColorService import FEATURE_RESULT, GetFeatureColors
+from .CountryCatalog import CountryCatalog
 from .DictHelper import deep_clone
 from .GameAssetCatalog import GAMES_DIR, GameAssetCatalog
 from .PlayerDB import PlayerDB
@@ -87,6 +97,10 @@ CONFIG_SETTING = "result_config"
 # ADR-007 T1); the shipped ones' ids are frozen there (BUNDLED_TEMPLATES, and
 # the eight-row ones beside it, BUNDLED_EIGHT_ROW_RESULTS).
 DEFAULT_LAYOUT = "horizontal"
+# result_config's count: how many players' rows a layout with `maxRows` draws.
+COUNT_SETTING = "count"
+DEFAULT_COUNT = 8
+COUNT_RANGE = (1, LayoutCatalog.RESULT_MAX_ROWS)
 DEFAULT_TEAM_LAYOUT = "team"
 # What the battle format's team layouts are for.
 TEAM_FORMATS = ("team", "crew")
@@ -96,8 +110,10 @@ TEAM_FORMATS = ("team", "crew")
 PLAYERS = "players"
 TEAMS = "teams"
 ROOTS = {PLAYERS: schema.RESULT_PLAYERS_ROOT, TEAMS: schema.RESULT_TEAMS_ROOT}
-# Every layout of a team shows eight, so a ninth cannot be reached.
-SLOT_COUNTS = {PLAYERS: 16, TEAMS: 8}
+# Every layout of a team shows eight, so a ninth cannot be reached. A players'
+# layout with `maxRows` draws up to RESULT_MAX_ROWS; one without, sixteen.
+SLOT_COUNTS = {PLAYERS: LayoutCatalog.RESULT_MAX_ROWS, TEAMS: 8}
+OPEN_PLAYER_ROWS = 16
 PLAYER_SLOTS = tuple(str(slot) for slot in range(1, SLOT_COUNTS[PLAYERS] + 1))
 TEAM_SLOTS = tuple(str(slot) for slot in range(1, SLOT_COUNTS[TEAMS] + 1))
 MAX_CHARACTERS = 3
@@ -110,6 +126,8 @@ PLAYER_TEXT_FIELDS = ("name", "sponsor", "twitter")
 UNKNOWN_CHARACTER = Top8Service.UNKNOWN_CHARACTER
 UNKNOWN_SKIN = Top8Service.UNKNOWN_SKIN
 OTHER_GAME = Top8Service.OTHER_GAME
+# A country code the catalog does not know: the Refusal's pick is the code.
+UNKNOWN_COUNTRY = Top8Service.UNKNOWN_COUNTRY
 Refusal = namedtuple("Refusal", ("code", "pick"))
 
 # ── the output ───────────────────────────────────────────────────────────
@@ -178,18 +196,67 @@ def KindOf(layout, entries=None) -> str:
     return TEAMS if IsTeamLayout(layout, entries) else PLAYERS
 
 
-def SlotsFor(layout, entries=None) -> int:
+def MaxRowsOf(layout, entries=None):
+    """The `maxRows` of `layout`'s package, None when it says none (or the
+    catalog does not list it)."""
+    entry = _Entries(entries).get(layout) if isinstance(layout, str) else None
+    return entry.get("maxRows") if entry is not None else None
+
+
+def ShownCount(layout, entries=None) -> int:
+    """The count as `layout` draws it: the saved count (Count), no more than
+    its `maxRows` (one saved for another layout may be). What the page's
+    field and PATCH /api/v1/result answer. Reads the settings: not under
+    StateManager.lock."""
+    count = Count()
+    maxRows = MaxRowsOf(layout, entries)
+    return min(count, maxRows) if maxRows else count
+
+
+def SlotsFor(layout, entries=None, count=None) -> int:
     """How many rows `layout` draws: a teams' layout eight, a players' all
     sixteen (ADR-007 D1: `rows: players`) but the shipped ones that always
-    drew eight (LayoutCatalog.BUNDLED_EIGHT_ROW_RESULTS), and a layout the
-    catalog does not list eight players', as an unknown one always was."""
+    drew eight (LayoutCatalog.BUNDLED_EIGHT_ROW_RESULTS), one with `maxRows`
+    the count (`count`, else the one saved: Count()) up to it, and a layout
+    the catalog does not list eight players', as an unknown one always was.
+    Reads settings.json for a `maxRows` one: not under the state's lock."""
     entries = _Entries(entries)
     kind = KindOf(layout, entries)
-    if kind == PLAYERS and (layout in LayoutCatalog.BUNDLED_EIGHT_ROW_RESULTS
-                            or not isinstance(layout, str)
-                            or layout not in entries):
+    if kind == TEAMS:
+        return SLOT_COUNTS[TEAMS]
+    if layout in LayoutCatalog.BUNDLED_EIGHT_ROW_RESULTS \
+            or not isinstance(layout, str) or layout not in entries:
         return 8
-    return SLOT_COUNTS[kind]
+    maxRows = MaxRowsOf(layout, entries)
+    if maxRows is not None:
+        return min(Count() if count is None else count, maxRows)
+    return OPEN_PLAYER_ROWS
+
+
+def _IsCount(value) -> bool:
+    low, high = COUNT_RANGE
+    return isinstance(value, int) and not isinstance(value, bool) \
+        and low <= value <= high
+
+
+def Count() -> int:
+    """The count of players' rows saved (result_config.count), DEFAULT_COUNT
+    when none is, or what is saved is not one."""
+    saved = _StoredConfig().get(COUNT_SETTING)
+    return saved if _IsCount(saved) else DEFAULT_COUNT
+
+
+def CountLimit(layout, entries=None) -> int:
+    """The most a count may be for `layout`: its `maxRows`, else
+    RESULT_MAX_ROWS (a count is saved for the layouts that have one)."""
+    maxRows = MaxRowsOf(layout, entries)
+    return maxRows if maxRows is not None else COUNT_RANGE[1]
+
+
+def CountFits(count, layout, entries=None) -> bool:
+    """Whether `count` may be saved while `layout` is the one in effect: an
+    int, 1 to CountLimit."""
+    return _IsCount(count) and count <= CountLimit(layout, entries)
 
 
 def RemoveSpecialChars(text):
@@ -210,7 +277,7 @@ def OutputStem(data, now=None):
 
 def DefaultPlayer(slot) -> dict:
     return {"rank": int(slot), "name": "", "sponsor": "", "twitter": "",
-            "character": {}, "characters": []}
+            "country": {}, "character": {}, "characters": []}
 
 
 def DefaultTeam(slot) -> dict:
@@ -307,6 +374,14 @@ def _AsRead(kind, row, snapshot) -> dict:
         if isinstance(member, dict) else member for member in members])
 
 
+def _StoredCountry(stored):
+    """A stored record's country_code ("" when it has none); None when there
+    is no record (a new one has no region to keep)."""
+    if not isinstance(stored, dict):
+        return None
+    return stored.get("country_code") or ""
+
+
 def _Rows(kind) -> dict:
     """The kind's rows as they are read, by slot: what is shown, drawn, posted
     and saved in the player database. Not to be written to, nor written back."""
@@ -343,7 +418,7 @@ def _MemberHasInput(member) -> bool:
 def _RowHasInput(kind, row) -> bool:
     if kind == PLAYERS:
         return bool(row.get("name") or row.get("sponsor") or row.get("twitter")
-                    or any(_PlayerCharacters(row)))
+                    or _Country(row) or any(_PlayerCharacters(row)))
     return bool(row.get("name")
                 or any(_MemberHasInput(member) or member.get("twitter")
                        for member in _Members(row)))
@@ -368,14 +443,25 @@ def _RankKey(row, slot):
     return number, int(slot)
 
 
-def _FromScoreboard(name) -> dict:
-    """The character the scoreboard has for the player called `name`: the
-    first of the first such player with any; {} when there is none. A name is
-    compared trimmed and in lower case. Read from the state, what has not been
-    published yet too, as the form shows it."""
+def _Country(row) -> dict:
+    """A player row's country value, {} for none (a row saved before it had
+    one has no key)."""
+    country = row.get("country")
+    return country if isinstance(country, dict) else {}
+
+
+def _CountryCode(row) -> str:
+    code = _Country(row).get("code")
+    return code if isinstance(code, str) else ""
+
+
+def _ScoreboardPlayers(name):
+    """The scoreboard's players called `name`, in the boards' order. A name
+    is compared trimmed and in lower case. Read from the state, what has not
+    been published yet too, as the form shows it."""
     wanted = name.strip().lower() if isinstance(name, str) else ""
     if not wanted:
-        return {}
+        return
     boards = StateManager.Get(schema.SCORE_ROOT)
     boards = boards if isinstance(boards, dict) else {}
     for board in boards.values():
@@ -389,16 +475,32 @@ def _FromScoreboard(name) -> dict:
                 if not isinstance(player, dict):
                     continue
                 tag = player.get("name")
-                if not isinstance(tag, str) or tag.strip().lower() != wanted:
-                    continue
-                slots = player.get("character")
-                if isinstance(slots, dict) and slots:
-                    # The first slot in the order of its key, as it always was;
-                    # a player found with an empty one ends the search too.
-                    for key in sorted(slots, key=str):
-                        if slots[key]:
-                            return _Kept(slots[key], _LoadedSnapshot())
-                    return {}
+                if isinstance(tag, str) and tag.strip().lower() == wanted:
+                    yield player
+
+
+def _FromScoreboard(name) -> dict:
+    """The character the scoreboard has for the player called `name`: the
+    first of the first such player with any; {} when there is none."""
+    for player in _ScoreboardPlayers(name):
+        slots = player.get("character")
+        if isinstance(slots, dict) and slots:
+            # The first slot in the order of its key, as it always was; a
+            # player found with an empty one ends the search too.
+            for key in sorted(slots, key=str):
+                if slots[key]:
+                    return _Kept(slots[key], _LoadedSnapshot())
+            return {}
+    return {}
+
+
+def _CountryFromScoreboard(name) -> dict:
+    """The country the scoreboard has for the player called `name`: the
+    first such player's with one; {} when there is none."""
+    for player in _ScoreboardPlayers(name):
+        country = player.get(schema.PLAYER_COUNTRY_KEY)
+        if isinstance(country, dict) and country:
+            return country
     return {}
 
 
@@ -432,10 +534,14 @@ def _PayloadPlayer(index, row) -> dict:
         character = _FromScoreboard(name)
         if character:
             characters = [character] + list(characters)
+    country = _Country(row)
+    if not country and name:
+        country = _CountryFromScoreboard(name)
     return {
         "rank": _PayloadRank(row.get("rank", index), index),
         "name": name,
         "sponsor": row.get("sponsor", ""),
+        "country": country,
         "character": character,
         "characters": characters,
         "members": [],
@@ -455,11 +561,13 @@ def _PayloadTeam(index, row) -> dict:
         # a template has no use for it.
         if name or character:
             members.append({"name": name, "character": character})
-    # A team row has no sponsor: the key is there for the one shape of a row.
+    # A team row has no sponsor nor country: the keys are there for the one
+    # shape of a row.
     return {
         "rank": _PayloadRank(row.get("rank", index), index),
         "name": row.get("name", ""),
         "sponsor": "",
+        "country": {},
         "character": {},
         "characters": [],
         "members": members,
@@ -545,6 +653,19 @@ def _Clean(text) -> str:
     return text.strip() if isinstance(text, str) else ""
 
 
+def _String(value) -> str:
+    return value if isinstance(value, str) else ""
+
+
+_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def _Day(value):
+    """A `YYYY-MM-DD` day as it is (tournamentInfo.startAtDate), else None:
+    what a layout reads the date from, not the PC's short date."""
+    return value if isinstance(value, str) and _DAY.fullmatch(value) else None
+
+
 def _ChangedMember(member, change, catalog, snapshot):
     """`member` with what `change` names, as (the new member, None); (None, the
     Refusal) for a character refused. The keys it does not name stay."""
@@ -568,10 +689,13 @@ def _EmptyMember() -> dict:
 
 # ── the rows' writes ─────────────────────────────────────────────────────
 
-def UpdatePlayer(slot, fields, games=None):
+def UpdatePlayer(slot, fields, games=None, countries=None):
     """Some of one player's fields, in one save cycle (PATCH
     /api/v1/result/players/<n>). `fields` holds some of: ``rank`` (an int);
-    ``name`` / ``sponsor`` / ``twitter`` (str, stored trimmed); ``characters``
+    ``name`` / ``sponsor`` / ``twitter`` (str, stored trimmed); ``country``
+    (a code -- a custom flag's is its name -- or None / "" to empty it: the
+    value is Top8Service.CountryValue's, as the Top 8's; a code the country
+    data does not know is a Refusal of UNKNOWN_COUNTRY); ``characters``
     (up to MAX_CHARACTERS of (en_name, skin row, codename) or None for an empty
     one, which keeps its place; the codename is the game whose list it was
     picked on, None not to check it; the whole list is replaced. Or a dict of
@@ -592,6 +716,12 @@ def UpdatePlayer(slot, fields, games=None):
         return None
     with StateManager.lock:
         row = _ReadPlayer(slot)
+        if "country" in fields:
+            code = fields["country"]
+            value = Top8Service.CountryValue(code, countries) if code else {}
+            if code and not value:
+                return Refusal(UNKNOWN_COUNTRY, code)
+            row["country"] = value
         if "characters" in fields:
             catalog = _Catalog(games)
             snapshot = catalog.Current() if catalog is not None else None
@@ -765,6 +895,45 @@ def ForgetCharacters():
                              for member in members])
 
 
+def _DbRecord(name, sponsor="") -> dict:
+    """The player database's record of the player `name` (and `sponsor`):
+    by "prefix gamerTag" (PlayerDB.PlayerTag), then by gamerTag; {} when there
+    is none. Not under the state's lock (PlayerDB is called with no lock
+    held). The live dict: not to be written to."""
+    database = PlayerDB.instance
+    if not name or database is None:
+        return {}
+    key = f"{sponsor} {name}".strip() if sponsor else name
+    record = database.Get(key) or database.Get(name) or {}
+    return record if isinstance(record, dict) else {}
+
+
+def WithDbCountries(standings) -> list:
+    """`standings` with the player database's country for each player that
+    has none (Hivee's never do; start.gg's when the player did not set one), a
+    copy of what it changed. Read before the state's lock is taken: the import
+    resolves the code under it (ImportStandings)."""
+    if PlayerDB.instance is None or not isinstance(standings, list):
+        return standings
+    filled = []
+    for entry in standings:
+        players = entry.get("players") if isinstance(entry, dict) else None
+        if not isinstance(players, list):
+            filled.append(entry)
+            continue
+        given = []
+        for player in players:
+            if isinstance(player, dict) and not player.get("country_code"):
+                code = _DbRecord(_Clean(player.get("gamerTag")),
+                                 _Clean(player.get("prefix"))).get(
+                    "country_code")
+                if code and isinstance(code, str):
+                    player = dict(player, country_code=code)
+            given.append(player)
+        filled.append(dict(entry, players=given))
+    return filled
+
+
 def _Placement(entry, index) -> int:
     placement = entry.get("placement")
     try:
@@ -787,7 +956,18 @@ def _ImportedCharacters(player, codename, games, snapshot) -> list:
     return values
 
 
-def _ImportedPlayer(slot, index, entry, codename, games, snapshot) -> dict:
+def _ImportedCountry(player, countries) -> dict:
+    """A standing's player's country from its code, as the Top 8's import
+    has it (Top8Service.ResolveImportedPlayer); {} for none or a code the
+    country data does not know."""
+    code = player.get("country_code")
+    if not code or not isinstance(code, str) or countries is None:
+        return {}
+    return countries.BasicCountryInfo(code)
+
+
+def _ImportedPlayer(slot, index, entry, codename, games, snapshot,
+                    countries=None) -> dict:
     row = DefaultPlayer(slot)
     row["rank"] = _Placement(entry, index)
     players = entry.get("players")
@@ -796,13 +976,15 @@ def _ImportedPlayer(slot, index, entry, codename, games, snapshot) -> dict:
         row["name"] = _Clean(player.get("gamerTag"))
         row["sponsor"] = _Clean(player.get("prefix"))
         row["twitter"] = _Clean(player.get("twitter"))
+        row["country"] = _ImportedCountry(player, countries)
         values = _ImportedCharacters(player, codename, games, snapshot)
         row["character"] = values[0] if values else {}
         row["characters"] = [value for value in values if value]
     return row
 
 
-def _ImportedTeam(slot, index, entry, codename, games, snapshot) -> dict:
+def _ImportedTeam(slot, index, entry, codename, games, snapshot,
+                  countries=None) -> dict:
     row = DefaultTeam(slot)
     row["rank"] = _Placement(entry, index)
     roster = entry.get("players")
@@ -818,14 +1000,16 @@ def _ImportedTeam(slot, index, entry, codename, games, snapshot) -> dict:
     return row
 
 
-def ImportStandings(kind, standings, games=None):
+def ImportStandings(kind, standings, games=None, countries=None):
     """Put `standings` (StartGGDataProvider.GetStandings') in the rows of
     `kind`, in one save cycle: the first of them in the first row, the rows
     after them emptied. Resolved and written under the state lock, against the
     game loaded at that moment (Top8Service.ImportPhaseGroup): a game switch
     swaps the snapshot first and only then empties the characters, under this
-    lock."""
+    lock. A player's country is its `country_code`'s (`countries`, default
+    CountryCatalog.instance)."""
     catalog = _Catalog(games)
+    countries = countries if countries is not None else CountryCatalog.instance
     with StateManager.lock:
         snapshot = catalog.Current()
         codename = snapshot.codename or ""
@@ -834,7 +1018,7 @@ def ImportStandings(kind, standings, games=None):
         for index in range(SLOT_COUNTS[kind]):
             slot = str(index + 1)
             rows[slot] = build(slot, index, standings[index], codename, catalog,
-                               snapshot) \
+                               snapshot, countries) \
                 if index < len(standings) and isinstance(standings[index], dict) \
                 else DefaultRow(kind, slot)
         StateManager.SetIfChanged(ROOTS[kind], rows)
@@ -911,12 +1095,17 @@ class ResultService(RenderLane):
         shipped one is named in core's words, as it always was; another by
         its displayName, in the program locale's language."""
         entries = _Entries(entries)
+        count = Count()
         return [{"id": layout,
                  "name": self._LayoutName(layout, entry),
                  "width": entry["size"][0],
                  "height": entry["size"][1],
-                 "slots": SlotsFor(layout, entries),
-                 "team": IsTeamLayout(layout, entries)}
+                 "slots": SlotsFor(layout, entries, count),
+                 "team": IsTeamLayout(layout, entries),
+                 # Its count is the operator's, 1 to this (None: fixed).
+                 "maxRows": entry.get("maxRows"),
+                 # Its picture is as tall as its content (`height`: before).
+                 "fitHeight": bool(entry.get("fitHeight"))}
                 for layout, entry in entries.items()]
 
     def _LayoutName(self, layout, entry):
@@ -943,6 +1132,25 @@ class ResultService(RenderLane):
                 config["layout"] = layout
                 SettingsManager.Set(CONFIG_SETTING, config)
         self._PublishLayout(entries)
+        return True
+
+    def SetCount(self, count, layout=None, entries=None) -> bool:
+        """Save the count of players' rows (result_config.count) a layout
+        with `maxRows` draws. False, saving nothing, when it does not fit
+        `layout` (None: the one in effect; CountFits). The rows after it are
+        not touched. SettingsUnreadable as SetLayout."""
+        entries = _Entries(entries)
+        layout = layout if layout is not None else self.Layout(entries)
+        if not CountFits(count, layout, entries):
+            logger.warning(f"Result: refusing the count {count!r}")
+            return False
+        with SettingsManager.lock:
+            SettingsManager.PrepareWrite()
+            config = _StoredConfig()
+            if config.get(COUNT_SETTING) != count:
+                config[COUNT_SETTING] = count
+                SettingsManager.Set(CONFIG_SETTING, config)
+        StateManager.SetIfChanged(schema.RESULT_COUNT_ROOT, count)
         return True
 
     def FollowBattleFormat(self, fmt):
@@ -1010,6 +1218,7 @@ class ResultService(RenderLane):
             "name": name,
             "sponsor": row.get("sponsor") or "",
             "twitter": row.get("twitter") or "",
+            "country": _CountryCode(row),
             "characters": picks,
             "fromScoreboard": self._BorrowedName(values[0], name),
         }
@@ -1059,6 +1268,9 @@ class ResultService(RenderLane):
         return {
             "layout": layout,
             "layouts": self.Layouts(entries),
+            # The count a layout with `maxRows` draws (result_config.count,
+            # no more than the layout's maxRows).
+            "count": ShownCount(layout, entries),
             "players": describedPlayers,
             "teams": describedTeams,
             "sample": not HasData(layout, entries),
@@ -1098,8 +1310,12 @@ class ResultService(RenderLane):
                     "eventName":
                         StateManager.Get(f"{info}.eventName", "") or "",
                     "startAt": StateManager.Get(f"{info}.startAt", None),
+                    "startAtDate": _Day(StateManager.Get(
+                        f"{info}.{schema.TOURNAMENT_START_AT_DATE_KEY}")),
                     "numEntrants":
                         StateManager.Get(f"{info}.numEntrants", 0) or 0,
+                    "location": _String(StateManager.Get(
+                        f"{info}.{schema.TOURNAMENT_LOCATION_KEY}", "")),
                     "players": [build(index, rows.get(str(index), {}))
                                 for index in range(1, count + 1)],
                     "rows": _RowsOf(kind),
@@ -1268,16 +1484,21 @@ class ResultService(RenderLane):
                 mains.append([en_name, max(skin, 0), ""])
         return mains
 
-    def _Records(self, kind, catalog) -> list:
+    def _Records(self, kind, catalog, count) -> list:
+        """The player database's records of the first `count` rows: the ones
+        the page shows and the picture draws (SlotsFor), not the rows kept
+        after a count lowered."""
         snapshot = catalog.Current() if catalog is not None else None
         codename = (snapshot.codename or "") if snapshot is not None else ""
         records = []
         with StateManager.lock:
             rows = _Rows(kind)
-            for slot in PLAYER_SLOTS if kind == PLAYERS else TEAM_SLOTS:
+            slots = PLAYER_SLOTS if kind == PLAYERS else TEAM_SLOTS
+            for slot in slots[:count]:
                 row = rows.get(slot)
                 if row is None:
                     continue
+                code = _CountryCode(row) if kind == PLAYERS else ""
                 if kind == PLAYERS:
                     entries = [(row, _PlayerCharacters(row))]
                 else:
@@ -1292,6 +1513,8 @@ class ResultService(RenderLane):
                         record["prefix"] = entry["sponsor"]
                     if entry.get("twitter"):
                         record["twitter"] = entry["twitter"]
+                    if code:
+                        record["country_code"] = code
                     mains = self._Mains(values, catalog, snapshot)
                     if mains and codename:
                         record["mains"] = {codename: mains}
@@ -1299,16 +1522,38 @@ class ResultService(RenderLane):
         return records
 
     def SaveToDb(self, games=None, entries=None) -> int:
-        """Merge the current layout's rows into the player database (country,
-        real name and other games' mains are kept: overwrite=False). The number
-        of players saved. `entries`: the catalog's layouts as read (None:
-        read now)."""
+        """Merge the current layout's rows -- the ones it draws (SlotsFor) --
+        into the player database (a row's country is written when it has one;
+        the real name and other games' mains are kept: overwrite=False, and
+        general.disable_overwrite as every merge reads it). The region is kept
+        while the country stays: a record whose country the merge changed
+        loses its state_code, a region of the country it had. The number of
+        players saved. `entries`: the catalog's layouts as read (None: read
+        now)."""
         entries = _Entries(entries)
-        records = self._Records(KindOf(self.Layout(entries), entries),
-                                _Catalog(games))
+        layout = self.Layout(entries)
+        records = self._Records(KindOf(layout, entries), _Catalog(games),
+                                SlotsFor(layout, entries))
         if not records:
             return 0
-        PlayerDB.instance.AddPlayers(records, overwrite=False)
+        db = PlayerDB.instance
+        # Under the database's lock (an RLock: AddPlayers takes it again),
+        # so the entrants' worker merges nothing between the countries read
+        # and the regions dropped; written to the file and announced after
+        # it (PlayerDB.SaveDB writes outside the lock).
+        with db.lock:
+            tags = [PlayerDB.PlayerTag(record) for record in records
+                    if record.get("country_code")]
+            before = {tag: _StoredCountry(db.Get(tag)) for tag in tags}
+            db.AddPlayers(records, overwrite=False, deferRefresh=True)
+            for tag in tags:
+                stored = db.Get(tag)
+                if isinstance(stored, dict) and tag in before \
+                        and before[tag] is not None \
+                        and _StoredCountry(stored) != before[tag]:
+                    stored.pop("state_code", None)
+        db.SaveDB()
+        db.NotifyChanged()
         logger.info(f"Result: saved {len(records)} player(s) to the local DB")
         return len(records)
 
@@ -1319,11 +1564,8 @@ class ResultService(RenderLane):
         """" @handle", "" when unknown: the row's, else the player database's,
         by "prefix gamerTag" and then gamerTag."""
         raw = _Clean(given)
-        database = PlayerDB.instance
-        if not raw and name and database is not None:
-            key = f"{sponsor} {name}".strip() if sponsor else name
-            record = database.Get(key) or database.Get(name) or {}
-            raw = record.get("twitter", "") or ""
+        if not raw and name:
+            raw = _DbRecord(name, sponsor).get("twitter", "") or ""
         handle = raw.lstrip("@").strip()
         return f" @{handle}" if handle else ""
 
@@ -1526,6 +1768,9 @@ class ResultService(RenderLane):
             self._EndImport(revision, ERROR, NO_STANDINGS)
             return
         try:
+            # Out of the state's lock: the player database is read.
+            filled = WithDbCountries(standings) if kind == PLAYERS \
+                else standings
             with StateManager.lock:
                 if not self._StillTheSame(provider, codename):
                     logger.info("Result: the game or the tournament changed "
@@ -1533,7 +1778,7 @@ class ResultService(RenderLane):
                     self._EndImport(revision, ERROR, CHANGED)
                     return
                 with StateManager.SaveBlock():
-                    ImportStandings(kind, standings)
+                    ImportStandings(kind, filled)
                     self._EndImport(revision, DONE)
         except Exception:
             logger.opt(exception=True).warning(

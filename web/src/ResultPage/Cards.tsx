@@ -41,7 +41,12 @@ import {
     RangeField,
     generatedUrl,
 } from "../ThumbnailPage/Cards";
-import {CharacterSelects, StateText} from "../Top8Page/Cards";
+import {
+    CharacterSelects,
+    CountryEntry,
+    CountryField,
+    StateText,
+} from "../Top8Page/Cards";
 import {
     CharacterPick,
     Characters,
@@ -82,6 +87,10 @@ export interface ResultLayout {
     // How many rows it draws.
     slots: number;
     team: boolean;
+    // Its rows are the count, 1 to this (null: as many as it says).
+    maxRows: number | null;
+    // Its picture is as tall as its content (`height`: before it is drawn).
+    fitHeight: boolean;
 }
 
 export interface ResultPlayerRow {
@@ -90,6 +99,8 @@ export interface ResultPlayerRow {
     name: string;
     sponsor: string;
     twitter: string;
+    // Its country's code ("" none).
+    country: string;
     characters: (ResultPick | null)[];
     // The name of the character the scoreboard lends a player without one,
     // when it is drawn ("" for a character without a name); null: none.
@@ -122,6 +133,8 @@ export interface PlayerFields {
     name?: string;
     sponsor?: string;
     twitter?: string;
+    // A code of GET /api/v1/countries, null to empty it.
+    country?: string | null;
     characters?: Record<string, WirePick>;
 }
 
@@ -248,8 +261,59 @@ function FromScoreboard({name}: {name: string | null}) {
 
 // ── レイアウト ───────────────────────────────────────────────────────────
 
+// The count of players' rows a layout with maxRows draws. Sent when the field
+// is left or Enter is pressed, not while typing: every count sent redraws the
+// rows (and the preview), and "40" typed would be 4 first. Sent only when it is
+// a whole number 1..max other than the count; anything else is not sent, and
+// the field shows the count again. A count sent is shown until the count
+// changes (its echo), or the send fails.
+function CountField({count, max, send}: {
+    count: number;
+    max: number;
+    send: (count: number) => Promise<unknown>;
+}) {
+    // What is typed, until the field is left or Enter is pressed (null: none).
+    const [draft, setDraft] = React.useState<string | null>(null);
+    // The count sent, until its echo.
+    const [sent, setSent] = React.useState<number | null>(null);
+    React.useEffect(() => setSent(null), [count]);
+    const commit = () => {
+        if (draft === null) {
+            return;
+        }
+        setDraft(null);
+        const typed = draft.trim();
+        const parsed = /^[0-9]+$/.test(typed) ? Number(typed) : NaN;
+        if (!Number.isInteger(parsed) || parsed < 1 || parsed > max
+            || parsed === count) {
+            return;
+        }
+        setSent(parsed);
+        send(parsed).catch(() => setSent(null));
+    };
+    return (
+        <TextField
+            size="small"
+            label={i18n.t("result_count")}
+            helperText={i18n.t("result_count_note", {max})}
+            slotProps={{htmlInput: {inputMode: "numeric"}}}
+            value={draft ?? String(sent ?? count)}
+            onChange={(event) => setDraft(event.target.value)}
+            onBlur={commit}
+            onKeyDown={(event) => {
+                // Not the Enter that confirms an IME's conversion.
+                if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                    commit();
+                }
+            }}
+            sx={{maxWidth: 200}}
+        />
+    );
+}
+
 export function LayoutCard({layout, choices, game, send, importing, importNote,
-                            loadStandings, kind, clear, unlisted, actions}: {
+                            loadStandings, kind, clear, unlisted, actions,
+                            count, maxRows = null, sendCount}: {
     layout: string;
     // The layouts to choose from (GET /api/v1/layouts?kind=result).
     choices: TemplateChoice[];
@@ -267,6 +331,11 @@ export function LayoutCard({layout, choices, game, send, importing, importNote,
     unlisted?: UnlistedTemplateFolder[];
     // Under the select: the layout kit's buttons (ADR-008 D7 R4).
     actions?: React.ReactNode;
+    // The count of players' rows (result_config.count), and the chosen
+    // layout's maxRows: the count's field is shown with one (null: none).
+    count?: number;
+    maxRows?: number | null;
+    sendCount?: (count: number) => Promise<unknown>;
 }) {
     const [shown, choose] = useStateChoice(layout, send);
     const [confirming, setConfirming] = React.useState(false);
@@ -285,6 +354,9 @@ export function LayoutCard({layout, choices, game, send, importing, importNote,
                     </MenuItem>
                 ))}
             </TextField>
+            {maxRows !== null && count !== undefined && sendCount && (
+                <CountField count={count} max={maxRows} send={sendCount}/>
+            )}
             {unlisted && <UnlistedDesigns folders={unlisted}/>}
             {actions}
             {!game && <Note>{i18n.t("result_no_game")}</Note>}
@@ -406,6 +478,8 @@ interface RowProps<Row, Fields> {
     index: number;
     count: number;
     characters: Characters | null;
+    // GET /api/v1/countries (null: not loaded); a players' row's.
+    countries: CountryEntry[] | null;
     // The codename of the game `characters` is the list of.
     game: string;
     send: (slot: number, fields: Fields) => Promise<unknown>;
@@ -417,9 +491,9 @@ interface RowProps<Row, Fields> {
     importing: boolean;
 }
 
-function PlayerRowCard({row, index, count, characters, game, send, move, drag,
-                        locked, importing}: RowProps<ResultPlayerRow,
-                                                     PlayerFields>) {
+function PlayerRowCard({row, index, count, characters, countries, game, send,
+                        move, drag, locked, importing}: RowProps<
+                            ResultPlayerRow, PlayerFields>) {
     // The shell's language: a memoized card still re-renders its labels when
     // it changes.
     usePanelShell();
@@ -432,6 +506,8 @@ function PlayerRowCard({row, index, count, characters, game, send, move, drag,
         (sponsor: string) => send(slot, {sponsor}), [slot, send]);
     const sendTwitter = React.useCallback(
         (twitter: string) => send(slot, {twitter}), [slot, send]);
+    const sendCountry = React.useCallback(
+        (code: string) => send(slot, {country: code || null}), [slot, send]);
 
     return (
         <RowFrame slot={slot} index={index} count={count}
@@ -451,10 +527,16 @@ function PlayerRowCard({row, index, count, characters, game, send, move, drag,
                          slot={slot} field="name" read={row.name}
                          send={sendName} readOnly={locked}/>
             </Stack>
-            <Stack direction="row">
+            <Stack direction="row" spacing={1}>
                 <RowText label={i18n.t("result_twitter")} kind="players"
                          slot={slot} field="twitter" read={row.twitter}
                          send={sendTwitter} readOnly={locked}/>
+                <Box sx={{flex: 1, minWidth: 0}}>
+                    <CountryField code={row.country ?? ""}
+                                  countries={countries} send={sendCountry}
+                                  label={i18n.t("result_country")}
+                                  disabled={locked}/>
+                </Box>
             </Stack>
             {Array.from({length: MAX_CHARACTERS}, (_unused, place) => (
                 <CharacterSelects
@@ -557,12 +639,15 @@ const MemoTeamRow = React.memo(TeamRowCard);
 // and not by what is in it, so that it does not matter whether the page has
 // read the last one yet (POST :reorder), and another can follow at once. The
 // fields say which row they write to, and stop until the rows are read.
-export function RowsCard({kind, players, teams, characters, game, sendPlayer,
-                          sendTeam, reorder, notices, settling, importing}: {
+export function RowsCard({kind, players, teams, characters, countries = null,
+                          game, sendPlayer, sendTeam, reorder, notices,
+                          settling, importing}: {
     kind: RowKind;
     players: ResultPlayerRow[];
     teams: ResultTeamRow[];
     characters: Characters | null;
+    // GET /api/v1/countries (null: not loaded): the players' country fields.
+    countries?: CountryEntry[] | null;
     game: string;
     sendPlayer: (slot: number, fields: PlayerFields) => Promise<unknown>;
     sendTeam: (slot: number, fields: TeamFields) => Promise<unknown>;
@@ -654,7 +739,8 @@ export function RowsCard({kind, players, teams, characters, game, sendPlayer,
             <React.Fragment key={row.slot}>
                 {dropAt === index && <DropLine/>}
                 <MemoTeamRow row={row} index={index} count={count}
-                             characters={characters} game={game} send={sendTeam}
+                             characters={characters} countries={null}
+                             game={game} send={sendTeam}
                              move={move} drag={drag} locked={locked}
                              importing={importing}/>
             </React.Fragment>))
@@ -662,7 +748,8 @@ export function RowsCard({kind, players, teams, characters, game, sendPlayer,
             <React.Fragment key={row.slot}>
                 {dropAt === index && <DropLine/>}
                 <MemoPlayerRow row={row} index={index} count={count}
-                               characters={characters} game={game}
+                               characters={characters} countries={countries}
+                               game={game}
                                send={sendPlayer} move={move} drag={drag}
                                locked={locked} importing={importing}/>
             </React.Fragment>));

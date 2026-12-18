@@ -184,7 +184,8 @@ def test_the_tournament_is_the_same_in_every_phase(server):
         provider = _provider(server, phase)
         assert provider.GetTournamentData() == {
             "tournamentName": "Autona スタブ杯 #1", "eventName": "",
-            "address": "東京都千代田区架空町 1-2-3", "numEntrants": 14,
+            "address": "東京都千代田区架空町 1-2-3", "location": "東京都",
+            "numEntrants": 14,
             "startAt": 1797742800, "endAt": 1797764400,
             "_videogame": hivee.SSBU_STARTGG_ID}, phase
         origin = stub.Url(server)

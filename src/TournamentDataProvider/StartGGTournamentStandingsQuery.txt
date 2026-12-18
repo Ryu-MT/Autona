@@ -1,6 +1,6 @@
-query TournamentStandingsQuery($eventSlug: String!, $playerNumber: Int!) {
+query TournamentStandingsQuery($eventSlug: String!, $page: Int!, $perPage: Int!) {
 	event(slug: $eventSlug) {
-		standings(query: {page: 1, perPage: $playerNumber}) {
+		standings(query: {page: $page, perPage: $perPage}) {
 			nodes {
 				placement
 				entrant {
