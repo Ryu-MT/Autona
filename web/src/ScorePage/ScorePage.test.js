@@ -1905,17 +1905,22 @@ async function closeDialog(dialog) {
     await settle(1000);
 }
 
+// `hidden: true` in what follows: the dialog was found as a visible one
+// (openSets, openStations), and without it each cell and button asks every
+// element above it for its style. That was most of these tests' time, and on
+// a busy machine it took them past the limit.
 function tableRows(dialog) {
-    return within(within(dialog).getByRole("table")).getAllByRole("row").slice(1);
+    return within(within(dialog).getByRole("table", {hidden: true}))
+        .getAllByRole("row", {hidden: true}).slice(1);
 }
 
 function cellsOf(dialog) {
     return tableRows(dialog).map((row) =>
-        within(row).getAllByRole("cell").map((cell) => cell.textContent));
+        within(row).getAllByRole("cell", {hidden: true}).map((cell) => cell.textContent));
 }
 
 function rowWith(dialog, text) {
-    return tableRows(dialog).find((row) => within(row).getAllByRole("cell")
+    return tableRows(dialog).find((row) => within(row).getAllByRole("cell", {hidden: true})
         .some((cell) => cell.textContent === text));
 }
 
@@ -1924,7 +1929,7 @@ function statusOf(dialog) {
 }
 
 function inDialog(dialog, role, key, options) {
-    return within(dialog).getByRole(role, {name: i18n.t(key, options)});
+    return within(dialog).getByRole(role, {name: i18n.t(key, options), hidden: true});
 }
 
 async function pickPhase(dialog, name) {

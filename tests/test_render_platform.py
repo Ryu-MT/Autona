@@ -63,6 +63,10 @@ def _draw(tmp_path, platform, script=SCRIPT):
     env.pop("QT_QPA_PLATFORM", None)
     if platform is not None:
         env["QT_QPA_PLATFORM"] = platform
+    elif env.pop("AUTONA_TEST_GPU_OFF", None):
+        # tests/conftest.py's, for the offscreen platform: the app draws with
+        # the GPU.
+        del env["QTWEBENGINE_CHROMIUM_FLAGS"]
     env["PYTHONIOENCODING"] = "utf-8"
     done = subprocess.run(
         [sys.executable, "-B", str(script), str(PROJECT_ROOT)],
@@ -70,8 +74,13 @@ def _draw(tmp_path, platform, script=SCRIPT):
         encoding="utf-8", errors="replace", timeout=180)
     lines = [line for line in done.stdout.splitlines()
              if line.startswith("DRAWN ")]
+    output = done.stdout + done.stderr
     assert lines, done.stdout[-3000:] + done.stderr[-3000:]
-    return json.loads(lines[-1][len("DRAWN "):]), done.stdout + done.stderr
+    # A crash on the way out comes after the line that says what was drawn.
+    assert done.returncode == 0, (hex(done.returncode & 0xffffffff),
+                                  output[-3000:])
+    assert "context is marked as lost" not in output, output[-3000:]
+    return json.loads(lines[-1][len("DRAWN "):]), output
 
 
 def _sawTheMarks(output):
