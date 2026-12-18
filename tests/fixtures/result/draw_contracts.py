@@ -117,9 +117,10 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 WebServer._preview_port = server.server_port
 
 from src.result.ResultPageRenderer import ResultPageRenderer  # noqa: E402
+from tests.fixtures import draw_limits  # noqa: E402
 
 
-def wait(predicate, timeout=90):
+def wait(predicate, timeout=draw_limits.WAIT_SECS):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline and not predicate():
         loop = QEventLoop()
@@ -181,6 +182,7 @@ ROWS_OF = {"horizontal": ("players", EIGHT),
 PAIRS = [(layout, SHIPPED[layout] + "_c1") + ROWS_OF[layout]
          for layout in SHIPPED]
 
+draw_limits.allow(ResultPageRenderer)
 renderer = ResultPageRenderer()
 images = []
 errors = []

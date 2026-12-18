@@ -61,17 +61,20 @@ pytestmark = pytest.mark.skipif(sys.platform != "win32",
 def _draw(tmp_path, platform, script=SCRIPT):
     env = dict(os.environ)
     env.pop("QT_QPA_PLATFORM", None)
+    flags = env.pop("AUTONA_TEST_CHROMIUM_FLAGS_BEFORE", "")
     if platform is not None:
         env["QT_QPA_PLATFORM"] = platform
-    elif env.pop("AUTONA_TEST_GPU_OFF", None):
-        # tests/conftest.py's, for the offscreen platform: the app draws with
-        # the GPU.
-        del env["QTWEBENGINE_CHROMIUM_FLAGS"]
+    else:
+        # Without tests/conftest.py's flags: the app draws with the GPU, and
+        # its pages have the priority Chromium gives them.
+        env["QTWEBENGINE_CHROMIUM_FLAGS"] = flags
+        if not flags:
+            del env["QTWEBENGINE_CHROMIUM_FLAGS"]
     env["PYTHONIOENCODING"] = "utf-8"
     done = subprocess.run(
         [sys.executable, "-B", str(script), str(PROJECT_ROOT)],
         cwd=str(tmp_path), env=env, capture_output=True, text=True,
-        encoding="utf-8", errors="replace", timeout=420)
+        encoding="utf-8", errors="replace", timeout=600)
     lines = [line for line in done.stdout.splitlines()
              if line.startswith("DRAWN ")]
     output = done.stdout + done.stderr

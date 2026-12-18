@@ -41,21 +41,29 @@ SRC_ROOT = PROJECT_ROOT / "src"
 # whole suite against the GPL binding the app must never ship with.
 os.environ["QT_API"] = "pyside6"
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-# Nor does a page use the GPU, as on the CI runner. On the offscreen platform
-# Chromium finds its picture still in use, loses its drawing context and goes
-# on without one; on a busy machine that ended the whole pytest process
-# (0x80000003), with no test to blame. The app's own platform does not do this:
-# the second name tells tests/test_render_platform.py, which draws there in
-# processes of its own, that the first is ours to take back.
-if "QTWEBENGINE_CHROMIUM_FLAGS" not in os.environ:
-    os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = "--disable-gpu"
-    os.environ["AUTONA_TEST_GPU_OFF"] = "1"
+# The two flags below are for the tests' own pages. What was set before them is
+# kept for tests/test_render_platform.py, which draws as the app does, in
+# processes of its own (setdefault: this file may be imported twice).
+os.environ.setdefault("AUTONA_TEST_CHROMIUM_FLAGS_BEFORE",
+                      os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", ""))
+# No page uses the GPU, as on the CI runner. On the offscreen platform Chromium
+# finds its picture still in use, loses its drawing context and goes on without
+# one; on a busy machine that ended the whole pytest process (0x80000003), with
+# no test to blame. The app's own platform does not do this.
+os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--disable-gpu")
+# And every page's render process runs at the ordinary priority. Chromium gives
+# a page that is not shown (a bare QWebEnginePage) the lowest one, which gets no
+# turn while the other test processes keep every CPU busy: its process was made
+# and then stood still, half a minute under a load made for it and a minute
+# under the whole suite, where it failed a test with nothing wrong. Added to
+# whatever flags there are: the CI runner sets its own.
+if "--disable-renderer-backgrounding" not in os.environ[
+        "QTWEBENGINE_CHROMIUM_FLAGS"]:
+    os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] += (
+        " --disable-renderer-backgrounding")
 
 # How long a page gets for what a test waits for. It only decides how long a
-# failing test takes: the wait ends as soon as the page has done it. Well over a
-# minute: Windows has been seen to hold new render processes for about sixty
-# seconds before they ran at all -- three pytest processes' at once, let go
-# together -- and a limit of just that long failed a test with nothing wrong.
+# failing test takes: the wait ends as soon as the page has done it.
 PAGE_WAIT_SECS = 180.0
 
 
