@@ -748,7 +748,7 @@ def test_the_service_never_mutates_the_live_matches_dict():
     """StateManager.Get returns a live reference.
 
     Mutating it in place is the failure mode the panel's comment warned
-    about: DeepDiff would see no change and the delta would never be sent.
+    about: the diff would see no change and the delta would never be sent.
     """
     _seed()
     Top8Service.ApplyScores({**_allTies(), "wsf1": [2, 0]})

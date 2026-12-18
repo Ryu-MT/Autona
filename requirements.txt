@@ -3,7 +3,6 @@ charset-normalizer==3.4.1
 qtpy
 requests
 py7zr
-deepdiff==8.1.1
 PyQtDarkThemeCglb
 Pillow
 Flask

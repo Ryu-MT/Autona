@@ -517,8 +517,7 @@ def provider(autonaApp, monkeypatch):
 
     # The same starting point whatever ran before: no board built, the
     # bracket type ahead of every board's subtree, both stream queue keys
-    # present (a cycle adding two new top-level keys publishes the whole
-    # state: the S3e-5 notes' DeepDiff quirk).
+    # present.
     autonaApp.dropAllBoards()
     with StateManager.SaveBlock():
         for n in (1, 2, 3):

@@ -42,21 +42,18 @@ a = Analysis(
     # xref-autona.html import graph), so excluding them just stops PyInstaller
     # collecting ~55 MB of dead weight that the launcher would page in.
     #
-    #   pandas   <- deepdiff.deephash (`try: import pandas`). StateManager
-    #               already forces that import to fail at runtime
-    #               (sys.modules.setdefault("pandas", None)).
-    #   numpy    <- deepdiff.helper / deephash, both guarded; the no-numpy
-    #               branch defines the np_* stubs the rest of deepdiff imports.
-    #               Everything else reaching it came via pandas.
+    #   pandas, numpy <- deepdiff, which src/ no longer imports (a
+    #               development dependency since 2026-12). Kept excluded: no
+    #               other optional import may bring them back.
     #   openpyxl <- pandas.io.excel only.
     #   pytest / _pytest / pluggy / iniconfig <- pandas._testing,
     #               numpy.testing. Test-only, never imported by the app.
     #   cryptography <- werkzeug.serving (TYPE_CHECKING + ad-hoc-TLS helpers),
     #               flask.cli, requests (SNI fallback), redis — all optional.
     #               HTTPS keeps working: requests uses the stdlib ssl module.
-    #   pydantic / pydantic_core / annotated_types <- deepdiff.serialization
-    #               (guarded) and yarl._url (find_spec probe + function-local
-    #               import), which degrade cleanly when absent.
+    #   pydantic / pydantic_core / annotated_types <- yarl._url (find_spec
+    #               probe + function-local import), which degrades cleanly
+    #               when absent.
     #   redis    <- socketio.redis_manager, guarded; only used for the
     #               multi-process message queue, which Autona does not use
     #               (async_mode='threading', single process).

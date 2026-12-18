@@ -437,10 +437,8 @@ def startgg(autonaApp, monkeypatch):
             if value is not None:
                 StateManager.Set(f"score.{n}", value)
     # The stream queue is not a board's: whatever an earlier test left
-    # would decide what this one's write publishes. Both keys exist before
-    # the recording starts: a save cycle that adds two new top-level keys
-    # is published as one delta holding the whole state (a DeepDiff quirk,
-    # recorded in the S3e-5 notes), whose content is every earlier test's.
+    # would decide what this one's write publishes: both keys exist before
+    # the recording starts.
     StateManager.Set("streamQueue", {})
     StateManager.Set("currentStream", "")
     autonaApp.settle()

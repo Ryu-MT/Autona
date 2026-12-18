@@ -158,5 +158,4 @@ legacy REST / Socket.IO は告知どおり v2.0 で削除する。
 - ヘッドレスには、追従の取り直し（5 秒の自動更新）を止める Web 操作が無い。thumbnail / result のヘッドレス描画はしない（シェル操作 `renderThumbnail` / `startImageRender` はデスクトップだけ）
 - 終了時、`stopping` を見ない長い処理（start.gg のキャラ表の DL 最大 20 秒・API テスターの送信最大 25 秒・走っている provider のリクエスト最大 20 秒）はインタプリタ終了の join が待つ
 - ジョブレーン（4 本）は大会の読込が走っている間、セット一覧・追従・統計が後ろに並びうる。fan-out レーン（8 本）は見捨てた遅いリクエストで埋まると、ほかの並列リクエストが上限（60 秒）まで待ちうる
-- DeepDiff の `threshold_to_diff_deeper` の挙動（1 回の保存サイクルで新しいトップレベルのキーが 2 つ以上増えると root の `values_changed` が delta に出る）は Socket.IO の外部契約のため別タスク
 - 台帳に「報告のみ・未修正」と記録された既存の不具合（選手のクリアが city を消さない、`general.disable_overwrite` 時のセットの DB 照合がタグだけ・各 entrant の 1 人目だけで受け取ったペイロードを書き換える、Grand Final のリセットの選手が Start.gg の slot に `seedNum` が無いと解決されない、Socket.IO の `team_color` が `team_scoredown` の名前で emit する、大会未読込のセット照会が legacy で 500・Socket.IO で無応答）は、現行コードで再現するか確認してから扱う

@@ -403,7 +403,7 @@ class StatsService:
     # The loading / cleared writes below are skipped when the value is
     # already there: the statistics keys are exempt from the hold, but an
     # identical Set still runs a save cycle (with a board's edits pending,
-    # a deep clone of the whole state and a DeepDiff) for no delta. The
+    # a deep clone of the whole state and a diff) for no delta. The
     # callers hold StateManager.lock, so the comparison and the write are
     # one step.
 
@@ -588,7 +588,7 @@ class StatsService:
 
         Each is written only when it changed: the provider re-sends the
         same queue, and an identical Set still runs a save cycle (a deep
-        clone of the whole state and a DeepDiff while a board has edits
+        clone of the whole state and a diff while a board has edits
         pending) for no delta.
         """
         channel = SettingsManager.Get("twitch_username")

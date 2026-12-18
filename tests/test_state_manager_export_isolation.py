@@ -1,11 +1,10 @@
 """The state export thread must only ever walk private data.
 
-SaveState() diffs the *live* state and then hands the resulting DeepDiff to a
-background thread that writes ./out. DeepDiff does not copy: its
-`values_changed` entries hold references straight into StateManager.state.
-So the export thread was walking dicts the GUI thread was still writing to,
-and died with "dictionary changed size during iteration" partway through the
-batch.
+SaveState() diffs the *live* state and then hands what changed to a
+background thread that writes ./out. The diff used to hold references straight
+into StateManager.state, so the export thread was walking dicts the GUI thread
+was still writing to, and died with "dictionary changed size during iteration"
+partway through the batch.
 
 That failure is close to invisible in production. The dying thread's
 traceback does land in the log (the frozen build routes stderr to
@@ -14,19 +13,26 @@ caller reacts to it: what the operator sees is a handful of ./out files that
 quietly never got written -- an OBS overlay stuck on the previous score. It
 was found the first time the widget harness ran.
 
-The fix reads values out of the snapshot instead, by path. These tests pin
-that: the diff may describe *which* paths changed, never *what* they hold.
+The fix reads values out of the snapshot instead, by path, and what the
+export is handed (StateDiff.Paths) holds nothing but paths. These tests pin
+both.
 """
 import os
+import shutil
 import threading
 from pathlib import Path
 
 import pytest
-from deepdiff import DeepDiff
 
+from src.core import StateDiff
 from src.core.StateManager import StateManager as SM
 
 _ORIGINAL_CWD = os.getcwd()
+
+
+def _diff(old, live):
+    """What SaveState hands the export for a write of `probe`."""
+    return StateDiff.Paths(StateDiff.Compare(old, live, [("probe",)]))
 
 
 @pytest.fixture(scope="module")
@@ -62,12 +68,13 @@ def test_changed_values_are_read_from_the_snapshot(exported):
     """The snapshot wins over the diff, because only it is private.
 
     Pre-fix this wrote "live" -- the value the diff was still pointing at.
+    Now the diff has no value to point with.
     """
     old = {"probe": {"leaf": "old"}}
     # What the GUI thread has moved on to. The export thread must not read
     # this object at all.
     live = {"probe": {"leaf": "live"}}
-    diff = DeepDiff(old, live, verbose_level=2)
+    diff = _diff(old, live)
     # The private copy SaveState hands over, taken under the lock.
     snapshot = {"probe": {"leaf": "snapshot"}}
 
@@ -81,7 +88,7 @@ def test_added_keys_are_read_from_the_snapshot(exported):
     the snapshot. Pinned so the shared lookup keeps behaving that way."""
     old = {"probe": {}}
     live = {"probe": {"added": "live"}}
-    diff = DeepDiff(old, live, verbose_level=2)
+    diff = _diff(old, live)
     snapshot = {"probe": {"added": "snapshot"}}
 
     SM.ExportText(old, diff, snapshot)
@@ -104,12 +111,35 @@ def test_a_subtree_mutated_during_the_walk_cannot_break_the_export(exported):
 
     old = {"probe": {"team": {"a": "1"}}}
     live = {"probe": {"team": _ConcurrentlyWritten({"a": "2"})}}
-    diff = DeepDiff(old, live, verbose_level=2)
+    diff = _diff(old, live)
     snapshot = {"probe": {"team": {"a": "2"}}}
 
     SM.ExportText(old, diff, snapshot)
 
     assert exported("probe", "team", "a.txt").read_text(encoding="utf-8") == "2"
+
+
+def test_a_folder_is_made_once_and_again_after_it_is_deleted(
+        exported, monkeypatch):
+    """Making a folder that is there costs as much as writing a small file,
+    and a row has many leaves to a folder. Whether it is there is asked each
+    time: the operator can empty ./out while the app runs."""
+    made = []
+    makedirs = os.makedirs
+    monkeypatch.setattr(os, "makedirs", lambda path, *args, **kwargs: (
+        made.append(path), makedirs(path, *args, **kwargs))[1])
+    slot = {"name": "Alpha", "team": "T", "mains": {"1": "Fox", "2": "Falco"}}
+
+    SM.CreateFilesDict("folders/slot", slot)
+    assert made == ["./out/folders", "./out/folders/slot",
+                    "./out/folders/slot/mains"]
+    SM.CreateFilesDict("folders/slot", {**slot, "name": "Bravo"})
+    assert len(made) == 3
+    assert exported("folders", "slot", "name.txt").read_text() == "Bravo"
+
+    shutil.rmtree(exported("folders"))
+    SM.CreateFilesDict("folders/slot/mains/1", "Wolf")
+    assert exported("folders", "slot", "mains", "1.txt").read_text() == "Wolf"
 
 
 def test_a_full_save_cycle_never_kills_the_export_thread():
