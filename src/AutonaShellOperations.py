@@ -377,8 +377,7 @@ class AutonaShellOperations:
 
     def _OpenExternal(self, target):
         """Open outside address `target` (a key of EXTERNAL_LINKS; never a
-        URL from the page) as the Help & Settings menu does: the default
-        browser, or the mail program for the inquiry address."""
+        URL from the page) in the default browser."""
         address = EXTERNAL_LINKS.get(target)
         if address is None:
             return {"ok": False, "error": "bad_argument"}

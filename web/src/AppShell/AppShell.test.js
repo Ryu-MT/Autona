@@ -16,7 +16,7 @@ import {
 } from "../PanelShell/hostApi";
 import AppShell from "./index";
 import {MENU_PAGES, NAV_SECTIONS} from "./navTable";
-import {BUSINESS_INQUIRY_EMAIL, BUSINESS_INQUIRY_URL, DISCORD_URL} from "./externalLinks";
+import {DISCORD_URL} from "./externalLinks";
 import {setPluginSelection} from "../PluginsPage/pluginSelection";
 
 // The AppShell (ADR-005 S-final SF-5a-3): /web/app/:panel, the panel's page
@@ -563,7 +563,7 @@ test("in the desktop's window the Help menu asks the desktop", async () => {
         i18n.t("app_open_reference"),
         i18n.t("app_companion_settings"), i18n.t("app_obs_settings"),
         i18n.t("app_check_updates"), i18n.t("app_discord"),
-        i18n.t("app_inquiry"), i18n.t("app_about")]);
+        i18n.t("app_about")]);
     expect(within(menu).getByText(i18n.t("app_api_settings"))).toBeInTheDocument();
     const onTop = within(menu).getByRole("menuitemcheckbox",
                                          {name: i18n.t("app_always_on_top")});
@@ -595,10 +595,10 @@ test("in the desktop's window the Help menu asks the desktop", async () => {
     act(() => receiveShellResult(url.searchParams.get("request"), {ok: true}));
 
     menu = await openMenu("app-help");
-    fireEvent.click(within(menu).getByRole("menuitem", {name: i18n.t("app_inquiry")}));
+    fireEvent.click(within(menu).getByRole("menuitem", {name: i18n.t("app_discord")}));
     await settle();
     url = shellUrls()[2];
-    expect(url.searchParams.get("target")).toBe("inquiry");
+    expect(url.searchParams.get("target")).toBe("discord");
     act(() => receiveShellResult(url.searchParams.get("request"),
                                  {ok: false, error: "open_failed"}));
     await settle();
@@ -647,7 +647,7 @@ test("elsewhere the Help menu offers no layout folder", async () => {
         .not.toBeInTheDocument();
 });
 
-test("elsewhere the Help menu offers no shell request, and links the addresses", async () => {
+test("elsewhere the Help menu offers no shell request, and links Discord", async () => {
     server.session = refuse(403, "FORBIDDEN");
     jest.spyOn(window, "open").mockImplementation(() => null);
     await renderAt("/web/app/setup?lng=en");
@@ -660,10 +660,6 @@ test("elsewhere the Help menu offers no shell request, and links the addresses",
     expect(discord).toHaveAttribute("href", DISCORD_URL);
     expect(discord).toHaveAttribute("target", "_blank");
     expect(discord).toHaveAttribute("rel", "noopener noreferrer");
-    const inquiry = within(menu).getByRole("menuitem", {name: i18n.t("app_inquiry")});
-    expect(inquiry.tagName).toBe("A");
-    expect(inquiry).toHaveAttribute("href", `mailto:${BUSINESS_INQUIRY_EMAIL}`);
-    expect(inquiry).not.toHaveAttribute("target");
     expect(window.open).not.toHaveBeenCalled();
 });
 
@@ -702,60 +698,43 @@ test("the Help menu's shell requests: a newer request, no answer, no ticket", as
     await act(async () => {
         await loadShellSession().catch(() => undefined);
     });
-    await click("app_inquiry");
+    await click("app_discord");
     expect(screen.getByText(i18n.t("app_shell_unavailable"))).toBeInTheDocument();
 });
 
-test("while it is not known whose window this is, the addresses wait", async () => {
+test("while it is not known whose window this is, Discord waits", async () => {
     server.session = new Promise(() => {});
     await renderAt("/web/app/setup?lng=en");
 
     const menu = await openMenu("app-help");
     expect(within(menu).getByRole("menuitem", {name: i18n.t("app_discord")}))
         .toHaveAttribute("aria-disabled", "true");
-    expect(within(menu).getByRole("menuitem", {name: i18n.t("app_inquiry")}))
-        .toHaveAttribute("aria-disabled", "true");
     expect(within(menu).queryByText(i18n.t("app_check_updates"))).not.toBeInTheDocument();
 });
 
-test("a failed read in the desktop's view: read again from the menu; the inquiry to copy", async () => {
+test("a failed read in the desktop's view: read again from the menu", async () => {
     // A session answer without a ticket: the read failed.
     server.session = ok(200, {});
     jest.spyOn(console, "error").mockImplementation(() => {});
-    const writeText = jest.fn(async () => undefined);
-    Object.defineProperty(navigator, "clipboard",
-                          {value: {writeText}, configurable: true});
-    try {
-        await renderAt("/web/app/setup?desktop=1&lng=en");
-        const before = calls("GET", "/api/v1/shell-session").length;
+    await renderAt("/web/app/setup?desktop=1&lng=en");
+    const before = calls("GET", "/api/v1/shell-session").length;
 
-        await openMenu("app-help");
-        await settle();
-        expect(calls("GET", "/api/v1/shell-session").length).toBe(before + 1);
-        let menu = screen.getByRole("menu");
-        const inquiry = within(menu).getByRole("menuitem", {
-            name: (name) => name.startsWith(i18n.t("app_inquiry"))});
-        expect(inquiry).toHaveTextContent(BUSINESS_INQUIRY_EMAIL);
-        expect(inquiry).not.toHaveAttribute("href");
-        // Discord stays a link: the view hands a clicked http(s) window on.
-        expect(within(menu).getByRole("menuitem", {name: i18n.t("app_discord")}))
-            .toHaveAttribute("href", DISCORD_URL);
-        fireEvent.click(inquiry);
-        await settle();
-        expect(writeText).toHaveBeenCalledWith(BUSINESS_INQUIRY_EMAIL);
-        expect(screen.getByText(i18n.t("guide_copied"))).toBeInTheDocument();
+    await openMenu("app-help");
+    await settle();
+    expect(calls("GET", "/api/v1/shell-session").length).toBe(before + 1);
+    // Discord stays a link: the view hands a clicked http(s) window on.
+    const discord = within(screen.getByRole("menu")).getByRole("menuitem", {
+        name: i18n.t("app_discord")});
+    expect(discord).toHaveAttribute("href", DISCORD_URL);
+    fireEvent.click(discord);
+    await settle();
 
-        // Read again, and now it is the desktop's.
-        server.session = ok(200, {ticket: "ticket-3"});
-        await openMenu("app-help");
-        await settle();
-        menu = screen.getByRole("menu");
-        expect(within(menu).getByRole("menuitemcheckbox",
-                                      {name: i18n.t("app_always_on_top")}))
-            .toBeInTheDocument();
-    } finally {
-        delete navigator.clipboard;
-    }
+    // Read again, and now it is the desktop's.
+    server.session = ok(200, {ticket: "ticket-3"});
+    await openMenu("app-help");
+    await settle();
+    expect(within(screen.getByRole("menu")).getByRole("menuitemcheckbox", {
+        name: i18n.t("app_always_on_top")})).toBeInTheDocument();
 });
 
 test("the Help menu's pages open in the AppShell", async () => {
@@ -774,15 +753,13 @@ test("the Help menu's pages open in the AppShell", async () => {
     }
 });
 
-test("the outside addresses are src/AutonaExternalLinks.py's", () => {
+test("the outside address is src/AutonaExternalLinks.py's", () => {
     const python = fs.readFileSync(
         path.join(__dirname, "..", "..", "..", "src", "AutonaExternalLinks.py"),
         "utf8");
     const value = (name) => python.match(
         new RegExp(`^${name} = "([^"]+)"`, "m"))?.[1];
     expect(DISCORD_URL).toBe(value("DISCORD_URL"));
-    expect(BUSINESS_INQUIRY_EMAIL).toBe(value("BUSINESS_INQUIRY_EMAIL"));
-    expect(BUSINESS_INQUIRY_URL).toBe(`mailto:${value("BUSINESS_INQUIRY_EMAIL")}`);
 });
 
 // ── SF-5b-2: M3 (game.selected), L2 (a failed load told), L4 (busy for its own) ──
