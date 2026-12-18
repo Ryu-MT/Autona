@@ -48,8 +48,6 @@ function show(api) {
         </PanelShellContext.Provider>);
 }
 
-const WAIT = {timeout: 6000};
-
 describe("updates", () => {
     test("checks once on opening without force and marks the row", async () => {
         const api = createMockPluginsApi();
@@ -105,11 +103,11 @@ describe("updates", () => {
         expect(button.textContent).toBe("Update to v1.1.0");
         fireEvent.click(button);
         expect(start).toHaveBeenCalledWith("taguyan.webhook");
-        await screen.findByTestId("plugin-sheet", {}, WAIT);
+        await screen.findByTestId("plugin-sheet");
         const reads = detail.mock.calls.length;
         fireEvent.click(screen.getByTestId("plugin-install-approve"));
         await waitFor(() => expect(detail.mock.calls.length)
-            .toBeGreaterThan(reads), WAIT);
+            .toBeGreaterThan(reads));
     });
 
     test("an update with the same declarations is confirmed, not consented",
@@ -124,7 +122,7 @@ describe("updates", () => {
         fireEvent.click(await screen.findByTestId(
             "plugin-row-taguyan.webhook"));
         fireEvent.click(await screen.findByTestId("plugin-update"));
-        await screen.findByTestId("plugin-sheet", {}, WAIT);
+        await screen.findByTestId("plugin-sheet");
         expect(screen.getByTestId("plugin-sheet-confirm").textContent).toBe(
             "The declarations are the same as the previous version's."
             + " Updates to v1.1.0.");
@@ -155,7 +153,7 @@ describe("updates", () => {
         show(api);
         await screen.findByTestId("plugin-updates-spinner");
         await screen.findByTestId(
-            "plugin-update-chip-taguyan.webhook", {}, {timeout: 8000});
+            "plugin-update-chip-taguyan.webhook");
         expect(check.mock.calls).toEqual([[false], [false]]);
         await waitFor(() => expect(
             screen.queryByTestId("plugin-updates-spinner")).toBeNull());

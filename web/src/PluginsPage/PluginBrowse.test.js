@@ -44,8 +44,6 @@ function show(api) {
         </PanelShellContext.Provider>);
 }
 
-const WAIT = {timeout: 6000};
-
 describe("browse", () => {
     test("reads with refresh, shows the warning and the rows", async () => {
         const api = createMockPluginsApi();
@@ -115,11 +113,11 @@ describe("browse", () => {
             "plugin-browse-install-acme.hello"));
         expect(start).toHaveBeenCalledWith("acme.hello");
         await screen.findByTestId("plugin-install-progress");
-        await screen.findByTestId("plugin-sheet", {}, WAIT);
+        await screen.findByTestId("plugin-sheet");
         fireEvent.click(screen.getByTestId("plugin-install-approve"));
         await waitFor(() => expect(consent).toHaveBeenCalledWith(
             "in-1", "digest-1"));
-        await screen.findByTestId("plugin-row-acme.hello", {}, WAIT);
+        await screen.findByTestId("plugin-row-acme.hello");
     });
 
     test("a copy says it could not be fetched; reload reads again", async () => {

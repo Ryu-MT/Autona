@@ -186,7 +186,7 @@ test("the preview is asked a moment after the last edit, the latest answer shown
      async () => {
     show();
     expect(previews()).toHaveLength(0);
-    await waitFor(() => expect(previews()).toHaveLength(1), {timeout: 2000});
+    await waitFor(() => expect(previews()).toHaveLength(1));
     const [path, body, options] = previews()[0];
     expect(path).toBe(`/api/v1/archive/jobs/${JOB}/titles:preview`);
     expect(body.template.name).toBe("雷影杯");
@@ -214,8 +214,7 @@ test("a preview the server refuses is told", async () => {
     apiPost.mockImplementation(() => Promise.reject(Object.assign(
         new Error("bad"), {status: 400, detail: "チャプターの書式に使える変数は {time} と {n} だけです"})));
     show();
-    expect((await screen.findByTestId("archive-preview-error", {},
-                                      {timeout: 2000})).textContent)
+    expect((await screen.findByTestId("archive-preview-error")).textContent)
         .toContain("{time} と {n}");
 });
 
@@ -385,8 +384,7 @@ test("a preview error goes when the preview cannot be asked", async () => {
     apiPost.mockImplementation(() => Promise.reject(Object.assign(
         new Error("bad"), {status: 503, detail: "ワーカーが止まりました"})));
     const {again} = show();
-    expect((await screen.findByTestId("archive-preview-error", {},
-                                      {timeout: 2000})).textContent)
+    expect((await screen.findByTestId("archive-preview-error")).textContent)
         .toContain("ワーカーが止まりました");
     // Read only for a moment, then writable again: the old error is not
     // shown over the new preview being asked.

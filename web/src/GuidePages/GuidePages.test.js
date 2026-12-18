@@ -413,8 +413,7 @@ test("a connection that fails shows the failure, a retry and no address",
     await renderPage(ApiPage, "api");
 
     // getWithRetry tries three times, a second and two apart.
-    const failed = await screen.findByText(i18n.t("guide_connection_failed"),
-                                           {}, {timeout: 6000});
+    const failed = await screen.findByText(i18n.t("guide_connection_failed"));
     expectNoAddress();
     expect(referenceRow("GET", "/health")).toBeDisabled();
     expect(referenceRow("POST", "/scoreboards/{n}/teams/{t}/score:adjust"))
@@ -545,8 +544,7 @@ test("a token read that fails offers to read it again", async () => {
     await renderPage(ApiPage, "api");
 
     // getWithRetry tries three times, a second and two apart.
-    const failed = await screen.findByText(i18n.t("guide_api_token_failed"),
-                                           {}, {timeout: 6000});
+    const failed = await screen.findByText(i18n.t("guide_api_token_failed"));
     expect(screen.queryByLabelText(i18n.t("guide_api_token"))).toBeNull();
     server.token = {status: 200, data: {token: TOKEN, available: true}};
 

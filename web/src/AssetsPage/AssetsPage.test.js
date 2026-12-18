@@ -363,7 +363,7 @@ test("elsewhere it explains and links the source, reading nothing", async () => 
 test("a probe that fails says so and can be tried again", async () => {
     server.session = refuse(500, "INTERNAL");
     await renderPage();
-    await screen.findByText(i18n.t("assets_failed"), {}, {timeout: 8000});
+    await screen.findByText(i18n.t("assets_failed"));
 
     server.session = ok(200, {ticket: TICKET});
     fireEvent.click(screen.getByRole("button", {name: i18n.t("assets_retry")}));
@@ -576,13 +576,12 @@ test("a running job is read again about every second", async () => {
     const first = calls("GET", "/api/v1/assets/job").length;
 
     await waitFor(() => expect(calls("GET", "/api/v1/assets/job").length)
-        .toBeGreaterThan(first), {timeout: 4000});
+        .toBeGreaterThan(first));
     // Its end shows the result and stops the polling.
     setJob({revision: 1, status: "done", operation: "install", game: "ssbu",
             imported: ["ssbu"]});
     await waitFor(() => expect(screen.getByText(
-        i18n.t("assets_result_installed", {games: "ssbu"}))).toBeTruthy(),
-    {timeout: 4000});
+        i18n.t("assets_result_installed", {games: "ssbu"}))).toBeTruthy());
     const after = calls("GET", "/api/v1/assets/job").length;
     await new Promise((resolve) => setTimeout(resolve, 1500));
     expect(calls("GET", "/api/v1/assets/job").length).toBe(after);

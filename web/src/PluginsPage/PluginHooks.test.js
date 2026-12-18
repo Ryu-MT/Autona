@@ -148,7 +148,7 @@ describe("hooks section", () => {
         fireEvent.click(button);
         await waitFor(() => expect(sample).toHaveBeenCalledWith(
             "me.sandbox", "export_log", "match_decided"));
-        await screen.findByTestId("plugin-run-view", {}, {timeout: 6000});
+        await screen.findByTestId("plugin-run-view");
     });
 
     // A detail whose export_log job also has a bool value field.
@@ -237,8 +237,7 @@ describe("hooks section", () => {
         await waitFor(() => expect(sw.querySelector("input").checked)
             .toBe(true));
         // The next poll (5 s) fails.
-        await screen.findByTestId("plugin-hooks-load-failed", {},
-                                  {timeout: 8000});
+        await screen.findByTestId("plugin-hooks-load-failed");
         expect(screen.getByTestId(`plugin-hook-switch-${KEY}`)
             .querySelector("input").checked).toBe(true);
     });

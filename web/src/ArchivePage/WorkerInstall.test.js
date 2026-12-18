@@ -157,7 +157,7 @@ test("with no worker the page offers the latest and installs it", async () => {
     expect(screen.getByTestId("archive-worker-cancel")).toBeTruthy();
     status = {available: true, version: "0.3.0", work_dir: "w"};
     await waitFor(() => expect(calls).toContain(
-        "/api/v1/archive/status?refresh=true"), {timeout: 6000});
+        "/api/v1/archive/status?refresh=true"));
     expect(await screen.findByTestId("archive-worker-version")).toBeTruthy();
     expect(screen.getByTestId("archive-worker-version").textContent).toBe(
         i18n.t("archive_worker_chip", {version: "0.3.0"}));
@@ -175,12 +175,12 @@ test("a failed read while an install runs does not stop the card asking", async 
     serve();
     render(<ArchivePage/>);
     expect(await screen.findByTestId("archive-worker-progress")).toBeTruthy();
-    expect(await screen.findByText("読めません。", {}, {timeout: 4000}))
+    expect(await screen.findByText("読めません。"))
         .toBeTruthy();
     // Asked again (a longer interval) until the install's end.
     status = {available: true, version: "0.3.0", work_dir: "w"};
     await waitFor(() => expect(calls).toContain(
-        "/api/v1/archive/status?refresh=true"), {timeout: 8000});
+        "/api/v1/archive/status?refresh=true"));
     expect(await screen.findByTestId("archive-worker-version")).toBeTruthy();
 });
 
@@ -212,7 +212,7 @@ test("a read asked before the install's answer does not undo it", async () => {
     const button = await screen.findByTestId("archive-worker-install");
     await waitFor(() => expect(button).toBeEnabled());
     holding = true;
-    await waitFor(() => expect(release).not.toBeNull(), {timeout: 3000});
+    await waitFor(() => expect(release).not.toBeNull());
     workers = [snapshot({job: job({done: 10 * MB})})];
     fireEvent.click(button);
     expect(await screen.findByTestId("archive-worker-progress")).toBeTruthy();
@@ -244,8 +244,7 @@ test("the update card does not offer again the version it installed", async () =
     await waitFor(() => expect(button).toBeEnabled());
     status = {available: true, version: "0.3.0", work_dir: "w"};
     fireEvent.click(button);
-    expect((await screen.findByTestId("archive-worker-result", {},
-                                      {timeout: 6000})).textContent)
+    expect((await screen.findByTestId("archive-worker-result")).textContent)
         .toBe("切り抜きワーカー 0.3.0 を入れました。");
     expect(screen.getByTestId("archive-worker-install")).toBeDisabled();
 });
@@ -283,8 +282,7 @@ test("the release check is followed and a failed one can be asked again", async 
     render(<ArchivePage/>);
     expect(await screen.findByText(i18n.t("archive_worker_checking")))
         .toBeTruthy();
-    expect((await screen.findByTestId("archive-worker-check-error",
-                                      {}, {timeout: 4000})).textContent)
+    expect((await screen.findByTestId("archive-worker-check-error")).textContent)
         .toBe("確認できません。");
     expect(screen.getByTestId("archive-worker-install")).toBeDisabled();
     workers = [snapshot()];

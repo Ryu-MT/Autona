@@ -292,12 +292,19 @@ async function pickOption(input, typed, name) {
     await settle();
 }
 
+// Looked up in its own field: a query of the whole page by role and name, or by
+// label, works out the labels of every row's inputs (most of the test's time).
+function layoutSelect() {
+    const label = screen.getByText(i18n.t("result_layout_field"),
+                                   {selector: "label"});
+    return within(label.parentElement).getByRole(
+        "combobox", {name: i18n.t("result_layout_field")});
+}
+
 async function chooseLayout(id) {
-    const select = screen.getByRole("combobox",
-                                    {name: i18n.t("result_layout_field")});
-    fireEvent.mouseDown(select);
-    fireEvent.click(await screen.findByRole("option", {
-        name: i18n.t(`result_layout_${id}`)}));
+    fireEvent.mouseDown(layoutSelect());
+    fireEvent.click(await screen.findByText(i18n.t(`result_layout_${id}`),
+                                            {selector: "[role=option]"}));
     await settle();
     await settle(READ_DEBOUNCE_MS);
     await settle();
@@ -550,8 +557,7 @@ test("the layouts offered are the catalog's, a package placed by hand too",
     expect(global.fetch.mock.calls.map(([url]) => url).filter(
         (url) => new URL(url).pathname === "/api/v1/layouts")
         .map((url) => new URL(url).search)).toEqual(["?kind=result"]);
-    fireEvent.mouseDown(screen.getByRole("combobox",
-                                         {name: i18n.t("result_layout_field")}));
+    fireEvent.mouseDown(layoutSelect());
     const options = (await screen.findAllByRole("option"))
         .map((option) => option.textContent);
     expect(options).toEqual([
@@ -572,8 +578,7 @@ test("without the catalog, the description's layouts are offered", async () => {
             ? refusal(404) : answering(url, init)));
     await renderPage();
 
-    fireEvent.mouseDown(screen.getByRole("combobox",
-                                         {name: i18n.t("result_layout_field")}));
+    fireEvent.mouseDown(layoutSelect());
     expect((await screen.findAllByRole("option"))
         .map((option) => option.textContent)).toEqual(
         LAYOUTS.map((entry) => i18n.t(`result_layout_${entry.id}`)));

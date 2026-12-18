@@ -482,12 +482,41 @@ def _spec(prepared):
                         timeout_seconds=prepared.timeout, memory_mb=prepared.memory_mb)
 
 
+class _ClockFromTheFirstEvent:
+    """A host's clock that stands still until the worker has said something: a
+    time limit or a cancel "a second in" comes a second into the worker's run,
+    not while a busy machine is still starting its interpreter (it then ended
+    before its first event). A worker that says nothing for a minute is not
+    waited for any longer."""
+
+    def __init__(self):
+        self._made = time.monotonic()
+        self._from = None
+        self.heard = threading.Event()
+
+    def hear(self, _event=None):
+        if self._from is None:
+            self._from = time.monotonic()
+            self.heard.set()
+
+    def __call__(self):
+        since = self._made + 60 if self._from is None else self._from
+        return max(0.0, time.monotonic() - since)
+
+
 def _engine_run(prepared, cancel_after=None, grace=COOPERATIVE):
-    runner = R.PluginRunner(poll=0.02, cancelGrace=grace)
+    clock = _ClockFromTheFirstEvent()
+    runner = R.PluginRunner(clock=clock, poll=0.02, cancelGrace=grace)
     events, ends = [], []
-    handle = runner.Start(_spec(prepared), events.append, ends.append)
+
+    def take(event):
+        events.append(event)
+        clock.hear()
+
+    handle = runner.Start(_spec(prepared), take, ends.append)
     timer = None
     if cancel_after is not None:
+        clock.heard.wait(60)
         timer = threading.Timer(cancel_after, handle.Cancel)
         timer.start()
     outcome = handle.Wait(LONG)
@@ -529,8 +558,10 @@ def _both(folder, tmp_path, job="post", mode="ok", cancel_after=None, grace=COOP
     """The same run through the SDK's fake host and the real PluginRunner:
     the same end, events and warnings -> (sdk result, engine outcome, engine
     events)."""
+    clock = _ClockFromTheFirstEvent()
     sdk = ap.execute(_prepare(folder, tmp_path, job, mode, **options),
-                     cancel_after=cancel_after, grace=grace, poll=0.02)
+                     cancel_after=cancel_after, grace=grace, poll=0.02,
+                     on_event=clock.hear, clock=clock)
     prepared = _prepare(folder, tmp_path, job, mode, **options)
     engine, events = _engine_run(prepared, cancel_after=cancel_after, grace=grace)
     assert (sdk.state, sdk.reason, sdk.exit_code) == (
@@ -1240,15 +1271,16 @@ def test_a_slow_on_event_does_not_hold_up_the_time_limit_or_the_cancel(tmp_path,
                            dict(os.environ), "heavy", 1.0 if how == "timeout" else None, None,
                            str(folder / "worker.log"))
     seen = [0]
+    clock = _ClockFromTheFirstEvent()
 
-    def slow(_event):
+    def slow(event):
+        clock.hear(event)
         seen[0] += 1
         time.sleep(0.001)
 
-    started = time.monotonic()
     result = ap.execute(prepared, cancel_after=1.0 if how == "cancel" else None, grace=1.0,
-                        on_event=slow, poll=0.02)
-    assert time.monotonic() - started < 15
+                        on_event=slow, poll=0.02, clock=clock)
+    assert clock() < 15
     assert seen[0] > 0
     if how == "timeout":
         assert (result.state, result.reason, result.timed_out) == ("failed", "timed_out", True)
