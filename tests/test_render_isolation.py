@@ -534,8 +534,8 @@ def _evaluate(renderer, script):
 def _listening(port):
     """A page of the preview listener's origin in the default profile, its
     script run. One that does not get there says how far it came: whether
-    its render process ended, or never got to run (tests/conftest.py,
-    PAGE_WAIT_SECS)."""
+    its render process ended, or never got to run (tests/conftest.py, the
+    render processes' priority)."""
     from qtpy.QtCore import QUrl
     from qtpy.QtWebEngineCore import QWebEnginePage
 

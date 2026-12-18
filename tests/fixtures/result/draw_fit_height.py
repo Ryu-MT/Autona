@@ -87,9 +87,10 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 WebServer._preview_port = server.server_port
 
 from src.result.ResultPageRenderer import ResultPageRenderer  # noqa: E402
+from tests.fixtures import draw_limits  # noqa: E402
 
 
-def wait(predicate, timeout=90):
+def wait(predicate, timeout=draw_limits.WAIT_SECS):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline and not predicate():
         loop = QEventLoop()
@@ -125,6 +126,7 @@ DRAWS = [("fit_board", {}, dict(CONFIG, tall=tall))
          for tall in (819, 5075, 12000)] + [
     ("vertical_list", players(count), CONFIG) for count in (8, 64)]
 
+draw_limits.allow(ResultPageRenderer)
 renderer = ResultPageRenderer()
 answer = {"errors": [], "sizes": [], "bottoms": [], "colours": [],
           "limit": renderer._fit_height_max()}

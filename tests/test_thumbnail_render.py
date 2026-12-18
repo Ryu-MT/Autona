@@ -19,11 +19,10 @@ pixels: RENDER_READY alone takes no picture, RENDER_PAINTED with the render's
 number does, and the picture is a frame the view showed after the page's frame
 mark (_markShowing() stands in for what the view shows).
 
-Waits end as soon as the page has done what is waited for. Chromium runs a
-hidden page's renderer at background priority, so on a busy machine a load of
-even this small page takes many seconds: no test depends on how long anything
-takes, and the watchdog's real 10 seconds are raised unless it is what is under
-test (tests/test_layout_preview_lifecycle.py, same reasoning).
+Waits end as soon as the page has done what is waited for. On a busy machine a
+load of even this small page takes many seconds: no test depends on how long
+anything takes, and the watchdog's real 10 seconds are raised unless it is what
+is under test.
 """
 import base64
 import copy
