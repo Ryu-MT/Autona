@@ -229,11 +229,16 @@ paths:
 
 `delta` の行（Socket.IO の `program_state_update`）:
 
-- **クライアントは行を 1 つずつ適用する**（行の意味は `web/src/stateDelta.js`。サーバーが複数 revision の行を区切りなしで結合する）。それを成り立たせる
-  `SaveState` のオプション `DeepDiff(zip_ordered_iterables=True)` と `Delta(always_include_values=True)` を**外さない**
-- `web/src/stateDelta.cases.json` を `tests/test_state_delta_cases.py` と `web/src/stateDelta.test.js` の両方が読む（deepdiff を上げて行が
+- 行を作るのは `src/core/StateDiff.py`（state 専用の比較。純関数で `SaveState` が lock の中で呼ぶ）。行の形・並び・癖は外部契約で、以前の
+  deepdiff 8.1.1 の出力と同じに保つ（`tests/test_state_diff.py` が deepdiff を基準に照合する。違いは、最上位を丸ごと 1 行にしないことと、
+  `__` で始まるキー・`'` を含むキーも行にすることだけ）。
+  deepdiff は開発用の依存だけで、`src/` から import しない
+- **クライアントは行を 1 つずつ適用する**（行の意味は `web/src/stateDelta.js`。サーバーが複数 revision の行を区切りなしで結合する）。だから
+  リストは位置ごとに比べ（行は末尾の増減だけ）、型の変更も値を必ず載せる
+- `web/src/stateDelta.cases.json` を `tests/test_state_delta_cases.py` と `web/src/stateDelta.test.js` の両方が読む（行が
   変わったらここが落ちる）
-- `None` との間の変更は行に出ない（`exclude_types`）。state のリストや、ページに届けたい値に `None` を使わない
+- `None` との間の変更は `type_changes` の行で出る（値は `null`。`out/` のファイルは消える）。キーが無いのとは別の状態なので、state のリストや、
+  ページに届けたい値に `None` を使わない
 - OBS オーバーレイの `layout/include/globals.js`（`applyDelta`）も同じ規則で行を適用する（`iterable_item_removed` はリストを縮める。`stateDelta.cases.json` が両方の照合の元）
 
 ## Web サーバー（Flask + SocketIO）
@@ -251,14 +256,15 @@ paths:
   `WebServer.connect_state()` の `QueuedConnection` で、どのスレッドの書き込みもメインスレッドへ発行順に積む。AutoConnection に戻さない
   （メインスレッドの書き込みだけ先に着き、セット読込のクリアが読み込んだ試合を上書きした。pin: `tests/test_webserver_delta_debounce.py` の
   `test_a_cycle_published_off_the_main_thread_keeps_its_place`）
-- 受け手（`on_program_state_update` / `on_held_change` / `on_follow_change` / `on_battle_format_change` / `on_status_change` / `on_games_change`）は
-  `StateManager.lock` や catalog の writer lock の中で走りうるので、`_delta_cond` の中で積むだけ。送出は flusher が lock の外で（pitfalls #17）。
+- 受け手（`on_program_state_update` / `on_held_change` / `on_follow_change` / `on_battle_format_change` / `on_status_change` / `on_games_change` /
+  `on_playerdb_change`）は `StateManager.lock` や catalog の writer lock の中で走りうるので、`_delta_cond` の中で積むだけ。送出は flusher が lock の外で（pitfalls #17）。
   `stop()` を `StateManager.lock` を持ったまま呼ばない
 - `state_big_change`（Bridge）の全量送信も flusher が lock の外で送る（`on_big_change` → `_after_pending_deltas`）。flusher が動いていない間は
   その場で送る
 - delta の間隔（先頭 0・50 / 100 / 200 ms）と payload は外部契約（pin: `tests/test_webserver_delta_debounce.py`）。バッチの送信を待つもの
   （`_after_pending_deltas`）があれば開いているバッチをすぐ送る
-- 同じ送信の中の順は delta → `scoreboard_pending` → `scoreboard_follow` → `battle_format` → `status` → `games_changed`
+- 同じ送信の中の順は delta → `scoreboard_pending` → `scoreboard_follow` → `battle_format` → `status` → `games_changed` →
+  `playerdb_changed`
 
 | 通知 | payload | 出どころ（Bridge） | 自分の間隔 | 送信先 |
 |------|---------|--------------------|-----------|--------|
@@ -267,8 +273,13 @@ paths:
 | `battle_format` | `{}` | `battle_format_changed` | なし | 全接続 |
 | `status` | `{revision, jobs}`（値を運ぶ。文言はコード + 引数） | `status_changed` | あり（50 ms） | 全接続。`ws_connect` も 1 回 |
 | `games_changed` | `{}` | `games_scanned`（`bootstrap.wire_web_server`） | なし | 全接続 |
+| `playerdb_changed` | `{}` | `AutonaPlayerDB` の `db_updated`（同上） | なし | 信頼済み（`_ws_trusted_rooms()`） |
 
 - 値を運ばない通知の読み手は、最後の通知より後に始めた GET（`/scoreboards/{n}/pending`・`/follow`・`/battle-format`・`/games`）だけを信じる
+- **選手 DB の全件を変更のたびに送らない**（2,500 人で約 700 KB）。変わったことだけを知らせ、一覧は要る画面が Socket.IO の `playerdb` で
+  取りにいく（`web/src/playerDb.ts` の `useFreshPlayers`。まだ 1 度も読んでいないときと、名前欄にフォーカスがある間。旧スコアボードは送信にも
+  使うので常に）。要求が済んだかは返事（ack の `{ok: true}`）で決める（例外で終わったハンドラも空の ack を返す）。変わったことだけが要る
+  ページは redux の `autonaPlayers.version` を見る。`GET /playerdb` は選手をタグ順に並べ替えて返すので、候補には使わない
 - **ゲームの切り替えの全量送信**（`ws_game_changed`）は、ロードの公開（`StateManager.WhenPublished`）とその delta の送信の後に出す（R+1 の delta が
   先、全量の revision は中身と一致）。コールバックは `gui_executor.later` で main に戻してから積む（直接積むと前のロードの全量が次の delta を追い越した）
 
@@ -316,7 +327,7 @@ paths:
     （pin: `tests/test_web_panel_host.py` / `tests/test_web_access.py` の AST）。ヘッドレスは SHELL が常に 403
 - トークンは `WebAccess.Token()` が初回に読みメモリに持つ。変えるのは `RegenerateToken()` だけ。settings.json を読めなかった・壊れているときは
   `""`（LAN の書き込みは全部拒否）
-- Socket.IO は接続を全部受け入れて state を配る（OBS の file:// オーバーレイのため）。書き込み可かは接続時に決める。選手 DB の broadcast は
+- Socket.IO は接続を全部受け入れて state を配る（OBS の file:// オーバーレイのため）。書き込み可かは接続時に決める。選手 DB の変更の通知は
   信頼済みの room にだけ（Designer のインポート通知 `designer_import_received` も同じ）
 - 静的配信は `StaticPath()` の許可リストだけ（Flask の `static_folder` は無効）。**`out/` への画像の出力も値を信じない**（`StateManager._ExportKind`:
   許可リストの拡張子・`https` + `EXPORT_IMAGE_HOSTS` だけ）。新しい絵の置き場所は `StaticPath()` と `tests/test_state_manager_image_export.py` に足す

@@ -1242,7 +1242,7 @@ def test_a_regenerated_token_cuts_off_its_connections(server):
 
 def test_this_pcs_own_page_with_the_token_outlives_a_regenerate(server):
     # Let in without the token (it qualifies), so regenerating the token it
-    # also sent does not cut it off -- nor its player DB broadcast.
+    # also sent does not cut it off -- nor its player DB notice.
     from src.AutonaWebServer import WebServer
 
     token = WebAccess.Token()
@@ -1251,8 +1251,8 @@ def test_this_pcs_own_page_with_the_token_outlives_a_regenerate(server):
     assert _scoreup(ws) == []
     assert server.actions.calls == [("team_scoreup", "1", "1")]
     ws.get_received()
-    WebServer.ws_playerdb(None)
-    assert _names(ws) == ["playerdb"]
+    WebServer._send_playerdb_notice(True)
+    assert _names(ws) == ["playerdb_changed"]
 
 
 def test_a_foreign_page_with_the_token_is_cut_off_by_a_regenerate(server):
@@ -1416,7 +1416,7 @@ def test_socketio_handlers_are_registered_only_through_ws_on():
             f"line {call.lineno}: socketio.{call.func.attr}() outside ws_on")
 
 
-def test_the_player_db_broadcast_reaches_only_trusted_connections(server):
+def test_the_player_db_notice_reaches_only_trusted_connections(server):
     from src.AutonaWebServer import WebServer
 
     token = WebAccess.Token()
@@ -1427,19 +1427,48 @@ def test_the_player_db_broadcast_reaches_only_trusted_connections(server):
     for ws in (local, with_token, without, foreign):
         ws.get_received()
 
-    # What AutonaPlayerDB.signals.db_updated runs: outside any request.
-    WebServer.ws_playerdb(None)
+    # What the flusher runs: outside any request. It carries nothing: the
+    # players go only to a connection that asks.
+    WebServer._send_playerdb_notice(True)
+    WebServer._send_playerdb_notice(False)
 
-    assert _names(local) == ["playerdb"]
-    assert _names(with_token) == ["playerdb"]
+    for ws in (local, with_token):
+        assert [(packet["name"], packet["args"])
+                for packet in ws.get_received()] == [("playerdb_changed", [{}])]
     assert _names(without) == []
     assert _names(foreign) == []
 
     # After a regenerate, the old token's connections stop receiving it.
     WebAccess.RegenerateToken()
-    WebServer.ws_playerdb(None)
-    assert _names(local) == ["playerdb"]
+    WebServer._send_playerdb_notice(True)
+    assert _names(local) == ["playerdb_changed"]
     assert _names(with_token) == []
+
+
+def test_the_players_go_to_the_one_who_asked(server):
+    asker, other = _ws(server), _ws(server)
+    for ws in (asker, other):
+        ws.get_received()
+    assert asker.emit("playerdb", {}, callback=True) == {"ok": True}
+    (packet,) = asker.get_received()
+    assert (packet["name"], list(packet["args"][0])) == ("playerdb", ["Tag"])
+    assert _names(other) == []
+
+
+def test_a_player_db_request_that_failed_is_not_acked_as_answered(
+        server, monkeypatch):
+    """The page asks again after one (playerDb.ts); the ack of a handler
+    that raised comes all the same."""
+    from src import AutonaWebOperations
+
+    def broken():
+        raise RuntimeError("the DB said no")
+
+    ws = _ws(server)
+    ws.get_received()
+    monkeypatch.setattr(AutonaWebOperations, "get_playerdb", broken)
+    assert not ws.emit("playerdb", {}, callback=True)
+    assert _names(ws) == []
 
 
 def test_the_pending_notice_reaches_only_trusted_connections(server):

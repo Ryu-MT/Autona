@@ -511,7 +511,7 @@ describe("the pages", () => {
 
         players = [BRAVO, CHARLIE];
         act(() => {
-            autonaStore.dispatch(autonaPlayersSlice.actions.overwrite({}));
+            autonaStore.dispatch(autonaPlayersSlice.actions.changed());
         });
         await settle();
         await settle();
@@ -522,13 +522,13 @@ describe("the pages", () => {
 });
 
 describe("the rows are read again", () => {
-    test("when the DB is pushed", async () => {
+    test("when the DB changes", async () => {
         await renderPage();
         const before = reads("/api/v1/players");
 
         players = [BRAVO];
         act(() => {
-            autonaStore.dispatch(autonaPlayersSlice.actions.overwrite({}));
+            autonaStore.dispatch(autonaPlayersSlice.actions.changed());
         });
         await settle();
         await settle();
@@ -598,13 +598,13 @@ describe("the rows are read again", () => {
             return undefined;
         };
         act(() => {
-            autonaStore.dispatch(autonaPlayersSlice.actions.overwrite({}));
+            autonaStore.dispatch(autonaPlayersSlice.actions.changed());
         });
         await settle();
 
         players = [BRAVO];
         act(() => {
-            autonaStore.dispatch(autonaPlayersSlice.actions.overwrite({}));
+            autonaStore.dispatch(autonaPlayersSlice.actions.changed());
         });
         await settle();
         await settle();

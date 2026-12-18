@@ -167,17 +167,51 @@ export const autonaStateSlice = createSlice({
 
 export const autonaPlayersSlice = createSlice({
     name: 'autonaPlayers',
+    // Read when a page needs it (playerDb.ts); the server only tells that
+    // it changed.
     initialState: {
         players: {} as AutonaPlayerDb,
+        // Never read yet.
         initializing: true,
+        // Counts the changes told. A (re)connection is one: what happened
+        // before it was not told.
+        version: 0,
+        // The version `players` was asked for at: older than `version`, it
+        // may miss a change.
+        loadedVersion: 0,
+        // The version of the request on its way; null: none is.
+        askedVersion: null as number | null,
+        // Counts the requests that came to nothing (playerDb.ts waits before
+        // it asks again).
+        failures: 0,
     },
     reducers: {
+        connected(state) {
+            state.version += 1;
+            state.askedVersion = null;
+        },
+        changed(state) {
+            state.version += 1;
+        },
+        asked(state) {
+            state.askedVersion = state.version;
+        },
         overwrite(state, action: PayloadAction<AutonaPlayerDb>) {
             state.players = action.payload;
             for (let k in state.players) {
                 state.players[k].prefixed_tag = k;
             }
             state.initializing = false;
+        },
+        // The request is over: what it asked for is in `players`, or is not
+        // for this connection. Not asked again until something is told.
+        answered(state) {
+            state.loadedVersion = state.askedVersion ?? state.loadedVersion;
+            state.askedVersion = null;
+        },
+        failed(state) {
+            state.askedVersion = null;
+            state.failures += 1;
         }
     }
 });

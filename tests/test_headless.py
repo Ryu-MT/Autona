@@ -21,8 +21,9 @@ network) stubbed out. Pinned:
   -- loaded through the catalog, with the pick persisted and the web
   server's / player DB's listeners told; the player DB's refresh normalises
   the loaded game's mains as the desktop's does (the Qt model clean-up's
-  PR3): /playerdb, its push and local_players.json match the golden the
-  desktop is held to (tests/fixtures/player_db/normalised_golden.json);
+  PR3): /playerdb, the Socket.IO answer and local_players.json match the
+  golden the desktop is held to
+  (tests/fixtures/player_db/normalised_golden.json);
 - the shared wiring is live: a tournament payload is written, a cleared URL
   forgets the selected game;
 - the shutdown stops the server, stops the task executor (running jobs told
@@ -176,9 +177,9 @@ result["uploads_after_scan"] = os.listdir("user_data/.autona-uploads")
 
 # The load's player DB refresh normalised the loaded game's mains, as the
 # desktop's does (the Qt model clean-up's PR3; the headless shell kept them
-# as stored until then): what the push sends, and the next save's file.
+# as stored until then): what a page gets, and the next save's file.
 from src.core.PlayerDB import PlayerDB
-result["playerdb_push"] = json.dumps(WebOps.get_playerdb())
+result["playerdb_answer"] = json.dumps(WebOps.get_playerdb())
 PlayerDB.instance.SaveDB()
 with open("user_data/local_players.json", encoding="utf-8") as f:
     result["local_players"] = f.read()
@@ -354,11 +355,12 @@ def test_the_headless_shell_assembles_and_runs(tmp_path):
     assert result["events"].index("db_updated") < result["events"].index(
         "game_loaded")
     # ...and the player DB followed it as the desktop's does: the same
-    # normalised mains in /playerdb, its push and local_players.json, key
-    # order included (the golden is the desktop's model build's).
+    # normalised mains in /playerdb, the Socket.IO answer and
+    # local_players.json, key order included (the golden is the desktop's
+    # model build's).
     golden = json.loads(NORMALISED_GOLDEN.read_text(encoding="utf-8"))
     assert golden["codename"] == "probe_game"
-    assert result["playerdb_push"] == golden["after"]["playerdb"]
+    assert result["playerdb_answer"] == golden["after"]["playerdb"]
     assert result["local_players"] == golden["after"]["local_players"]
     assert result["playerdb_http"] == json.loads(golden["after"]["playerdb"])
 

@@ -432,7 +432,8 @@ _SHARED_WIRING = {
         "bridge.game_loaded.connect(webserver.ws_game_changed)",
         # The game list's notice (ADR-005 S-final SF-3a).
         "bridge.games_scanned.connect(webserver.on_games_change)",
-        "AutonaPlayerDB.signals.db_updated.connect(webserver.ws_playerdb)",
+        "AutonaPlayerDB.signals.db_updated.connect("
+        "webserver.on_playerdb_change)",
     ],
 }
 
@@ -543,7 +544,7 @@ def test_both_shells_make_the_shared_wiring_and_only_through_it():
             for target in ("ApplyProviderPayload", "ApplyTournamentData",
                            "ForgetSelection", "ws_program_state",
                            "ws_get_characters", "ws_game_changed",
-                           "ws_playerdb"):
+                           "on_playerdb_change"):
                 assert target not in call, f"{shell}: {call}"
 
 

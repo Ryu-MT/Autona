@@ -453,8 +453,9 @@ class Window(QMainWindow):
         # NOTE: Ctrl+Shift+P (refresh_phase_group) is routed to the core Top 8
         # import by AutonaHotkeys.ConnectActions() (bootstrap_gui(), ADR-005
         # S3e-8); the Top 8 page (React since S4i) renders what it wrote.
-        # NOTE: AutonaPlayerDB.signals.db_updated -> webserver.ws_playerdb is
-        # wired in _StartWebServer(); there is no server to push to yet here.
+        # NOTE: AutonaPlayerDB.signals.db_updated ->
+        # webserver.on_playerdb_change is wired in _StartWebServer(); there is
+        # no server to tell yet here.
         PlayerDB.instance.LoadDB()
 
         # What the app is busy with (Start.gg fetches, asset loads) is the
@@ -556,8 +557,8 @@ class Window(QMainWindow):
                 self.webserver.start()
                 # A game load (the bridge's game_loaded: core's
                 # GameLoader.loaded) -> program_state + characters, a scan
-                # (games_scanned) -> games_changed, db_updated -> the player
-                # DB: the wiring the headless shell makes too (ADR-005
+                # (games_scanned) -> games_changed, db_updated ->
+                # playerdb_changed: the wiring the headless shell makes too (ADR-005
                 # S-final SF-6c; the asset adapter's onLoad / onLoadAssets
                 # until then, and the window relayed onLoad through a
                 # GameChanged of its own until SF-6b -- the Qt game

@@ -22,10 +22,9 @@ export default function websocketInit() {
 
     socket.on("connect", () => {
         console.log("SocketIO connection established.");
+        // The player database is asked for by what shows it (playerDb.ts).
+        autonaStore.dispatch(autonaPlayersSlice.actions.connected());
         autonaStore.dispatch(websocketInfoSlice.actions.setStatus("connected"));
-        socket.emit("playerdb", {}, () => {
-            console.log("Autona acked player db request")
-        });
         socket.emit("characters", {}, () => {
             console.log("Autona acked characters request")
         });
@@ -74,8 +73,19 @@ export default function websocketInit() {
         if (process.env.NODE_ENV !== 'production') {
             console.log("Player data received", data);
         }
+        const {askedVersion, loadedVersion, version, initializing} =
+            autonaStore.getState().autonaPlayers;
+        if (askedVersion === null && loadedVersion === version && !initializing) {
+            // Nothing was asked for: the late answer to a request given up
+            // on, older than the one that came in its place.
+            return;
+        }
         autonaStore.dispatch(autonaPlayersSlice.actions.overwrite(data));
     })
+
+    socket.on("playerdb_changed", () => {
+        autonaStore.dispatch(autonaPlayersSlice.actions.changed());
+    });
 
     socket.on("characters", data => {
         if (process.env.NODE_ENV !== 'production') {

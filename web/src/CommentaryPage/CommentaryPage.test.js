@@ -3,7 +3,12 @@ import {act, fireEvent, render, screen, within} from "@testing-library/react";
 import {Provider} from "react-redux";
 import i18n from "../i18n/config";
 import {autonaStore} from "../redux/store";
-import {autonaPlayersSlice, autonaStateSlice} from "../redux/autonaState";
+import {
+    autonaPlayersSlice,
+    autonaStateSlice,
+    websocketInfoSlice,
+} from "../redux/autonaState";
+import socketConnection from "../websocketConnection";
 import {STATE_FIELD_DEBOUNCE_MS} from "../PanelShell/useStateField";
 import CommentaryPage, {
     LOAD_ATTEMPTS,
@@ -25,7 +30,10 @@ import CommentaryPage, {
 jest.setTimeout(20000);
 
 jest.mock("../websocketConnection", () => {
-    const socket = {connected: false, emit: jest.fn(), on: jest.fn(), off: jest.fn()};
+    const asks = [];
+    const socket = {connected: false, emit: jest.fn(), on: jest.fn(), off: jest.fn(),
+                    // What was asked for with an answer expected (playerDb.ts).
+                    asks, timeout: () => ({emit: (event) => asks.push(event)})};
     return {__esModule: true, default: {instance: () => socket}};
 });
 
@@ -655,6 +663,24 @@ test("either spelling finds a roster profile before players and fills only the l
     }]);
     expect(writes("POST", "/api/v1/commentary/1/player")).toEqual([]);
     expect(displayBox("1")).toBeChecked();
+});
+
+test("a changed player database is read when a name field gets the focus", async () => {
+    const {asks} = socketConnection.instance();
+    asks.length = 0;
+    loadPlayerDb();
+    await renderPage();
+    act(() => {
+        autonaStore.dispatch(websocketInfoSlice.actions.setStatus("connected"));
+        autonaStore.dispatch(autonaPlayersSlice.actions.changed());
+    });
+    expect(asks).toEqual([]);
+
+    fireEvent.focus(nameField("2"));
+    expect(asks).toEqual(["playerdb"]);
+    act(() => {
+        autonaStore.dispatch(websocketInfoSlice.actions.setStatus("initial"));
+    });
 });
 
 test("a roster pick can show English and clear fields left by a previous caster", async () => {

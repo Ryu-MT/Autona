@@ -35,6 +35,11 @@ jest.mock("../websocketConnection", () => {
     const socket = {
         connected: false,
         emit: jest.fn(),
+        // What was asked for with an answer expected (playerDb.ts).
+        asks: [],
+        timeout: () => ({emit: (event) => {
+            socket.asks.push(event);
+        }}),
         handlers,
         // Not jest.fn: CRA resets mocks' implementations before each test.
         on: (event, handler) => {
@@ -1104,6 +1109,22 @@ test("a name candidate picked loads its record by key", async () => {
     expect(writes("PATCH", `${BOARD}/1/teams/1/players/1/fields`)).toEqual([]);
 });
 
+test("a changed player database is read when a name field gets the focus", async () => {
+    const {asks} = socketConnection.instance();
+    asks.length = 0;
+    loadPlayerDb();
+    await renderPage();
+    act(() => {
+        autonaStore.dispatch(autonaPlayersSlice.actions.changed());
+    });
+    await settle();
+    fireEvent.focus(sponsorField(1));
+    expect(asks).toEqual([]);
+
+    fireEvent.focus(tagField(1));
+    expect(asks).toEqual(["playerdb"]);
+});
+
 test("after a swap the load names the set's team", async () => {
     loadPlayerDb();
     server.swapped = true;
@@ -1723,6 +1744,36 @@ test("a post after the board changed reads the text again first", async () => {
     await settle();
     fireEvent.click(button("score_post"));
     expect(window.open).toHaveBeenCalledWith(...POSTED("post Newer"));
+});
+
+test("the post's text is read again after the player database changed", async () => {
+    await renderPage();
+    await postRead();
+    const before = reads(`${BOARD}/1/post`);
+    act(() => {
+        autonaStore.dispatch(autonaPlayersSlice.actions.changed());
+    });
+    await postRead();
+    expect(reads(`${BOARD}/1/post`)).toBe(before + 1);
+});
+
+test("a post after the player database changed reads the text again first", async () => {
+    await renderPage();
+    await postRead();
+    const before = reads(`${BOARD}/1/post`);
+    // The handles are the database's.
+    server.post[1] = {text: "post @newer", missing: []};
+    act(() => {
+        autonaStore.dispatch(autonaPlayersSlice.actions.changed());
+    });
+
+    fireEvent.click(button("score_post"));
+    expect(window.open).not.toHaveBeenCalled();
+    await settle();
+    await settle();
+    expect(reads(`${BOARD}/1/post`)).toBe(before + 1);
+    fireEvent.click(button("score_post"));
+    expect(window.open).toHaveBeenCalledWith(...POSTED("post @newer"));
 });
 
 test("a click while the post's thumbnail is made is dropped", async () => {

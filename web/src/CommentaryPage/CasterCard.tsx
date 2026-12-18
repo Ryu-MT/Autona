@@ -15,6 +15,7 @@ import {ContactsOutlined, DragIndicator} from "@mui/icons-material";
 import i18n from "../i18n/config";
 import {BASE_URL} from "../env";
 import {AutonaPlayerDbEntry} from "../backendDataTypes";
+import {useFreshPlayers} from "../playerDb";
 import {filterPlayers, playerLabel} from "../playerFilter";
 import {useStateField} from "../PanelShell/useStateField";
 import {useStateChoice} from "../PanelShell/useStateChoice";
@@ -133,6 +134,8 @@ function NameField({value, send, players, profiles, onPick, onProfile}: {
     onProfile: (profile: Profile) => Promise<unknown>;
 }) {
     const {pick, replace, ...field} = useStateField(value, send);
+    const [focused, setFocused] = React.useState(false);
+    useFreshPlayers(focused);
     const [open, setOpen] = React.useState(false);
     // Avoid copying the whole player database for all twelve cards.
     const suggestions = React.useMemo<Suggestion[]>(() => {
@@ -214,8 +217,14 @@ function NameField({value, send, players, profiles, onPick, onProfile}: {
                 <TextField
                     {...params}
                     label={i18n.t("commentary_name")}
-                    onFocus={field.onFocus}
-                    onBlur={field.onBlur}
+                    onFocus={() => {
+                        setFocused(true);
+                        field.onFocus();
+                    }}
+                    onBlur={() => {
+                        setFocused(false);
+                        field.onBlur();
+                    }}
                     onCompositionStart={field.onCompositionStart}
                     onCompositionEnd={field.onCompositionEnd}
                 />

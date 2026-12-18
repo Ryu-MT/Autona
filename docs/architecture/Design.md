@@ -210,7 +210,7 @@ AutonaWebOperations（Web/外部の唯一の入口。両シェル共通）
         │      ボードの操作は boardHost（1 本の RLock の下で 1 つずつ）
         ▼
 AutonaActions / core のドメインサービス ──► StateManager.Set / Unset / SaveBlock
-                                              │ DeepDiff で delta・revision を単調増加で付与
+                                              │ StateDiff で delta・revision を単調増加で付与
                   ┌───────────────────────────┼───────────────────────┐
                   ▼                           ▼                       ▼
           Socket.IO 配信              out/program_state.json      observers → Bridge → Qt
@@ -237,13 +237,13 @@ AutonaActions / core のドメインサービス ──► StateManager.Set / Un
 |------|------|
 | **R-Sync-5** | StateManager は変更ごとに `revision`（単調増加の整数）を付ける。 |
 | **R-Sync-6** | `program_state_update` は `{revision, first_revision, delta}`。delta coalescing が複数の revision を 1 メッセージに結合するので、payload は連続区間 `[first_revision, revision]` を表す。`first_revision` が無い旧 payload は単一 revision と見なす。 |
-| **R-Sync-6a** | `delta` の行は受信順に 1 行ずつ適用できる（結合の区切りはメッセージに無い）。リストは位置ごとに比べ、型の変更も値を省かない。成り立たせる `SaveState` のオプション（`DeepDiff(zip_ordered_iterables=True)` / `Delta(always_include_values=True)`）を外さない。pin: `web/src/stateDelta.cases.json`（pytest と jest が読む）。 |
+| **R-Sync-6a** | `delta` の行は受信順に 1 行ずつ適用できる（結合の区切りはメッセージに無い）。リストは位置ごとに比べ、型の変更も値を省かない。行は `src/core/StateDiff.py` が作る。pin: `web/src/stateDelta.cases.json`（pytest と jest が読む）と `tests/test_state_diff.py`（以前の deepdiff の行との照合）。 |
 | **R-Sync-7** | `program_state`（全量）は `{revision, state}`。 |
 | **R-Sync-8** | クライアントは区間 `[first_revision, revision]` が「前回適用 + 1」を含むことを検証し、含まなければ `program_state` を再要求して全量で再構築する。 |
 | **R-Sync-9** | reconnect 時は必ず全量を取り直す。 |
 | **R-Sync-10** | adaptive debounce: delta が少ないほど短い窓（50 / 100 / 200 ms。大量なら `state_big_change` も通知）。**leading-edge flush**: 直近の flush から静かだったら最初の delta は即時送る。間隔と payload は外部契約（pin: `tests/test_webserver_delta_debounce.py`）。 |
 | **R-Sync-11** | **遅延反映（held）**: デスクトップでは `score.1` / `score.2` が `StateManager.HoldSubtree` で保留登録される（`AutonaActions.MakeBoards(panel=True)`）。書き込みはライブ state に即適用される（`Get()` は常にライブ値）が、delta 配信・全量（`GetFullState` の既定）・`out/` からは除外され、SCORE ページの「反映」（`CommitHeld`）が 1 保存サイクルで一括公開する。ゲームのロードは自動コミットする。**exempt**（`HoldSubtree(prefix, exempt=[...])`）は即時公開: 統計キー `STATS_KEYS`（`last_sets` / `history_sets` / `recent_sets` / `upset_factor`）。画像生成は `GetFullState(include_pending=True)` でライブ値を描く。ボード 3・`score` 以外のサブツリー・ヘッドレスは held にならない。held 配下は「同値なら書かない」（`SetIfChanged`）。 |
-| **R-Sync-12** | **値を運ばない通知**（state の外・未公開のものを React に知らせる合図）: `scoreboard_pending`・`scoreboard_follow`・`battle_format`・`games_changed`。読み手は通知の後に始めた GET の答えだけを使う。例外の `status`（アプリの実行中の仕事）は値を運ぶ。同じ送信の中の順は delta → pending → follow → battle_format → status → games_changed。詳細は [external-control-api.md](external-control-api.md) §4 と `.claude/rules/state-and-webserver.md`。 |
+| **R-Sync-12** | **値を運ばない通知**（state の外・未公開のものを React に知らせる合図）: `scoreboard_pending`・`scoreboard_follow`・`battle_format`・`games_changed`・`playerdb_changed`。読み手は通知の後に始めた GET（選手 DB の一覧は Socket.IO の `playerdb` 要求。`web/src/playerDb.ts`）の答えだけを使う。例外の `status`（アプリの実行中の仕事）は値を運ぶ。同じ送信の中の順は delta → pending → follow → battle_format → status → games_changed → playerdb_changed。詳細は [external-control-api.md](external-control-api.md) §4 と `.claude/rules/state-and-webserver.md`。 |
 
 #### 3.2.4 スレッドと lock の不変条件
 

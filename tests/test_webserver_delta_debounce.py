@@ -1672,9 +1672,11 @@ def test_a_new_start_starts_with_no_status_notice(flusher, monkeypatch):
 # value (the client reads GET /games
 # again), to everyone (that GET is a READ), after the deltas and the other
 # notices of its flush, from the flusher -- the battle format's notice's
-# rules.
+# rules. The player DB's `playerdb_changed` {} (AutonaPlayerDB's db_updated)
+# keeps them too, but to the connections let in to read the DB.
 
 GAMES = "games_changed"
+PLAYERS = "playerdb_changed"
 
 
 @pytest.fixture
@@ -1682,6 +1684,7 @@ def scans(monkeypatch, debounce):
     monkeypatch.setattr(WebServer, "_follow_notices", set())
     monkeypatch.setattr(WebServer, "_battle_format_notice", False)
     monkeypatch.setattr(WebServer, "_games_notice", False)
+    monkeypatch.setattr(WebServer, "_playerdb_notice", False)
     return debounce
 
 
@@ -1794,3 +1797,73 @@ def test_a_games_notice_is_queued_from_a_scan_thread(flusher):
     assert not thread.is_alive()
     assert arrived == [True]
     assert flusher.stop() is True
+
+
+# ── the player DB's notice ───────────────────────────────────────────────
+
+def _playersChangedAt(debounce, ms):
+    debounce._fireUntil(_at(ms))
+    debounce.clock.now = _at(ms)
+    WebServer.on_playerdb_change()
+
+
+def test_the_player_dbs_changes_are_one_notice_to_who_may_read_it(scans):
+    _playersChangedAt(scans, 0)
+    WebServer.on_playerdb_change()
+    scans._fireUntil(None)
+    assert scans.sent == [
+        (0, PLAYERS, [{}], {"to": WebServer._ws_trusted_rooms()})]
+
+
+def test_the_player_dbs_notice_goes_last_of_its_flush(scans):
+    scans.arrive(0, _changes(1))
+    scans.arrive(10, _changes(2))
+    _playersChangedAt(scans, 20)
+    WebServer.on_games_change()
+    scans.arrive(30, _changes(3))
+    scans._fireUntil(None)
+    assert [(ms, event) for ms, event, _a, _k in scans.sent] == [
+        (0, "program_state_update"), (60, "program_state_update"),
+        (60, GAMES), (60, PLAYERS)]
+
+
+def test_a_failed_player_db_notice_takes_nothing_with_it(scans):
+    scans.fail = RuntimeError("the socket said no")
+    _playersChangedAt(scans, 0)
+    scans._fireUntil(None)
+    scans.fail = None
+    scans._fireUntil(None)
+    assert scans.sent == []
+    _playersChangedAt(scans, 100)
+    scans._fireUntil(None)
+    assert [event for _ms, event, _a, _k in scans.sent] == [PLAYERS]
+
+
+def test_without_a_flusher_a_player_db_notice_is_not_kept(scans, monkeypatch):
+    monkeypatch.setattr(WebServer, "_delta_running", False)
+    WebServer.on_playerdb_change()
+    assert WebServer._playerdb_notice is False
+    assert scans.driver.due() is None
+
+
+def test_the_flusher_sends_the_player_dbs_notice_and_a_new_start_none(
+        flusher, monkeypatch):
+    def told():
+        with flusher.cond:
+            return [payload for _t, _at, event, payload in flusher.sent
+                    if event == PLAYERS]
+
+    flusher.start()
+    thread = WebServer._delta_thread
+    WebServer.on_playerdb_change()
+    assert flusher.waitFor(1)
+    assert told() == [{}]
+    assert flusher.threads() == [thread]
+    assert flusher.stop() is True
+
+    monkeypatch.setattr(WebServer, "_playerdb_notice", True)
+    flusher.start()
+    WebServer.on_held_change("score.1")
+    assert flusher.waitFor(2)
+    assert flusher.stop() is True
+    assert told() == [{}]

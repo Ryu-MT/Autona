@@ -1688,7 +1688,7 @@ def test_a_game_change_sends_the_full_state_after_the_loads_delta(
     # whose game change is the server's own.
     server = SimpleNamespace(ws_game_changed=WebServer.ws_game_changed,
                              on_games_change=lambda: None,
-                             ws_playerdb=lambda: None)
+                             on_playerdb_change=lambda: None)
     try:
         WebServer.connect_state()
         wire_web_server(server)
@@ -1703,7 +1703,8 @@ def test_a_game_change_sends_the_full_state_after_the_loads_delta(
         WebServer.disconnect_state()
         bridge.game_loaded.disconnect(server.ws_game_changed)
         bridge.games_scanned.disconnect(server.on_games_change)
-        AutonaPlayerDB.signals.db_updated.disconnect(server.ws_playerdb)
+        AutonaPlayerDB.signals.db_updated.disconnect(
+            server.on_playerdb_change)
 
     kinds = [event for event, _payload in socketSends]
     assert "program_state" in kinds, kinds
@@ -1758,7 +1759,7 @@ def test_a_game_change_s_full_state_waits_for_the_next_load_s_delta(
     bridge = StateManagerBridge.instance
     server = SimpleNamespace(ws_game_changed=WebServer.ws_game_changed,
                              on_games_change=lambda: None,
-                             ws_playerdb=lambda: None)
+                             on_playerdb_change=lambda: None)
     outcomes = []
     try:
         WebServer.connect_state()
@@ -1783,7 +1784,8 @@ def test_a_game_change_s_full_state_waits_for_the_next_load_s_delta(
         WebServer.disconnect_state()
         bridge.game_loaded.disconnect(server.ws_game_changed)
         bridge.games_scanned.disconnect(server.on_games_change)
-        AutonaPlayerDB.signals.db_updated.disconnect(server.ws_playerdb)
+        AutonaPlayerDB.signals.db_updated.disconnect(
+            server.on_playerdb_change)
 
     assert outcomes == [LOADED, LOADED]
     sentRevision, fulls = -1, []

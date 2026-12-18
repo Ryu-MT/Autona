@@ -16,7 +16,7 @@ class AutonaPlayerDB:
     tournament's entrant tags, the mains normalisation -- is
     src/core/PlayerDB.py (`PlayerDB.instance`); call it for anything that
     reads or changes a player. What stays here is Qt: `signals.db_updated`,
-    which the web server's player DB push listens to. Attach() relays every
+    which the web server's player DB notice listens to. Attach() relays every
     change the core announces to SetupModel(), i.e. to db_updated on the GUI
     thread, exactly where the old class called SetupModel() itself. (The
     completers' proxy over the player model -- `completerModel` /
@@ -45,7 +45,7 @@ class AutonaPlayerDB:
 
         Called once by bootstrap_core(), right after the core DB is built:
         both shells need it (db_updated is what the web server's player DB
-        push listens to). This class is static and lives as long as the
+        notice listens to). This class is static and lives as long as the
         process, so the subscription -- an ObserverChannel holds its
         callback strongly -- can never outlive its receiver. Idempotent; when
         PlayerDB.instance was replaced since the last call, the old DB's
@@ -90,8 +90,8 @@ class AutonaPlayerDB:
         # #16: no writer here).
         codename = GameAssetCatalog.instance.Current().game.get("codename")
         PlayerDB.instance.NormaliseMains(codename)
-        # After the DB's lock: db_updated's slots (the web server's push
-        # among them) read the DB through the core's own locked readers.
+        # After the DB's lock: a db_updated slot may read the DB, through the
+        # core's own locked readers (the web server's only queues its notice).
         AutonaPlayerDB.signals.db_updated.emit()
 
     @staticmethod
@@ -99,7 +99,7 @@ class AutonaPlayerDB:
     def SetTournamentPlayers(tags, cancel_event=None):
         """Restrict the player candidates to the given DB tags (the loaded
         tournament's entrants: PlayerDB.SetTournamentTags, which the web
-        server's player DB push reads). Called from the entrants fetch job;
+        server's `playerdb` answer reads). Called from the entrants fetch job;
         queued to the GUI thread, not waited for, so it lands ahead of the
         fetch's own save announcement (it refiltered the completers' proxy
         there too, until ADR-005 S4ad).
@@ -120,7 +120,7 @@ class AutonaPlayerDB:
         """Back to the whole DB as player candidates (no tournament
         loaded).
 
-        Announced with db_updated: the web server's player DB push sends
+        Announced with db_updated: the web server's `playerdb` answer is
         TournamentPlayers(), which only now is the whole DB again -- without
         it the web pages' candidates stayed the previous tournament's
         entrants (ADR-005 S4b review). No announcement for setting the
