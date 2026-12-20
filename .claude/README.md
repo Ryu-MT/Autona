@@ -28,7 +28,7 @@
 |---------|--------|--------|-------|------|
 | `agents/impl.md` | opus | xhigh | 全部 | 設計判断を含む変更（Qt ライフサイクル・スレッド・生成順・state スキーマ・自動更新）・Qt クラッシュ/原因不明バグの調査 |
 | `agents/patch.md` | sonnet | medium | Read/Edit/Write/Bash/Glob/Grep | 設計が決まっている変更（規模問わず） |
-| `agents/verify.md` | haiku | low | Bash/Read/Grep/Glob | pytest 全量 / Web UI build・test（CI と同内容）。修正しない・起動しない |
+| `agents/verify.md` | haiku | low | Bash/Read/Grep/Glob | pytest 全量 / Web UI build・test（CI と同内容。PR 前の定例では使わない）。修正しない・起動しない |
 | `agents/review.md` | opus | high | Read/Grep/Glob/Bash | 差分レビュー（読み取り専用） |
 
 - **コード探索は組み込みの Explore に任せる**（読み取り専用・CLAUDE.md を読み込まないので安い）。
@@ -81,7 +81,7 @@ frontmatter の `paths:`/`globs:` で対象ファイル編集時のみ自動ロ�
 | `/create-test-checklist` | テストチェックリスト生成 |
 | `/review-pr` | 設計・保守性レビュー |
 | `/build-all` | Web UI + exe 一括ビルド |
-| `/verify` | 静的検証（pytest 全量 / Web UI の build・test）の一括実行 |
+| `/verify` | 静的検証（pytest 全量 / Web UI の build・test）の一括実行（PR 前の定例では使わない） |
 
 ## 正本ドキュメント（`docs/` に移動済み）
 

@@ -3,6 +3,7 @@ description: 静的検証（pytest 全量 / Web UI の build・test）を一括�
 ---
 
 以下を順番に実行し、結果を報告してください。CI（`.github/workflows/ci.yml`）の python / web ジョブ相当です。
+全量は PR の CI が回すので、push・PR の前の定例としては使いません（使う場面は `.claude/orchestration.md`「テストの範囲」）。
 
 ## 手順
 
