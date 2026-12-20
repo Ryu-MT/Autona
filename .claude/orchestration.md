@@ -23,7 +23,7 @@ Hivee の運用（`30_Products/Hivee/.claude/orchestration.md`）を Autona 向�
 | コード探索・横断検索・複数ファイル読み | 組み込み **Explore**（結論だけ受け取る） |
 | 設計が決まっている変更（規模・ファイル数は問わない） | **patch**（Sonnet） |
 | 設計判断を含む変更 / Qt ライフサイクル・スレッド境界・`bootstrap.py` 生成順・state スキーマ・自動更新に触れる変更 / 原因不明のバグ・Qt クラッシュ調査 | **impl**（Opus） |
-| フル検証（pytest 全量・Web UI build/test） | **verify**（Haiku） |
+| 手元での全量実行（pytest 全量・Web UI build/test。使う場面は「テストの範囲」） | **verify**（Haiku） |
 | 差分レビュー・成果物の検収・PR 前セルフレビュー | **review**（Opus） |
 | 難航案件の第三者レビュー・判断が割れた差分のセカンドオピニオン・アーキテクチャ評価 | Agent 呼び出しで `model: "fable"` を上書き（review か general-purpose） |
 
@@ -40,7 +40,7 @@ Hivee の運用（`30_Products/Hivee/.claude/orchestration.md`）を Autona 向�
      サーバー側（core・v1・ドキュメント）は続けて足す。UI・API・core・テスト・ドキュメントを 1 つの依頼にまとめて、画面を見せるのを最後にしない
 3. **検収**: 差分が中規模以上、または Qt ライフサイクル・スレッド・state に触れたら **review** に回す。
    指摘はメインが取捨選択し、直すものは元の実装エージェント（SendMessage で継続）か patch に戻す
-4. **検証**: 影響範囲のテストを実施する。大規模な修正の場合は最後に **verify** でフル検証（pytest 全量 + `web/` 変更時は build/test）。範囲の決め方は下記「テストの範囲」
+4. **検証**: 影響範囲のテストを実施する。全量は PR の CI に任せる（大規模な修正でも同じ）。範囲の決め方は下記「テストの範囲」
 5. **実機確認**: メインが隔離データで行う（下記「動作確認の分担」）。画面に影響しない変更では省く
 6. **PR**: オーナーに依頼されたら、メインがコミット → push → `gh pr create`（CLAUDE.local.md の認証手順）。コミット・push を依頼なしに行わない。進捗と判断の理由は PR 説明文とコミットメッセージに書く
 
@@ -49,9 +49,10 @@ Hivee の運用（`30_Products/Hivee/.claude/orchestration.md`）を Autona 向�
 
 ## 動作確認の分担
 
-- **pytest はエージェントが回す**。impl / patch は影響範囲のテストだけ、全量は verify が `python scripts/run_tests_parallel.py`（並列・約 3〜6 分、マシンの状態で変動。CI も PR では同じ並列ランナー。直列は main 上の週次 schedule で走る）で回す
-- **テストの範囲**: **影響範囲のテストを実施する。大規模な修正の場合は最後に全量チェックする**。
-  委譲の brief に一律で「最後に pytest 全量」と書かない
+- **pytest はエージェントが回す**。impl / patch は影響範囲のテストだけ。手元で全量が要るとき（下記）は verify が `python scripts/run_tests_parallel.py`（並列・約 3〜6 分、マシンの状態で変動。CI も PR では同じ並列ランナー。直列は main 上の週次 schedule で走る）で回す
+- **テストの範囲**: **手元では影響範囲のテストだけを回し、全量は PR の CI に任せる。大規模な修正でも同じ**（2026-12-20 オーナー決定）。
+  CI の必須ジョブが pytest 全量・Web の build と jest 全量・ブラウザ E2E を回すので、手元の全量は二重実行になる。
+  委譲の brief に「最後に pytest 全量」と書かない
   - 影響範囲は「触ったモジュールのテスト」だけではない。この repo は横断の台帳・pin テストが変更箇所から離れたところで落ちるので、
     変更の種類に応じて次も含める:
 
@@ -62,11 +63,14 @@ Hivee の運用（`30_Products/Hivee/.claude/orchestration.md`）を Autona 向�
     | core の import・シングルトン・購読者の追加 | `tests/test_core_qt_free.py`・`tests/test_import_side_effects.py`・`tests/test_bootstrap_split.py` |
     | Qt のウィジェット・シグナルの接続 | `tests/test_web_panel_host.py`・`tests/test_signal_lifetime.py` |
     | `web/` | 該当ページの jest と `npm run build`（Python と表を共有する `*.cases.json` を触ったら読む側の pytest も） |
-  - 「大規模」は影響範囲を列挙し切れない変更: `bootstrap.py` の生成順・state スキーマと移行・スレッド境界・横断的な rename・
-    多数のモジュールにまたがる変更
-  - 漏れた分は PR の CI（全量・緑でないとマージされない）が拾う。失うのは push 前に気づけることだけ
+  - 影響範囲を列挙し切れない変更（`bootstrap.py` の生成順・state スキーマと移行・スレッド境界・横断的な rename・
+    多数のモジュールにまたがる変更）は、上の表の該当する行をすべて回し、残りは CI に任せる
+  - 漏れた分は PR の CI（全量・緑でないとマージされない）が拾う。失うのは push 前に気づけることだけ。CI が落ちたら、
+    落ちたテストを手元で再現して直す
   - **push・PR の前だからという理由で全量を回さない**。「PR を出して」で足すのは review（区分「通常」以上）だけで、テストは実装時に
     通した影響範囲のものが検証になる
+  - 手元で全量（verify）を回すのは、PR を出さずに全量の結果が要るとき、CI の失敗がそのテスト単体では再現しないとき、
+    オーナーが指示したときだけ
 - **実機確認はメインセッションが PR の前に行う**。サブエージェントはアプリを起動しない
   - **隔離データでだけ起動する**: tmp の作業ディレクトリ・空きポート・専用の `AUTONA_INSTANCE_TAG`。
     開発者の作業ディレクトリでアプリ本体（デスクトップ版 / exe / ヘッドレス）を起動しない。
@@ -113,7 +117,7 @@ Hivee の運用（`30_Products/Hivee/.claude/orchestration.md`）を Autona 向�
 4. `web/` を触らない（worktree には `web/node_modules` が無く、build/test と jsdom 系テストが回らない）
 
 **還流手順（置き去り禁止）**: 完了後に worktree の diff をメインツリーの `main` へ適用 → worktree を削除 →
-メインツリーで verify を回してから PR フローへ。
+メインツリーで、取り込んだ修正すべての影響範囲のテストを回してから PR フローへ。
 
 ## Remote Control
 
