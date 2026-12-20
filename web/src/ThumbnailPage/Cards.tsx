@@ -198,7 +198,7 @@ function SettingCheckbox({label, value, send, note}: {
             />
             {note && (
                 <Typography variant="caption" color="text.secondary"
-                            component="p" sx={{ml: 4, mt: -0.5}}>
+                            component="p" sx={{ml: 2.5}}>
                     {note}
                 </Typography>
             )}
@@ -280,7 +280,7 @@ export function DesignCard({settings, choices, change, upload, unlisted,
             </FormControl>
             {source === "custom" && (
                 <Stack direction="row" spacing={1} alignItems="center"
-                       sx={{pl: 4}}>
+                       sx={{pl: 2.5}}>
                     <Button variant="outlined" size="small"
                             onClick={() => input.current?.click()}>
                         {i18n.t("thumbnail_background_choose")}

@@ -104,6 +104,81 @@ test("the header's text opens the Setup page", async ({page}) => {
     expect(new URL(page.url()).pathname).toBe("/web/app/setup");
 });
 
+test("a long tournament name takes two lines, the rest cut", async ({page, request}) => {
+    const header = page.getByTestId("app-tournament");
+    const lines = (text: string) => header.getByText(text, {exact: true})
+        .evaluate((el) => ({
+            shown: Math.round(el.clientHeight
+                / parseFloat(getComputedStyle(el).lineHeight)),
+            cut: el.scrollHeight > el.clientHeight + 1,
+        }));
+    const rename = async (tournamentName: string) => {
+        expect((await request.patch(serverUrl("/api/v1/tournament/info"),
+                                    {data: {tournamentName}})).ok()).toBe(true);
+        await expect(header.getByText(tournamentName, {exact: true}))
+            .toBeVisible();
+    };
+    await page.goto(serverUrl("/web/app/setup"));
+
+    await rename("E2E Cup");
+    expect(await lines("E2E Cup")).toEqual({shown: 1, cut: false});
+    await rename("E2E Winter Championship 2026");
+    expect(await lines("E2E Winter Championship 2026"))
+        .toEqual({shown: 2, cut: false});
+    // No space to break at: it wraps all the same.
+    const long = "E2E".repeat(40);
+    await rename(long);
+    expect(await lines(long)).toEqual({shown: 2, cut: true});
+    await expect(header.getByText(long, {exact: true}))
+        .toHaveAttribute("title", long);
+});
+
+test("checkboxes and radios are compact (the theme's)", async ({page}) => {
+    await page.goto(serverUrl("/web/app/thumbnail"));
+    await expect(page.getByRole("region", {name: "Items to show"})
+        .getByRole("checkbox").first()).toBeVisible();
+    await expect(page.getByRole("radiogroup", {name: "Background image"})
+        .getByRole("radio").first()).toBeVisible();
+
+    const rows = await page.locator(".MuiFormControlLabel-root").evaluateAll(
+        (labels) => labels.map((label) => ({
+            height: label.getBoundingClientRect().height,
+            font: getComputedStyle(label.querySelector(
+                ".MuiFormControlLabel-label") as Element).fontSize,
+        })));
+    expect(rows.length).toBeGreaterThan(3);
+    for (const row of rows) {
+        expect(row.height).toBeLessThanOrEqual(28);
+        expect(row.font).toBe("13px");
+    }
+    // A radio group's heading follows its choices, an input's label does not.
+    await expect(page.locator(".MuiFormLabel-root:not(.MuiInputLabel-root)")
+        .first()).toHaveCSS("font-size", "13px");
+    await expect(page.locator(".MuiInputLabel-root").first())
+        .toHaveCSS("font-size", "14px");
+});
+
+test("a hotkey's modifiers stand apart", async ({page}) => {
+    await page.goto(serverUrl("/web/app/settings"));
+    const row = page.locator(".MuiStack-root", {
+        has: page.locator(":scope > .MuiFormControlLabel-root")}).filter({
+        hasText: "Shift"}).first();
+    await expect(row).toBeVisible();
+
+    // Each label's text ends well before the next one's box begins (a box and
+    // its own text are about 6px apart).
+    const gaps = await row.evaluate((el) => {
+        const labels = [...el.querySelectorAll(".MuiFormControlLabel-root")];
+        return labels.slice(1).map((label, index) =>
+            (label.querySelector("svg") as Element).getBoundingClientRect().left
+            - labels[index].getBoundingClientRect().right);
+    });
+    expect(gaps).toHaveLength(2);
+    for (const gap of gaps) {
+        expect(gap).toBeGreaterThanOrEqual(12);
+    }
+});
+
 test("as the desktop's view would open it: in its language", async ({page}) => {
     await page.goto(serverUrl("/web/app/setup?desktop=1&lng=ja"));
 

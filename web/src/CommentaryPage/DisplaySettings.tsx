@@ -43,11 +43,10 @@ function MuteOption({field, muted, save, disabled}: {
         <FormControlLabel
             sx={{m: 0, minWidth: 0}}
             disabled={disabled}
-            control={<Checkbox size="small" sx={{p: 0.75}} checked={checked}
+            control={<Checkbox checked={checked}
                                onChange={(event) => choose(event.target.checked)}/>}
-            label={<Typography variant="body2">
-                {i18n.t(field === "note" ? "commentary_mute_note" : `commentary_${field}`)}
-            </Typography>}
+            label={i18n.t(field === "note" ? "commentary_mute_note"
+                : `commentary_${field}`)}
         />
     );
 }

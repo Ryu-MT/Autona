@@ -47,7 +47,7 @@
 [web/src/AppShell/](../../web/src/AppShell/) のサイドバー（`navSections.json`）/ Help & Settings メニュー（フッター）。メインウィンドウ（[src/Autona.py](../../src/Autona.py)）は AppShell を表示する共有ビュー 1 枚（ADR-005 S-final SF-5b-3。Qt のサイドバー・メニュー・ステータスバーは削除）。
 
 ### サイドバー（AppShell のナビ。ページはルーターで切り替え、ビューは読み直さない）
-- **Setup**（事前設定。見出しなしの 1 項目）— 大会（start.gg / Hivee）・対戦形式・大会の詳細（ゲーム選択と MOD のスイッチ）・大会カラー・アイコン / バナー・配信チャンネルを 1 ページの縦スクロールに並べる（旧 Tournament Info / Stream Settings。§ 4・§ 8）
+- **Setup**（事前設定。見出しなしの 1 項目）— 大会（start.gg / Hivee）・大会の詳細（ゲーム選択と MOD のスイッチ）・対戦形式・大会カラー・アイコン / バナー・配信チャンネルを 1 ページの縦スクロールに並べる（旧 Tournament Info / Stream Settings。§ 4・§ 8）
 - **Scoreboard** — Scoreboard / Board（デザイン選択・ライブプレビュー・機能別カラー・Designer 起動。§ 31 参照）
 - **Display** — Thumbnail Settings / Result Settings / Top 8 Display Settings / Commentary / Stats Display Settings（統計表示設定）
 - **Data** — Statistics / Player List
@@ -63,9 +63,9 @@
 
 ### 大会・ゲーム・対戦形式（事前設定ページ。旧・AppShell のヘッダー）
 - **大会カード** — Start.gg イベント URL を入力してロード・再取得・解除
-- **対戦形式カード** — 1v1 / Team / Crew の切り替え
 - **大会の詳細カードのゲーム選択** — 対応ゲームから選択してアセットロード
 - **Modded content** — Mod コンテンツの有効化（ゲーム選択の直下。対応ゲームのみ表示）
+- **対戦形式カード** — 1v1 / Team / Crew の切り替え
 - 大会の読み込みに失敗すると、事前設定以外のページには通知が出て、ボタンで事前設定ページへ移る
 
 ---

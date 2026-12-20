@@ -337,9 +337,7 @@ function CasterCard({
     const inline = visible % 2 === 1;
     const display = (
         <FormControlLabel
-            sx={{m: 0, justifySelf: "end", "& .MuiFormControlLabel-label": {
-                typography: inline ? "body2" : "body1",
-            }}}
+            sx={{m: 0, justifySelf: "end"}}
             control={
                 <Checkbox
                     size="small"

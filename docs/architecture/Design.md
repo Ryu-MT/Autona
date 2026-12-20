@@ -89,7 +89,7 @@ Autona は格闘ゲーム大会の配信支援ツール。利用シーンは 2 �
 | **R-React-2** | サーバー同期対象のドメイン状態は Redux slice 経由で取る。フォーム入力中の一時値・開閉状態は `useState` でよい。 |
 | **R-React-3** | 状態の変更は REST（`/api/v1`）か Socket.IO emit で AutonaWebServer 経由に限る。Redux 側を直接書き換えない。 |
 | **R-React-4** | スタイルは MUI テーマ（`web/src/themes.js`）経由。`sx` は可、`style={{}}` のハードコードは避ける。 |
-| **R-React-5** | フォーム要素は `size="small"` で統一する。 |
+| **R-React-5** | フォーム要素は `size="small"` で統一する。チェックボックスとラジオの寸法・余白・文字サイズは `web/src/themes.js` が全ページ分を持ち、ページ側で個別に指定しない。 |
 | **R-React-6** | delta は**到着駆動**で適用する（`program_state_update` 受信ハンドラ内で `applySavedDeltas`）。サーバー側で coalesce 済みなのでクライアントのバッチは不要で、setInterval は接続遷移中に残った delta の回収用の安全網だけ。rAF は使わない（モバイルのバックグラウンドで止まる）。 |
 | **R-React-7** | テーマはダーク固定（§5.4）。 |
 | **R-React-8** | スコア ± の楽観的エコー（`web/src/ScoreboardPage/useScoreSubmit.ts`）: タップ即時にローカル表示を更新し、絶対値で `score:set` を送る。サーバーの値が一致したら pending 解除、連打は in-flight 中最新値だけ保持、失敗でサーバー値へ戻して通知、タイムアウトでサーバーが正。競合は後勝ち（R-Sync-4）なので revision の突き合わせは持たない。 |
@@ -322,7 +322,7 @@ held のボードは「反映」を押すまで配信自体が保留されるの
 
 | ナビのキー | ページ | 責務 | 書き手 / 正本 |
 |-----------|------|------|--------------|
-| `setup` | Setup | 1 ページの縦スクロールに、大会の設定・再取得・解除、対戦形式、大会情報とゲーム選択（直下に MOD のスイッチ）、大会カラー、アイコン / バナー、そして「配信チャンネル」の見出しの下に配信先・タイトル・団体素材・配信サムネ。旧 `event` / `stream`（別名は無い）とサイドバー上部の大会・ゲーム・対戦形式・MOD を 1 つにした。大会の読み込みに失敗すると、ほかのページには通知が出てこのページへ移るボタンが付く | `TournamentService`・`TournamentInfoService`・`TournamentMediaService`・`ColorService`・`StreamService`・`SetBattleFormat` |
+| `setup` | Setup | 1 ページの縦スクロールに、大会の設定・再取得・解除、大会情報とゲーム選択（直下に MOD のスイッチ）、対戦形式、大会カラー、アイコン / バナー、そして「配信チャンネル」の見出しの下に配信先・タイトル・団体素材・配信サムネ。旧 `event` / `stream`（別名は無い）とサイドバー上部の大会・ゲーム・対戦形式・MOD を 1 つにした。大会の読み込みに失敗すると、ほかのページには通知が出てこのページへ移るボタンが付く | `TournamentService`・`TournamentInfoService`・`TournamentMediaService`・`ColorService`・`StreamService`・`SetBattleFormat` |
 | `scoreboard` | Scoreboard | スコア入力・選手編集・match バー・反映・X 投稿・セット選択 / 配信台のダイアログ。形式は 1v1 / チーム / クルー | `AutonaActions`・`PlayerService`・`CrewBattleService`・`SetFollowService` |
 | `board` | Board | 配信用スコアボードのデザイン選択・OBS 用 URL の案内（対戦形式に連動。Team / Crew はボード番号つき） | `LayoutCatalog` |
 | `effects` | Effects | 勝者ポップアップの OBS 用 URL の案内（対戦形式に連動）。ファイルのパスは出さない | （読むだけ。対戦形式は `GET /battle-format`） |

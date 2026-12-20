@@ -106,6 +106,7 @@ export function StatusLine({place}: {place: StatusPlace}) {
                                 WebkitLineClamp: 2,
                                 WebkitBoxOrient: "vertical",
                                 overflow: "hidden",
+                                fontSize: "0.75rem",
                                 lineHeight: 1.4,
                             }}>
                     {said}

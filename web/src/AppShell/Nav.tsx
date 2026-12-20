@@ -3,7 +3,7 @@ import {Box, List, ListItemButton, ListSubheader} from "@mui/material";
 import i18n from "../i18n/config";
 import {DARK_TOKENS as tokens} from "../themes";
 import {NAV_SECTIONS, iconUrl} from "./navTable";
-import {ROW_HEIGHT} from "./parts";
+import {ROW_HEIGHT, SIDEBAR_FONT, SIDEBAR_ICON} from "./parts";
 import {usePanelShell} from "../PanelShell/context";
 import {httpPluginsApi} from "../PluginsPage/pluginsApi";
 import {PluginListItem} from "../PluginsPage/pluginTypes";
@@ -34,6 +34,7 @@ function NavButton({current, icon, label, onClick}: {
         <ListItemButton
             selected={current}
             aria-current={current ? "page" : undefined}
+            title={label}
             onClick={onClick}
             sx={{
                 minHeight: ROW_HEIGHT,
@@ -43,7 +44,7 @@ function NavButton({current, icon, label, onClick}: {
                 gap: 1,
                 borderRadius: "6px",
                 color: tokens.textSecondary,
-                fontSize: "0.8125rem",
+                fontSize: SIDEBAR_FONT,
                 "&:hover": {
                     bgcolor: "rgba(255, 255, 255, 0.06)",
                 },
@@ -55,7 +56,8 @@ function NavButton({current, icon, label, onClick}: {
             }}
         >
             <Box component="img" src={icon} alt=""
-                 sx={{width: 16, height: 16, flexShrink: 0}}/>
+                 sx={{width: SIDEBAR_ICON, height: SIDEBAR_ICON,
+                      flexShrink: 0}}/>
             <Box component="span"
                  sx={{minWidth: 0, overflow: "hidden",
                       textOverflow: "ellipsis", whiteSpace: "nowrap"}}>
@@ -99,7 +101,7 @@ export function Nav({panel, go, plugins}: {
                                   disableGutters
                                   sx={{bgcolor: "transparent",
                                        color: tokens.textMuted,
-                                       fontSize: "0.6875rem",
+                                       fontSize: "0.75rem",
                                        fontWeight: 700,
                                        lineHeight: 1.4,
                                        mt: "10px",

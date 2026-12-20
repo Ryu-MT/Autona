@@ -10,7 +10,7 @@
 import fs from 'fs';
 import path from 'path';
 import {render} from '@testing-library/react';
-import {TextField, ThemeProvider} from '@mui/material';
+import {Checkbox, Radio, TextField, ThemeProvider} from '@mui/material';
 import {DARK_TOKENS, PLAYER_COLORS, darkTheme} from './themes';
 
 const TOKENS_PATH = path.join(
@@ -45,5 +45,21 @@ describe('compact inputs', () => {
             .toHaveClass('MuiInputBase-sizeSmall');
         expect(document.querySelector('input'))
             .toHaveClass('MuiInputBase-inputSizeSmall');
+    });
+});
+
+describe('compact checkboxes and radios', () => {
+    it.each([
+        ['Checkbox', Checkbox],
+        ['Radio', Radio],
+    ])('a %s with no size is small', (name, Control) => {
+        render(
+            <ThemeProvider theme={darkTheme}>
+                <Control />
+            </ThemeProvider>
+        );
+        const control = document.querySelector(`.Mui${name}-root`);
+        expect(control).toHaveClass(`Mui${name}-sizeSmall`);
+        expect(control).toHaveStyle({padding: '4px'});
     });
 });
