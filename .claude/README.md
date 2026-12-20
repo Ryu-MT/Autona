@@ -81,7 +81,7 @@ frontmatter の `paths:`/`globs:` で対象ファイル編集時のみ自動ロ�
 | `/create-test-checklist` | テストチェックリスト生成 |
 | `/review-pr` | 設計・保守性レビュー |
 | `/build-all` | Web UI + exe 一括ビルド |
-| `/verify` | 静的検証（pytest 全量 / Web UI の build・test）の一括実行（PR 前の定例では使わない） |
+| `/verify` | コミット前の検証。影響範囲のテスト（`web/` なら該当ページの jest と build も）だけを実行する。全量は回さない（全量は `agents/verify.md`） |
 
 ## 正本ドキュメント（`docs/` に移動済み）
 

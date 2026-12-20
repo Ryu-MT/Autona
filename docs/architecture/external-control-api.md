@@ -126,7 +126,7 @@
 
 - 画面が見せているボードは `GET /health` の `activeBoard`（`GET /battle-format` の `board` と同じ）。裏のボードを操作しても配信は変わらないので、外部コントローラは先にこれを確認する。形式は `PUT /battle-format` で切り替える。
 - **ボード 3 の扱い**: メンバー（`.../members/{m}`・`stock:adjust`）はボード 3 専用で、ボード 1 / 2 に投げると `400`。`:swap-teams`・`score:reset`・`teams/{t}/color`・`PATCH set`・`:clear` / `:reset-players` / `:reset-match` は同じルートがボード 3 でも動く。クルーに無い操作（`score:adjust`・`score:set`・`:apply`・`:discard`・`stats:refresh`・選手のルート・`:load-set` / `:pull-stream` / `:follow` / `:stop-follow`・`:reset-all`）は `400` で明示的に拒否する。
-- **反映ゲート（held）**: デスクトップではボード 1 / 2 の `score.{n}` が「反映」まで保留される。書き込みはライブ state とアプリの画面には即座に映るが、OBS・WebSocket の delta・`out/` へは `POST /scoreboards/{n}:apply` まで公開されない。例外で即時公開: ボード 3、`tournamentInfo.*`、統計キー（`last_sets` など）、ゲーム切り替え（ロードの自動コミット）。**ヘッドレスは held にしない**（書き込みは即時公開）。正本は Design.md §3.2 の R-Sync-11。
+- **反映ゲート（held）**: デスクトップではボード 1 / 2 の `score.{n}` が「反映」まで保留される。書き込みはライブ state とアプリの画面には即座に映るが、OBS・WebSocket の delta・`out/` へは `POST /scoreboards/{n}:apply` まで公開されない。例外で即時公開: ボード 3、`tournamentInfo.*`、統計キー（`last_sets` など）、ゲーム切り替え（ロードの自動コミット）。**ヘッドレスは held にしない**（書き込みは即時公開）。デスクトップも `PATCH /settings/general` の `apply_immediately` を true にすると held にならず、ヘッドレスと同じく即時公開になる（`:apply` は何もせず `200`）。正本は Design.md §3.2 の R-Sync-11。
 - **チーム番号**: v1 の `{t}` は常に state 側のチーム（`score.{n}.team.{t}`）を指し、スワップ後も同じ列を指す。唯一の例外は `players/{p}:load` で、`{t}` はセット側のチームを指しスワップで反転する。
 
 ### 2.11 確認フラグ（confirm）
@@ -183,7 +183,7 @@
 | メソッド | パス | 区分 | 説明 |
 |---------|------|------|------|
 | GET | `/scoreboards/{n}` | | ボードの状態（`swapped` を含む） |
-| GET | `/scoreboards/{n}/pending` | PLAYERDB | 反映前のライブ値・held か・未反映があるか |
+| GET | `/scoreboards/{n}/pending` | PLAYERDB | 反映前のライブ値（`board`）・今 held か（`held`）・held にできるボードか（`canHold`。デスクトップのボード 1 / 2 は設定に関係なく true、ボード 3 とヘッドレスは false）・未反映があるか（`dirty`） |
 | GET | `/scoreboards/{n}/follow` | | 追従している配信台 / 配信と取り直しの時計 |
 | GET | `/scoreboards/{n}/post` | PLAYERDB | ボードの X 投稿文と足りないもの |
 | GET | `/battle-format` | | 対戦形式（`singles` / `team` / `crew`）と表示するボード |
@@ -310,7 +310,7 @@
 | メソッド | パス | 区分 | 説明 |
 |---------|------|------|------|
 | GET | `/settings` | | 設定ページの設定とホットキー（許可リスト。トークンは返さない） |
-| PATCH | `/settings/general` | | 一般設定 |
+| PATCH | `/settings/general` | | 一般設定。`apply_immediately`（既定 false）はデスクトップのボード 1 / 2 を即時反映にする。その場で切り替わり、true にすると未反映の入力も公開される |
 | PATCH | `/settings/{network,language,hotkeys}` | THIS_PC | 待ち受け・言語・ホットキー（ネットワークと言語は再起動で反映。ホットキーの重複は 409） |
 | GET | `/assets/packs` | THIS_PC | ゲームアセットのパックの一覧 |
 | GET | `/assets/job` | SHELL | ゲームアセットのジョブの状態 |

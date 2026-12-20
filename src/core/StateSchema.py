@@ -941,7 +941,7 @@ def SeedBoard(number):
     StateManager.Set(f"{prefix}.station_queue", {})
 
 
-def HoldBoard(number):
+def HoldBoard(number, holdQueued=False):
     """Put a 1v1 / team board's ``score.{number}`` behind the 反映 gate.
 
     Edits under a held prefix stay in the live state but are not published
@@ -955,7 +955,10 @@ def HoldBoard(number):
     ADR-005 S4y, in the same save cycle but after the widgets were built
     (they write nothing as they are, ADR-005 S4t, so the earlier point holds
     back nothing more), and until S4ac-1 the desktop made a board only as it
-    built its widgets. A board that is not ensured is not held: the seed
+    built its widgets. Not called there when the operator has edits publish
+    at once (``general.apply_immediately``); AutonaActions.FollowApplySetting
+    calls it when that is turned off while the app runs, with ``holdQueued``
+    (``StateManager.HoldSubtree``). A board that is not ensured is not held: the seed
     written when the board is ensured would wipe its edits. Holding every
     board from startup was ADR-005 S2 decision 7, withdrawn in S2c because
     nothing applied a board the window did not show (the 反映 button was on
@@ -965,15 +968,17 @@ def HoldBoard(number):
     Idempotent (``HoldSubtree`` keeps a set). Board 3 (crew) is not held:
     the crew board publishes as it goes.
     """
-    StateManager.HoldSubtree(f"{SCORE_ROOT}.{number}", exempt=STATS_KEYS)
+    StateManager.HoldSubtree(f"{SCORE_ROOT}.{number}", exempt=STATS_KEYS,
+                             holdQueued=holdQueued)
 
 
 def ReleaseBoard(number):
     """Take a board's ``score.{number}`` out from behind the 反映 gate
     (``StateManager.ReleaseSubtree``): what was pending is published, and
-    edits publish as they go again. For a board whose making or drawing
-    failed (AutonaActions.ForgetBoard), which no 反映 button would ever
-    apply. A board that is not held is left alone.
+    edits publish as they go again. For ``general.apply_immediately`` turned
+    on while the app runs (AutonaActions.FollowApplySetting), and for a board
+    that could not be made (AutonaActions.ForgetBoard), which no 反映 button
+    would ever apply. A board that is not held is left alone.
     """
     StateManager.ReleaseSubtree(f"{SCORE_ROOT}.{number}")
 

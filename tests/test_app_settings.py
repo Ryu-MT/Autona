@@ -39,7 +39,7 @@ SECRET_PAIRING = "PAIR-9876"
 
 GENERAL_NAMES = ["profanity_filter", "disable_autoupdate",
                  "disable_scoreupdate", "disable_export", "disable_overwrite",
-                 "team_1_default_color", "team_2_default_color"]
+                 "apply_immediately", "team_1_default_color", "team_2_default_color"]
 
 
 @pytest.fixture
@@ -114,7 +114,7 @@ def test_nothing_saved_reads_as_the_defaults(saves):
     assert described["general"] == {
         "profanity_filter": True, "disable_autoupdate": True,
         "disable_scoreupdate": False, "disable_export": False,
-        "disable_overwrite": False,
+        "disable_overwrite": False, "apply_immediately": False,
         "team_1_default_color": "#fe3636", "team_2_default_color": "#2e89ff"}
     assert described["network"] == {
         "port": DEFAULT_WEBSERVER_PORT, "listenLan": None, "listening": None,
@@ -144,7 +144,7 @@ def test_the_defaults_are_sent_as_a_save_takes_them(saves):
         "general": {
             "profanity_filter": True, "disable_autoupdate": True,
             "disable_scoreupdate": False, "disable_export": False,
-            "disable_overwrite": False,
+            "disable_overwrite": False, "apply_immediately": False,
             "team_1_default_color": "#fe3636",
             "team_2_default_color": "#2e89ff"},
         "network": {"port": DEFAULT_WEBSERVER_PORT, "listenLan": False},

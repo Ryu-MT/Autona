@@ -780,18 +780,30 @@ class StateManager:
             writes for writes in StateManager._heldRecords
             if writes.open or any(writes is other for other in queued)]
 
-    def HoldSubtree(prefix: str, exempt=None):
+    def HoldSubtree(prefix: str, exempt=None, holdQueued=False):
         """Defer publication of every key under `prefix` until CommitHeld().
 
         Writes keep landing in the live state; only the broadcast/export
-        boundary is gated. Registered once per scoreboard widget.
+        boundary is gated.
 
         `exempt` lists prefix-relative dot paths (e.g. "last_sets") that opt
         out of the hold: they are fetched derived data rather than operator
         edits, so they publish as soon as they are written and are never
         rewound by the pending-edit mask.
+
+        `holdQueued`: for a hold put on while others may be writing. Keys
+        under `prefix` queued in an open save cycle but not published yet
+        become pending too. Left queued (the default, for a hold whose
+        caller's own writes are to be published: a board's seed), the next
+        held write of that cycle would have the publish rewind them:
+        neither published nor pending. A commit queued there before the hold
+        is dropped: drained as the cycle closes, it would publish what is
+        written after the hold too. Nothing to do for a prefix that is held
+        already.
         """
+        moved = False
         with StateManager.lock:
+            holdQueued = holdQueued and prefix not in StateManager.heldPrefixes
             StateManager.heldPrefixes.add(prefix)
             entries = [(f"{prefix}.{sub}",
                         StateManager._bracketPath(f"{prefix}.{sub}"))
@@ -800,6 +812,35 @@ class StateManager:
                 StateManager.heldExempt[prefix] = entries
             else:
                 StateManager.heldExempt.pop(prefix, None)
+            if holdQueued:
+                StateManager._commitPrefixes.discard(prefix)
+                StateManager._commitWritten.pop(prefix, None)
+                StateManager._pruneRecords()
+                moved = StateManager._holdQueuedKeys(prefix)
+                if moved and StateManager.saveBlocked == 0:
+                    StateManager._notifyHeldTouched()
+        if moved:
+            StateManager.observers.held_dirty_changed.notify(prefix, True)
+
+    @staticmethod
+    def _holdQueuedKeys(prefix) -> bool:
+        """Move what changedKeys has under `prefix` (just held) to its
+        pending keys; True if there was any. Caller holds the lock."""
+        queued, kept = [], []
+        for key in StateManager.changedKeys:
+            (queued if StateManager._matchHeldPrefix(key) == prefix
+             else kept).append(key)
+        if not queued:
+            return False
+        StateManager.changedKeys = kept
+        StateManager.heldKeys.setdefault(prefix, []).extend(queued)
+        # Who wrote them is not known: someone else's to every recording.
+        StateManager._heldWriteCount += 1
+        for writes in StateManager._heldRecords:
+            writes.others.setdefault(prefix, {}).update(
+                dict.fromkeys(queued, StateManager._heldWriteCount))
+        StateManager._heldTouched.add(prefix)
+        return True
 
     def ReleaseSubtree(prefix: str):
         """Undo HoldSubtree: `prefix` publishes as it is written again, and
@@ -808,8 +849,10 @@ class StateManager:
         block the publish waits for the block, like any write. A prefix that
         is not held is left alone.
 
-        For a board whose shell could not draw it (AutonaActions.ForgetBoard):
-        a hold nothing can apply would keep its edits from the outputs."""
+        For a board switched to publish as it is written
+        (AutonaActions.FollowApplySetting), and one that could not be made
+        (AutonaActions.ForgetBoard): a hold nothing can apply would keep its
+        edits from the outputs."""
         with StateManager.lock:
             if prefix not in StateManager.heldPrefixes:
                 return

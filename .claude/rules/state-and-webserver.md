@@ -40,8 +40,14 @@ paths:
 
 ### held（反映待ち）
 
-- デスクトップのボード 1 / 2 は起動時から held（登録は `EnsureBoard(panel=True)` の `StateSchema.HoldBoard` だけ）。見せていない面への
+- デスクトップのボード 1 / 2 は起動時から held（`EnsureBoard(panel=True)` の `StateSchema.HoldBoard`）。見せていない面への
   core 直結の書き込みも反映待ちになり、SCORE ページの反映で公開する。ヘッドレスは held にしない（反映ボタンが無い）
+- **即時反映（`general.apply_immediately`、既定 false）= held の登録を外すこと**。公開経路はヘッドレスと同じで、専用の経路を作らない
+  - 登録を変えてよいのは `EnsureBoard`（起動）・`FollowApplySetting`（実行中の切り替え）・`ForgetBoard` だけ（pin: `tests/test_headless_seed.py`）。
+    `FollowApplySetting` は設定の保存と同じ `boardHost.Run` の中で呼ぶ（`update_general_settings`）
+  - 実行中に held にするときは `HoldSubtree(holdQueued=True)`: 別スレッドの `SaveBlock` の途中のキーも未反映に移す（移さないと次の公開で
+    巻き戻され、公開も反映もされない）
+  - 「反映ボタンを持てるか」は `AutonaActions.CanHold`（v1 の `canHold`）、「今 held か」は `heldPrefixes`（v1 の `held`）。混ぜない
 - **held 配下は「同値なら書かない」**（`StateManager.SetIfChanged`。同値でも `Set` すれば dirty になり反映ボタンが点く）。core 外から呼ばない
   - 例外: `PlayerService` の書き込みは無条件（理由はその docstring。`city` / `id` だけ guard する）
   - 例外の例外: v1 の編集 `PlayerService.Edit`（文字欄・国・地域・シード）/ `EditCharacter` は書く前に比べ、同じ値の要求で反映を
@@ -70,7 +76,7 @@ paths:
 - **両シェルとも起動時に 3 つとも作る**: `AutonaActions.MakeBoards(panel)`（起動 1 回だけ）。デスクトップは `bootstrap_gui()` が Window より前に
   `panel=True`、ヘッドレスは `src/headless._SeedBoards()` が `panel` なし（held にしない）
 - `panel=True` だけがすること: `PublishDisplayOptions()`・`SetFollowService.TurnOffPolling()`（起動のたびに `general.disable_autoupdate` を true）・
-  最後に `HoldBoard`（シードより先に登録するとシードが公開されない）
+  最後に `HoldBoard`（シードより先に登録するとシードが公開されない。`general.apply_immediately` が true なら登録しない）
 - pin: `tests/test_headless_seed.py`（シード系の関数の呼び出し元を AST で。ボード 1〜3 の全体をデスクトップとヘッドレスで照合）
 
 ## SettingsManager（`settings.json`）

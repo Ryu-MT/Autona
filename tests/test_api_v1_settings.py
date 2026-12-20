@@ -51,7 +51,7 @@ THIS_PC_CHANGES = [
 
 _SETTINGS_KEYS = ("general.profanity_filter", "general.disable_autoupdate",
                   "general.disable_scoreupdate", "general.disable_export",
-                  "general.disable_overwrite",
+                  "general.disable_overwrite", "general.apply_immediately",
                   "general.team_1_default_color",
                   "general.team_2_default_color", "general.webserver_port",
                   "general.webserver_listen_lan", "program_language",
@@ -261,6 +261,100 @@ def test_a_general_save_answers_its_section(client, saves):
     assert len(saves) == 1
 
 
+def _pending(client, n=1):
+    response = client.get(f"/api/v1/scoreboards/{n}/pending")
+    assert response.status_code == 200
+    data = response.get_json()["data"]
+    return data["held"], data["canHold"], data["dirty"]
+
+
+def test_apply_immediately_switches_the_desktops_boards(autonaApp, client,
+                                                        saves):
+    autonaApp.readyAll()
+    saves.clear()  # the launch's own (the polling turned off)
+    score = "/api/v1/scoreboards/1/score:set"
+    assert client.post(score, json={"team1": 2, "team2": 0}).status_code == 200
+    assert _pending(client) == (True, True, True)
+
+    data = _ok(client.patch(GENERAL, json={"apply_immediately": True}))
+
+    assert data["apply_immediately"] is True
+    assert [_pending(client, n) for n in (1, 2, 3)] == [
+        (False, True, False), (False, True, False), (False, False, False)]
+    board = client.get("/api/v1/scoreboards/1").get_json()["data"]
+    assert board["team"]["1"]["score"] == 2
+    # What is not true or false is refused whole.
+    _assertRejected(client.patch(GENERAL, json={
+        "profanity_filter": False, "apply_immediately": "no"}),
+        "INVALID_ARGUMENT", 400)
+    assert _pending(client) == (False, True, False)
+    assert len(saves) == 1
+
+    _ok(client.patch(GENERAL, json={"apply_immediately": False}))
+
+    assert _pending(client) == (True, True, False)
+    assert client.post(score, json={"team1": 3, "team2": 0}).status_code == 200
+    assert _pending(client) == (True, True, True)
+    board = client.get("/api/v1/scoreboards/1").get_json()["data"]
+    assert board["team"]["1"]["score"] == 2
+
+
+def test_a_save_that_writes_nothing_still_switches_the_boards(
+        autonaApp, client, saves):
+    # A launch that could not read settings.json held the boards; the file,
+    # read since, has the setting on already.
+    autonaApp.readyAll()
+    saves.clear()
+    SettingsManager.settings["general"]["apply_immediately"] = True
+    # Not by a save of something else.
+    _ok(client.patch(GENERAL, json={"profanity_filter": False}))
+    assert _pending(client) == (True, True, False)
+    assert len(saves) == 1
+
+    _ok(client.patch(GENERAL, json={"apply_immediately": True}))
+
+    assert len(saves) == 1
+    assert _pending(client) == (False, True, False)
+
+
+def test_apply_immediately_is_not_saved_once_the_app_is_shutting_down(
+        autonaApp, client, saves, monkeypatch):
+    from src import AutonaWebOperations as WebOps
+
+    autonaApp.readyAll()
+    saves.clear()
+
+    def refuse():
+        raise WebOps.NotAvailable(WebOps.SHUTTING_DOWN_MESSAGE)
+
+    monkeypatch.setattr(WebOps, "_refuse_at_shutdown", refuse)
+
+    response = client.patch(GENERAL, json={"apply_immediately": True})
+
+    assert response.status_code == 503
+    assert saves == []
+    assert _pending(client) == (True, True, False)
+
+
+def test_the_headless_boards_are_never_held_whatever_is_saved(
+        autonaApp, client, saves, monkeypatch):
+    from src.core.StateManager import StateManager
+    from tests.test_web_operations import _goHeadless
+
+    _goHeadless(autonaApp, monkeypatch)
+    try:
+        for value in (True, False):
+            data = _ok(client.patch(GENERAL,
+                                    json={"apply_immediately": value}))
+            assert data["apply_immediately"] is value
+            assert [_pending(client, n) for n in (1, 2, 3)] \
+                == [(False, False, False)] * 3
+    finally:
+        for number in (1, 2, 3):
+            StateManager.Unset(f"score.{number}")
+        autonaApp.settle()
+
+
 def test_a_network_save_is_pending_until_a_restart(client, saves):
     data = _ok(client.patch(NETWORK, json={"port": 6123, "listenLan": True}))
 
@@ -361,6 +455,7 @@ def test_a_key_with_shift_alone_is_saved_and_warned(client, saves):
     (GENERAL, {"qt_scoreboard_panel": True}),
     (GENERAL, {"disable_individual_game_tracker": False}),
     (GENERAL, {"profanity_filter": "false"}),
+    (GENERAL, {"apply_immediately": 1}),
     (GENERAL, {"profanity_filter": False, "team_1_default_color": "red"}),
     (NETWORK, {}),
     (NETWORK, {"port": 0}),

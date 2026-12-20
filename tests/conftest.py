@@ -716,6 +716,7 @@ class _AutonaHarness:
         with self.state.lock:
             made = number in AutonaActions.instance._ensuredBoards
             AutonaActions.instance._ensuredBoards.discard(number)
+            AutonaActions.instance._panelBoards.discard(number)
 
         # Making a 1v1 / team board with `panel` registers its subtree as
         # held (the 反映 button; AutonaActions.EnsureBoard since ADR-005 S4y,

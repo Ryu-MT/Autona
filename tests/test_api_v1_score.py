@@ -163,8 +163,8 @@ def _cycles():
 def test_the_pending_values_stay_out_of_everything_published(
         autonaApp, client, desktopBoards):
     before = copy.deepcopy(_published(client))
-    assert _pending(client) == {"held": True, "dirty": False,
-                                "board": before}
+    assert _pending(client) == {"held": True, "canHold": True,
+                                "dirty": False, "board": before}
 
     _ok(client.post("/api/v1/scoreboards/1/score:set",
                     json={"team1": 3, "team2": 1}))
@@ -245,7 +245,8 @@ def test_the_board_and_the_revision_are_one_read(autonaApp, client,
 
 def test_the_crew_board_is_never_held(autonaApp, client):
     autonaApp.ready(3)
-    assert _pending(client, 3) == {"held": False, "dirty": False,
+    assert _pending(client, 3) == {"held": False, "canHold": False,
+                                   "dirty": False,
                                    "board": _published(client, 3)}
 
 
@@ -254,7 +255,8 @@ def test_a_headless_board_is_published_as_it_is_written(
         autonaApp, client, monkeypatch, n):
     _goHeadless(autonaApp, monkeypatch)
     try:
-        assert _pending(client, n) == {"held": False, "dirty": False,
+        assert _pending(client, n) == {"held": False, "canHold": False,
+                                       "dirty": False,
                                        "board": _published(client, n)}
         if n != 3:
             _ok(client.post(f"/api/v1/scoreboards/{n}/score:set",
@@ -380,7 +382,8 @@ def test_stop_follow_on_a_launched_board_writes_nothing(
 def test_reading_a_launched_board_writes_nothing(launchedBoards, client, n):
     revision = StateManager.revision
 
-    assert _pending(client, n) == {"held": n != 3, "dirty": False,
+    assert _pending(client, n) == {"held": n != 3, "canHold": n != 3,
+                                   "dirty": False,
                                    "board": _published(client, n)}
     swap = client.get(f"/scoreboard{n}-get-swap")
     assert (swap.status_code, swap.get_data(as_text=True)) == (200, "False")
