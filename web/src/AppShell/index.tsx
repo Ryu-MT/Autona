@@ -116,7 +116,7 @@ function Sidebar({panel, go, tell, shellAccess, onCollapse,
 function ShowSidebarGlyph() {
     return (
         <Box component="img" src={iconUrl("sidebar_show.svg")} alt=""
-             sx={{width: 20, height: 20}}/>
+             sx={{width: 22, height: 22}}/>
     );
 }
 

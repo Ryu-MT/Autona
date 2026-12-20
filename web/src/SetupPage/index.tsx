@@ -11,9 +11,9 @@ import {PostTemplateCard} from "./PostTemplateCard";
 import {ModsSwitch} from "./ModsSwitch";
 
 // The 事前設定 panel as a React page, /web/setup: what is set before a
-// broadcast, in one scroll. The tournament (start.gg / Hivee), the battle
-// format, the tournament's details with the game and its modded content
-// switch, its colours, its icon / banner -- the EventPage's cards plus the
+// broadcast, in one scroll. The tournament (start.gg / Hivee), its details
+// with the game and its modded content switch, the battle format, the
+// tournament's colours, its icon / banner -- the EventPage's cards plus the
 // two the sidebar's header used to hold -- then the stream channels (the
 // StreamPage's cards). One FeedbackProvider for all of them: a failure of the
 // battle format or the modded content switch is told in the page's snackbar,
@@ -41,7 +41,10 @@ function SetupContent() {
         <Box component="main"
              sx={{minHeight: "100vh", bgcolor: "background.default", p: 2}}>
             <Stack spacing={2} sx={{maxWidth: 720, mx: "auto"}}>
-                <EventContent formatCard={<FormatCard report={report} read={format} reread={reread}/>}
+                {/* The key keeps the card mounted when the games are read
+                    and the cards around it change. */}
+                <EventContent formatCard={<FormatCard key="format" report={report}
+                                                      read={format} reread={reread}/>}
                               modsSwitch={<ModsSwitch report={report}/>}/>
                 <Typography variant="subtitle2" component="h2"
                             color="text.secondary" sx={{pt: 1}}>

@@ -278,6 +278,43 @@ function buildTheme(beside = 0) {
                     },
                 },
             },
+            // Checkboxes and radios are compact everywhere, as the inputs
+            // are: the small icon (about 19px) in 4px of padding = a row of
+            // about 27px (MUI's own: about 40px), its label in body2's size
+            // (13px). Style them here, not on a page.
+            MuiCheckbox: {
+                defaultProps: { size: 'small' },
+                styleOverrides: { root: { padding: 4 } },
+            },
+            MuiRadio: {
+                defaultProps: { size: 'small' },
+                styleOverrides: { root: { padding: 4 } },
+            },
+            MuiFormControlLabel: {
+                styleOverrides: {
+                    root: {
+                        // The icon's edge lines up with the card's text. On
+                        // the control, not the label: a Stack's spacing
+                        // resets the margins of what it holds.
+                        marginLeft: 0,
+                        '& > .MuiCheckbox-root, & > .MuiRadio-root, & > .MuiSwitch-root': {
+                            marginLeft: -6,
+                        },
+                    },
+                    label: { fontSize: '0.8125rem', lineHeight: 1.4 },
+                },
+            },
+            // A radio group's heading, no larger than its choices. An
+            // InputLabel is a FormLabel too and keeps its own size (above).
+            MuiFormLabel: {
+                styleOverrides: {
+                    root: {
+                        '&:not(.MuiInputLabel-root)': {
+                            fontSize: '0.8125rem',
+                        },
+                    },
+                },
+            },
             MuiTab: {
                 styleOverrides: {
                     root: {

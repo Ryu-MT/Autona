@@ -8,10 +8,15 @@ import {iconUrl} from "./navTable";
 // told.
 
 // The Qt sidebar's (src/AutonaSidebar.py until ADR-005 S-final SF-5b-3):
-// its width, the height of every row (nav item, pulldown) and the gold
-// outline of a pick still missing (no pulldown asks for it now).
+// its width and the gold outline of a pick still missing (no pulldown asks
+// for it now).
 export const SIDEBAR_WIDTH = 196;
-export const ROW_HEIGHT = 26;
+// One step above the Qt sidebar's (26, 13px, 16): the height of every row
+// (nav item, pulldown), the size of its text (those and the tournament's
+// name) and of its icons.
+export const ROW_HEIGHT = 28;
+export const SIDEBAR_FONT = "0.875rem";
+export const SIDEBAR_ICON = 18;
 export const ATTENTION_COLOR = "#f0a500";
 
 // What a refused write says; null: nothing.
@@ -81,14 +86,15 @@ export const Pulldown = React.forwardRef<HTMLButtonElement, {
                 borderColor: attention ? ATTENTION_COLOR : "transparent",
                 bgcolor: "rgba(255, 255, 255, 0.06)",
                 color: "text.primary",
-                fontSize: "0.8125rem",
+                fontSize: SIDEBAR_FONT,
                 "&:hover": {bgcolor: "rgba(255, 255, 255, 0.10)"},
                 "&.Mui-focusVisible": {outline: "2px solid",
                                        outlineColor: "primary.main"},
             }}
         >
             <Box component="img" src={iconUrl(icon)} alt=""
-                 sx={{width: 16, height: 16, flexShrink: 0}}/>
+                 sx={{width: SIDEBAR_ICON, height: SIDEBAR_ICON,
+                      flexShrink: 0}}/>
             <Box component="span" sx={{flex: 1, minWidth: 0, textAlign: "left",
                                        overflow: "hidden",
                                        textOverflow: "ellipsis",
@@ -96,7 +102,7 @@ export const Pulldown = React.forwardRef<HTMLButtonElement, {
                 {text}
             </Box>
             <Box component="img" src={iconUrl("chevron_down.svg")} alt=""
-                 sx={{width: 12, height: 12, flexShrink: 0, opacity: 0.8}}/>
+                 sx={{width: 14, height: 14, flexShrink: 0, opacity: 0.8}}/>
         </ButtonBase>
     );
 });

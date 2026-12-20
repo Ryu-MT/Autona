@@ -147,7 +147,7 @@ function Row({label, isDefault, onDefault, children, note}: {
                     {i18n.t("settings_default")}
                 </Button>
             </Stack>
-            {note ? <Box sx={{pl: 4}}><Note>{note}</Note></Box> : null}
+            {note ? <Box sx={{pl: 2.5}}><Note>{note}</Note></Box> : null}
         </Box>
     );
 }
@@ -432,8 +432,9 @@ function HotkeyRow({action, entry, keys, saveKey}: {
                     </Typography>
                 ) : null}
             </Stack>
-            <Stack direction="row" alignItems="center" spacing={0.5}
-                   sx={{flexWrap: "wrap", rowGap: 0.5}}>
+            {/* useFlexGap: without it the Stack resets the labels' mr. */}
+            <Stack direction="row" alignItems="center" spacing={1}
+                   useFlexGap sx={{flexWrap: "wrap", rowGap: 0.5}}>
                 {(["ctrl", "alt", "shift"] as const).map((modifier) => (
                     <FormControlLabel
                         key={modifier}

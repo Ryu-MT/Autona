@@ -4,6 +4,7 @@ import {Box, ButtonBase, IconButton, Typography} from "@mui/material";
 import i18n from "../i18n/config";
 import {ReduxState} from "../redux/store";
 import {iconUrl} from "./navTable";
+import {SIDEBAR_FONT} from "./parts";
 import {useTournamentInfo} from "./useTournamentInfo";
 
 // The AppShell's header (ADR-005 S-final SF-5a-3): the sidebar's top band.
@@ -25,6 +26,8 @@ function useGameName(): string {
     return game.name.trim();
 }
 
+// The tournament's name takes up to two lines, the game's (`small`) one; what
+// is longer is cut with an ellipsis (the whole name is the title).
 function Line({text, empty, small = false}: {
     text: string;
     empty: string;
@@ -33,11 +36,17 @@ function Line({text, empty, small = false}: {
     return (
         // Unset still reads (text.secondary): text.disabled was ~2:1 on the
         // sidebar, and "no tournament" is what the operator should notice.
-        <Typography noWrap title={text || empty}
+        <Typography title={text || empty}
                     color={text && !small ? "text.primary" : "text.secondary"}
-                    sx={{fontSize: small ? "0.75rem" : "0.8125rem",
+                    sx={{fontSize: small ? "0.8125rem" : SIDEBAR_FONT,
                          fontWeight: text && !small ? 700 : 400,
-                         lineHeight: 1.35, textAlign: "left"}}>
+                         lineHeight: 1.35, textAlign: "left",
+                         display: "-webkit-box",
+                         WebkitLineClamp: small ? 1 : 2,
+                         WebkitBoxOrient: "vertical",
+                         overflow: "hidden",
+                         // A name with no space to break at wraps too.
+                         overflowWrap: "anywhere"}}>
             {text || empty}
         </Typography>
     );
@@ -63,7 +72,7 @@ export function Header({go, onCollapse, collapseRef}: {
                         sx={{width: 34, height: 34, ml: "-2px",
                              alignSelf: "flex-start", borderRadius: "6px"}}>
                 <Box component="img" src={iconUrl("sidebar_hide.svg")} alt=""
-                     sx={{width: 20, height: 20}}/>
+                     sx={{width: 22, height: 22}}/>
             </IconButton>
             <ButtonBase
                 data-testid="app-tournament"

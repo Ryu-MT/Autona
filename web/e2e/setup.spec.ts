@@ -151,8 +151,8 @@ test.describe("the page", () => {
         await page.goto(serverUrl("/web/setup"));
 
         await expect(page).toHaveTitle("Autona Setup");
-        const names = ["Tournament (start.gg / Hivee)", "Battle format",
-                       "Tournament details", "Tournament colors",
+        const names = ["Tournament (start.gg / Hivee)", "Tournament details",
+                       "Battle format", "Tournament colors",
                        "Tournament icon / banner", "Destination",
                        "Stream title", "Stream org icon / thumbnail",
                        "Stream thumbnail", "Match tweet"];

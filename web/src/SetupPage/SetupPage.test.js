@@ -188,8 +188,8 @@ test("the cards come in the page's order, the stream's under its heading", async
     const regions = screen.getAllByRole("region").map(
         (el) => el.getAttribute("aria-label"));
     expect(regions).toEqual([
-        i18n.t("event_tournament"), i18n.t("app_battle_format"),
-        i18n.t("event_info"), i18n.t("event_colors"), i18n.t("event_media"),
+        i18n.t("event_tournament"), i18n.t("event_info"),
+        i18n.t("app_battle_format"), i18n.t("event_colors"), i18n.t("event_media"),
         i18n.t("stream_destination"), i18n.t("stream_title_card"),
         i18n.t("stream_org"), i18n.t("stream_thumbnail"), i18n.t("post_template_title")]);
     const heading = screen.getByRole("heading",
@@ -477,6 +477,10 @@ test("the battle format can be switched while the games are loading or cannot be
         .toEqual([{format: "team"}]));
     release();
     await screen.findByRole("region", {name: i18n.t("event_info")});
+    // The same card, not one mounted again: its focus and the choice it holds
+    // until the app has it stay.
+    expect(screen.getByRole("group", {name: i18n.t("app_battle_format")}))
+        .toBe(group);
     cleanup();
 
     // Not readable: the failure with its reload button, and the format card.

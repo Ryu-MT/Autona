@@ -108,7 +108,7 @@ type ColorsBody = Partial<Record<ColorKind, string>> | {reset: true};
 type Refusal = (status: number | undefined,
                 code: string | undefined) => string | null;
 
-// `formatCard` goes after the tournament card, `modsSwitch` right under the
+// `formatCard` goes under the details card, `modsSwitch` right under the
 // game field: the Setup page's, which has the state they read and the way to
 // tell a failure. Only the cards are drawn (no <main> of its own).
 export function EventContent({formatCard, modsSwitch}: {
@@ -503,7 +503,6 @@ export function EventContent({formatCard, modsSwitch}: {
                 saveHiveeKey={saveHiveeKey}
                 clearHiveeKey={clearHiveeKey}
             />
-            {formatCard}
             <InfoCard
                 info={info}
                 games={games}
@@ -514,6 +513,7 @@ export function EventContent({formatCard, modsSwitch}: {
                 refuseEntrants={refuseEntrants}
                 belowGame={modsSwitch}
             />
+            {formatCard}
             <ColorsCard
                 theme={typeof info.themeColor === "string"
                     ? info.themeColor : ""}
