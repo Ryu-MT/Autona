@@ -11,7 +11,7 @@ import {
 import {PanelShellContext} from "../PanelShell/context";
 import {discardScoreChanges, openScoreSets, prepareMatchPost} from "../PanelShell/hostApi";
 import {LOAD_ATTEMPTS, LOAD_RETRY_MS} from "../PanelShell/requests";
-import {STATE_FIELD_DEBOUNCE_MS} from "../PanelShell/useStateField";
+import {ECHO_GRACE_MS, STATE_FIELD_DEBOUNCE_MS} from "../PanelShell/useStateField";
 import {
     MADE_IMAGE_COPY_TIMEOUT_MS,
     copyImageOnceMade,
@@ -25,7 +25,9 @@ import {SPIN_SEND_MS} from "../ThumbnailPage/Cards";
 
 // The SCORE page in React (ADR-005 S4aa): the board of the battle format in
 // force (GET /battle-format, read again on `battle_format`), a held board
-// drawn from GET .../pending (read again on `scoreboard_pending`) and any
+// (unless set to apply immediately; the page's switch, shown when the
+// answer says canHold) drawn from GET .../pending (read again on
+// `scoreboard_pending`) and any
 // other from the state, every edit written through /api/v1 one at a time.
 
 jest.setTimeout(30000);
@@ -586,6 +588,123 @@ test("a board that is not held is drawn from the state's deltas", async () => {
     setState({score: {"1": board({players: [[slot({name: "Changed"})], [slot()]]})}});
     expect(tagField(1)).toHaveValue("Changed");
     expect(reads(`${BOARD}/1/pending`)).toBe(1);
+});
+
+// ── the apply-immediately switch ─────────────────────────────────────────
+
+function immediateSwitch() {
+    return screen.getByRole("switch", {name: i18n.t("score_apply_immediately")});
+}
+
+const SETTINGS = "/api/v1/settings/general";
+
+test("a board that can hold shows the switch off, with 反映", async () => {
+    server.pending[1] = {held: true, canHold: true, dirty: false, board: board()};
+    await renderPage();
+
+    expect(immediateSwitch()).not.toBeChecked();
+    expect(button("score_apply")).toBeInTheDocument();
+});
+
+test("turning it on sends the setting; 反映 and the discard stay, disabled", async () => {
+    server.pending[1] = {held: true, canHold: true, dirty: true, board: board()};
+    await renderPage();
+
+    server.pending[1] = {held: false, canHold: true, dirty: false, board: board()};
+    fireEvent.click(immediateSwitch());
+    await settle();
+    await settle();
+
+    expect(writes("PATCH", SETTINGS)).toEqual([{apply_immediately: true}]);
+    // Read again after the write, without waiting for the notice.
+    expect(immediateSwitch()).toBeChecked();
+    // Kept in place: gone, the switch would move to where 反映 is clicked.
+    expect(button("score_apply")).toBeDisabled();
+    expect(button("score_discard")).toBeDisabled();
+});
+
+test("what was waiting stays drawn until the state has it", async () => {
+    const named = (name) => board({players: [[slot({name})], [slot()]]});
+    server.pending[1] = {held: true, canHold: true, dirty: true,
+                         board: named("Waiting")};
+    setState({score: {"1": named("Old")}});
+    await renderPage();
+    expect(tagField(1)).toHaveValue("Waiting");
+
+    // The answer comes before the delta that publishes it.
+    server.pending[1] = {held: false, canHold: true, dirty: false,
+                         board: named("Waiting")};
+    fireEvent.click(immediateSwitch());
+    await settle();
+    await settle();
+    expect(immediateSwitch()).toBeChecked();
+    expect(tagField(1)).toHaveValue("Waiting");
+    // The notice's own read changes nothing.
+    await notify("scoreboard_pending", {board: 1, dirty: false});
+    expect(tagField(1)).toHaveValue("Waiting");
+
+    setState({score: {"1": named("Waiting")}});
+    expect(tagField(1)).toHaveValue("Waiting");
+    setState({score: {"1": named("Next")}});
+    expect(tagField(1)).toHaveValue("Next");
+});
+
+test("the state is drawn in the end if nothing more is published", async () => {
+    const named = (name) => board({players: [[slot({name})], [slot()]]});
+    server.pending[1] = {held: true, canHold: true, dirty: true,
+                         board: named("Waiting")};
+    setState({score: {"1": named("Newer")}});
+    await renderPage();
+
+    server.pending[1] = {held: false, canHold: true, dirty: false,
+                         board: named("Waiting")};
+    fireEvent.click(immediateSwitch());
+    await settle();
+    await settle();
+    expect(tagField(1)).toHaveValue("Waiting");
+    await settle(ECHO_GRACE_MS);
+    expect(tagField(1)).toHaveValue("Newer");
+});
+
+test("turning it off from immediate holds the board again", async () => {
+    server.pending[1] = {held: false, canHold: true, dirty: false, board: board()};
+    await renderPage();
+    expect(immediateSwitch()).toBeChecked();
+    expect(button("score_apply")).toBeDisabled();
+
+    server.pending[1] = {held: true, canHold: true, dirty: true, board: board()};
+    fireEvent.click(immediateSwitch());
+    await settle();
+    await settle();
+
+    expect(writes("PATCH", SETTINGS)).toEqual([{apply_immediately: false}]);
+    expect(immediateSwitch()).not.toBeChecked();
+    expect(button("score_apply")).toBeEnabled();
+});
+
+test("without canHold there is no switch", async () => {
+    await renderPage();
+    expect(screen.queryByText(i18n.t("score_apply_immediately"))).toBeNull();
+    expect(button("score_apply")).toBeInTheDocument();
+});
+
+test("the crew board has no switch", async () => {
+    server.format = {format: "crew", board: 3};
+    await renderPage();
+    expect(screen.queryByText(i18n.t("score_apply_immediately"))).toBeNull();
+});
+
+test("a refused switch goes back and tells it", async () => {
+    server.pending[1] = {held: true, canHold: true, dirty: false, board: board()};
+    await renderPage();
+
+    refuse[SETTINGS] = {status: 409, code: "CONFLICT"};
+    fireEvent.click(immediateSwitch());
+    await settle();
+    await settle();
+
+    expect(immediateSwitch()).not.toBeChecked();
+    expect(screen.getByText(i18n.t("request_failed"))).toBeInTheDocument();
 });
 
 test("what is being typed is not drawn over", async () => {

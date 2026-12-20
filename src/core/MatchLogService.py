@@ -5,7 +5,8 @@ The archive clipper (ADR-006) matches the sets its video analysis finds to
 results by the players' names and the score; at a tournament without
 start.gg the record of what the scoreboard said is those results (A5 reads
 it). It is made from the state as it is published -- the operator's 反映 on
-the desktop, every write in the headless shell -- so it is kept whether or
+the desktop while the board is held, every write otherwise
+(general.apply_immediately, the headless shell) -- so it is kept whether or
 not any page is open, headless too.
 
 What is followed

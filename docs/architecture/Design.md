@@ -195,7 +195,7 @@ score.{N}
 - **進み具合の形**: 長い取得・描画は state に `{status: idle|running|done|error, error, revision, ...}` を置く。`revision` は要求を受け付けるたびに増え、再起動でも戻らない。202 で返す `*Revision` と照合して自分の要求の結果を読む。
 - **大きな行は state に入れない**: 試合一覧やセット選択の行は大会規模で数百〜千超になるので、サービスのメモリに大会 URL と組で持ち、`GET` で読む。
 - **大会カラー・機能別カラー**: 値の正本は `SettingsManager`（`general.theme_color` / `accent_color`、`colors.{feature}.*`）で、state はレイアウト互換の表示用キャッシュ（§5.5.3）。
-- **ボード 1 / 2 は held**（§3.2.3 の R-Sync-11）。ボード 3 と `score` 以外は即時公開。
+- **デスクトップのボード 1 / 2 は既定で held**（設定 `general.apply_immediately` で即時反映にできる。§3.2.3 の R-Sync-11）。ボード 3 と `score` 以外は即時公開。
 - 値を作る側が解決する: 国は code、キャラは `en_name` + スキンの行で依頼を受け、core がカタログから値を組む（`PlayerService.BuildCountryValue` / `BuildCharacterValue`）。1 リクエストは 1 つのスナップショットで解決し、1 つでも断れば何も書かない。
 
 ### 3.2 同期経路
@@ -242,7 +242,7 @@ AutonaActions / core のドメインサービス ──► StateManager.Set / Un
 | **R-Sync-8** | クライアントは区間 `[first_revision, revision]` が「前回適用 + 1」を含むことを検証し、含まなければ `program_state` を再要求して全量で再構築する。 |
 | **R-Sync-9** | reconnect 時は必ず全量を取り直す。 |
 | **R-Sync-10** | adaptive debounce: delta が少ないほど短い窓（50 / 100 / 200 ms。大量なら `state_big_change` も通知）。**leading-edge flush**: 直近の flush から静かだったら最初の delta は即時送る。間隔と payload は外部契約（pin: `tests/test_webserver_delta_debounce.py`）。 |
-| **R-Sync-11** | **遅延反映（held）**: デスクトップでは `score.1` / `score.2` が `StateManager.HoldSubtree` で保留登録される（`AutonaActions.MakeBoards(panel=True)`）。書き込みはライブ state に即適用される（`Get()` は常にライブ値）が、delta 配信・全量（`GetFullState` の既定）・`out/` からは除外され、SCORE ページの「反映」（`CommitHeld`）が 1 保存サイクルで一括公開する。ゲームのロードは自動コミットする。**exempt**（`HoldSubtree(prefix, exempt=[...])`）は即時公開: 統計キー `STATS_KEYS`（`last_sets` / `history_sets` / `recent_sets` / `upset_factor`）。画像生成は `GetFullState(include_pending=True)` でライブ値を描く。ボード 3・`score` 以外のサブツリー・ヘッドレスは held にならない。held 配下は「同値なら書かない」（`SetIfChanged`）。 |
+| **R-Sync-11** | **遅延反映（held）**: デスクトップでは `score.1` / `score.2` が `StateManager.HoldSubtree` で保留登録される（`AutonaActions.MakeBoards(panel=True)`）。設定 `general.apply_immediately`（既定 false）が true の間は登録を外し、ヘッドレスと同じく書いた時点で公開する。実行中の切り替え（`PATCH /settings/general` → `AutonaActions.FollowApplySetting`）はその場で効き、true にすると未反映の入力も公開される。以下は held の間の挙動。書き込みはライブ state に即適用される（`Get()` は常にライブ値）が、delta 配信・全量（`GetFullState` の既定）・`out/` からは除外され、SCORE ページの「反映」（`CommitHeld`）が 1 保存サイクルで一括公開する。ゲームのロードは自動コミットする。**exempt**（`HoldSubtree(prefix, exempt=[...])`）は即時公開: 統計キー `STATS_KEYS`（`last_sets` / `history_sets` / `recent_sets` / `upset_factor`）。画像生成は `GetFullState(include_pending=True)` でライブ値を描く。ボード 3・`score` 以外のサブツリー・ヘッドレスは held にならない。held 配下は「同値なら書かない」（`SetIfChanged`）。 |
 | **R-Sync-12** | **値を運ばない通知**（state の外・未公開のものを React に知らせる合図）: `scoreboard_pending`・`scoreboard_follow`・`battle_format`・`games_changed`・`playerdb_changed`。読み手は通知の後に始めた GET（選手 DB の一覧は Socket.IO の `playerdb` 要求。`web/src/playerDb.ts`）の答えだけを使う。例外の `status`（アプリの実行中の仕事）は値を運ぶ。同じ送信の中の順は delta → pending → follow → battle_format → status → games_changed → playerdb_changed。詳細は [external-control-api.md](external-control-api.md) §4 と `.claude/rules/state-and-webserver.md`。 |
 
 #### 3.2.4 スレッドと lock の不変条件
@@ -260,7 +260,7 @@ AutonaActions / core のドメインサービス ──► StateManager.Set / Un
 | StateManager → OBS（Socket.IO） | 200 ms。degraded poll はそれに poll 周期 |
 | スコア ± の表示 | 0 ms（楽観的更新。R-React-8） |
 
-held のボードは「反映」を押すまで配信自体が保留されるので、OBS / React への反映は押下が起点になる。
+held のボードは「反映」を押すまで配信自体が保留されるので、OBS / React への反映は押下が起点になる。即時反映（`general.apply_immediately`）では入力が起点で、上の表のとおり。
 
 ### 3.3 設定の永続化
 

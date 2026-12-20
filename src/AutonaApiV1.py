@@ -702,20 +702,22 @@ def _board_data(board_state):
 @api_v1.route("/scoreboards/<int:n>/pending")
 @api_handler
 def get_scoreboard_pending(n):
-    # {held, dirty, board}: what the SCORE page draws its form from (ADR-005
-    # S4u). `board` has the shape of GET /scoreboards/{n} and the live values,
+    # {held, canHold, dirty, board}: what the SCORE page draws its form from
+    # (ADR-005 S4u). `board` has the shape of GET /scoreboards/{n} and the live values,
     # 反映 or not; that route, /state and program_state stay the published
     # view (ADR-005 D4). `held`: this board holds its edits back, so they
-    # wait for :apply (the desktop's boards 1/2). `dirty`: some do now. The
+    # wait for :apply. `canHold`: it can (the desktop's boards 1/2), whether
+    # or not the general setting apply_immediately has it do so. `dirty`: some
+    # do now. The
     # Socket.IO `scoreboard_pending` tells when to read this again. Guarded,
     # not READ (WebAccess): edits the operator has not published are not for
     # whoever can reach the port.
     validate_scoreboard(n)
-    held, dirty, live, swapped, revision = WebOps.get_pending(n)
+    held, canHold, dirty, live, swapped, revision = WebOps.get_pending(n)
     board = _board_data(live)
     board["swapped"] = swapped
-    return ok(data={"held": held, "dirty": dirty, "board": board},
-              revision=revision)
+    return ok(data={"held": held, "canHold": canHold, "dirty": dirty,
+                    "board": board}, revision=revision)
 
 
 @api_v1.route("/scoreboards/<int:n>/follow")
@@ -1216,8 +1218,8 @@ def score_adjust(n, t):
         # else: duplicate key — already applied, skip (spec §2.9)
     else:
         apply()
-    # Held subtree: the edit is applied but not published, so this revision
-    # is the last published one; the client sees the score after 反映 (§14.1a).
+    # While the subtree is held: the edit is applied but not published, so this
+    # revision is the last published one; the client sees the score after 反映 (§14.1a).
     return ok(revision=current_revision())
 
 
@@ -1225,9 +1227,10 @@ def score_adjust(n, t):
 @write_op("score.reset")
 def score_reset(n):
     validate_scoreboard(n)
-    # Boards 1/2: AutonaActions.ResetScore, a held write, applied synchronously
-    # but not published. The revision below is therefore the last published one
-    # and does not move until 反映 -- same as score:adjust above. Board 3: every
+    # Boards 1/2: AutonaActions.ResetScore, applied synchronously. While the
+    # board is held it is not published: the revision below is the last
+    # published one and does not move until 反映 -- same as score:adjust above.
+    # Board 3: every
     # member back to full stocks and nobody playing (the board's Reset Stocks,
     # CrewBattleService.ResetStocks), published at once.
     WebOps.reset_scores(n)
@@ -1409,8 +1412,8 @@ def match_update(n):
     # (SetLoadService.ApplyMatchInfo: a blank phase or match is "not
     # carried", bestOf 0 too, and match_en is emptied): match_en is not
     # touched here. Checked as the crew board's PATCH set is: an empty body,
-    # an unknown key or a value of another type is 400, nothing written. On
-    # the desktop the board is held: the revision is the last published one.
+    # an unknown key or a value of another type is 400, nothing written.
+    # While the board is held the revision is the last published one.
     require_board_12(n)
     body = _json_body()
     if not body:
@@ -1525,8 +1528,8 @@ def player_update(n, t, p):
         # answers "OK" whatever happened, the outcome comes back: a slot the
         # state team does not have is a 404 (ADR-005 S3e-4: the state's
         # slots, so headless too), and an exception from the write itself is
-        # turned into 500 INTERNAL by write_op. On the desktop the subtree is
-        # held: the revision is the last published one.
+        # turned into 500 INTERNAL by write_op. While the subtree is held the
+        # revision is the last published one.
         if not WebOps.update_player(n, t, p, data):
             raise ApiError(
                 NOT_FOUND, f"team {t} has no player {p}", 404)
@@ -1580,8 +1583,8 @@ def player_fields_update(n, t, p):
     # note, a length; not trimmed here -- the card does not trim), a country
     # or a region the country data does not have; 409 NOT_READY for a
     # country or a region before the country data is loaded; 404 for a slot
-    # the team does not have. On the desktop the board is held: the revision
-    # is the last published one.
+    # the team does not have. While the board is held the revision is the
+    # last published one.
     _player_slot(n, t, p)
     body = _json_body()
     if not body:
@@ -1650,8 +1653,8 @@ def player_character_update(n, t, p, row):
     # 400 for an unknown key, a value of another type, a character, a skin
     # or a variant the loaded game does not have; 404 for a slot the team
     # does not have, or a row the slot does not have; 409 CONFLICT for a
-    # "game" that is not the game loaded (a list from before a switch). On
-    # the desktop the board is held: the revision is the last published one.
+    # "game" that is not the game loaded (a list from before a switch).
+    # While the board is held the revision is the last published one.
     _player_slot(n, t, p)
     if row < 1:
         raise ApiError(INVALID_ARGUMENT, "row must be 1 or greater", 400)
@@ -2235,7 +2238,9 @@ def _settings_refused(refusal):
 @write_op("settings.general")
 def settings_general_update():
     # Some of profanity_filter, disable_autoupdate, disable_scoreupdate,
-    # disable_export, disable_overwrite (true / false) and
+    # disable_export, disable_overwrite, apply_immediately (true / false;
+    # the last one also switches the desktop's boards 1/2 between held and
+    # not, publishing what was pending when it turns on) and
     # team_1_default_color, team_2_default_color (#rgb / #rrggbb, saved as
     # #rrggbb).
     refusal, _written = WebOps.update_general_settings(_json_body())

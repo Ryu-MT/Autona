@@ -71,6 +71,10 @@ SETTINGS = (
             False, BOOL),
     # general.disable_individual_game_tracker went with the per-game
     # tracker (ADR-005 S4ac-4): a saved value is never read.
+    # Off: the desktop's boards 1 / 2 wait for their 反映 button
+    # (AutonaActions.FollowApplySetting).
+    Setting(GENERAL, "apply_immediately", "general.apply_immediately",
+            False, BOOL),
     Setting(GENERAL, "team_1_default_color", "general.team_1_default_color",
             "#fe3636", COLOR),
     Setting(GENERAL, "team_2_default_color", "general.team_2_default_color",

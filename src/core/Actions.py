@@ -209,6 +209,10 @@ class AutonaActions:
         # second call returns at once instead of making them again. Guarded
         # by StateManager.lock.
         self._makingBoards = set()
+        # The boards that can have a 反映 button (1 / 2 made with `panel`),
+        # held now or not: what CanHold answers and FollowApplySetting
+        # switches. Guarded by StateManager.lock.
+        self._panelBoards = set()
 
     # ── the battle format ────────────────────────────────────────────────
 
@@ -355,7 +359,9 @@ class AutonaActions:
         panel adds to a 1v1 / team board -- the display options brought
         back to the settings (StateSchema.PublishDisplayOptions), the
         polling turned off (SetFollowService.TurnOffPolling) and, last, the
-        board put behind its 反映 button (StateSchema.HoldBoard). One save
+        board put behind its 反映 button (StateSchema.HoldBoard) -- unless
+        the operator has edits publish at once (general.apply_immediately,
+        which FollowApplySetting follows from then on). One save
         cycle. True if this call did it; False when the board was ready
         already, or there is no such board (nothing is written then).
 
@@ -398,19 +404,26 @@ class AutonaActions:
                 return False
             self._makingBoards.add(board)
         try:
+            panelBoard = panel and board in self.SCORE_BOARDS
+            held = False
             with StateManager.SaveBlock():
                 self.SeedFreshBoard(board)
-                held = panel and board in self.SCORE_BOARDS
-                if held:
+                if panelBoard:
                     schema.PublishDisplayOptions()
                     # Imported here: SetFollowService imports this module.
                     from .SetFollowService import SetFollowService
                     SetFollowService.TurnOffPolling()
+                    # After that write, which reads a settings.json the
+                    # launch could not: boards 1 and 2 go by the same value.
+                    # Before StateManager.lock is taken.
+                    held = not self._AppliesImmediately()
                 with StateManager.lock:
                     if held:
                         # Last: a hold registered first would hold back the
                         # seed.
                         schema.HoldBoard(board)
+                    if panelBoard:
+                        self._panelBoards.add(board)
                     self._ensuredBoards.add(board)
         except BaseException:
             # Raised by a write, or by the publish closing the block after
@@ -439,6 +452,7 @@ class AutonaActions:
         board = self._asInt(board, 0)
         with StateManager.lock:
             self._ensuredBoards.discard(board)
+            self._panelBoards.discard(board)
             if board in self.SCORE_BOARDS:
                 schema.ReleaseBoard(board)
 
@@ -447,6 +461,57 @@ class AutonaActions:
         board = self._asInt(board, 0)
         with StateManager.lock:
             return board in self._ensuredBoards
+
+    def CanHold(self, board) -> bool:
+        """Whether board `board` can have a 反映 button: the desktop's
+        boards 1 / 2, whatever general.apply_immediately says. Not the crew
+        board, nor any headless board."""
+        board = self._asInt(board, 0)
+        with StateManager.lock:
+            return board in self._panelBoards
+
+    @staticmethod
+    def _AppliesImmediately() -> bool:
+        # `is True`: a saved value of another type is the default, as the
+        # settings page shows it (AppSettings).
+        return SettingsManager.Get("general.apply_immediately", False) is True
+
+    def FollowApplySetting(self) -> bool:
+        """Bring the boards that can have a 反映 button (CanHold) in line
+        with general.apply_immediately, in one save cycle: held, or released
+        with what was pending published. True if any changed; nothing is
+        written or told otherwise.
+
+        Called under the board host's lock, with the save of the setting
+        (AutonaWebOperations.update_general_settings), so it never falls
+        inside another board operation or a game load's commit. A core-direct
+        write on another thread can still be half way through its save cycle:
+        hence `holdQueued`.
+
+        Each changed board is told (held_state_updated) even with nothing
+        pending: the SCORE page reads from GET .../pending whether it is held.
+        """
+        # Read before StateManager.lock is taken.
+        immediately = self._AppliesImmediately()
+        changed = []
+        try:
+            with StateManager.SaveBlock():
+                with StateManager.lock:
+                    for board in sorted(self._panelBoards):
+                        held = f"score.{board}" in StateManager.heldPrefixes
+                        if held != immediately:
+                            continue
+                        if immediately:
+                            schema.ReleaseBoard(board)
+                        else:
+                            schema.HoldBoard(board, holdQueued=True)
+                        changed.append(board)
+        finally:
+            # Also when the publish raised: the boards are switched by then.
+            for board in changed:
+                StateManager.observers.held_state_updated.notify(
+                    f"score.{board}")
+        return bool(changed)
 
     def ResetBoards(self):
         """Drop the whole `score` subtree (StateSchema.ResetScoreRoot): no
@@ -459,6 +524,7 @@ class AutonaActions:
         stay."""
         with StateManager.lock:
             self._ensuredBoards.clear()
+            self._panelBoards.clear()
         schema.ResetScoreRoot()
 
     def MakeBoards(self, panel=False):
@@ -467,7 +533,8 @@ class AutonaActions:
         (EnsureBoard, with `panel`). Once per launch, before anything else
         writes a board, in both shells (ADR-005 S4ac-1): the desktop with
         `panel` (bootstrap_gui()), so boards 1 / 2 are behind their 反映
-        button from launch -- whichever board the window shows, and with or
+        button from launch (unless general.apply_immediately) --
+        whichever board the window shows, and with or
         without widgets -- and the headless shell without
         (src/headless._SeedBoards). The crew board (3) is never held, with
         or without `panel` (EnsureBoard). True if it made them.
@@ -1876,7 +1943,8 @@ class AutonaActions:
     def ApplyChanges(self, board):
         """Publish a board's pending held edits (the 反映 button / hotkey).
 
-        Safe on a board that was never built or is not held at all (board 3):
+        Safe on a board that was never built or is not held at all (board 3,
+        general.apply_immediately):
         CommitHeld queues the prefix and the save cycle finds nothing pending.
         """
         StateManager.CommitHeld(f"score.{self._asInt(board, 0)}")

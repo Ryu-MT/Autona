@@ -613,6 +613,121 @@ def test_a_release_with_nothing_pending_tells_nothing(_heldOnlyBoard):
         assert _heldOnlyBoard not in SM.heldPrefixes
 
 
+# ── HoldSubtree put on while a save cycle is open (holdQueued) ───────────
+
+@pytest.fixture
+def _unheldBoard():
+    prefix = "score.8"
+    SM.Set(f"{prefix}.match", "Baseline")
+    _join_export()
+    yield prefix
+    _drop_held(prefix)
+
+
+def test_a_hold_put_on_mid_cycle_keeps_the_queued_keys_pending(_unheldBoard):
+    """Left queued, `phase` would be rewound by the publish that masks
+    `match`: neither published nor pending."""
+    prefix = _unheldBoard
+    updates = []
+    SM.observers.held_state_updated.subscribe(updates.append)
+    try:
+        with _DirtyTold(prefix) as dirty:
+            with SM.SaveBlock():
+                SM.Set(f"{prefix}.phase", "Queued")
+                SM.Set(f"{prefix}.last_sets", {"1": "fetched"})
+                SM.HoldSubtree(prefix, exempt=["last_sets"], holdQueued=True)
+                SM.Set(f"{prefix}.match", "Held")
+                assert updates == []
+    finally:
+        SM.observers.held_state_updated.unsubscribe(updates.append)
+
+    assert dirty.told == [(True, True)]
+    assert updates == [prefix]
+    assert _lastPublished(f"{prefix}.phase") is None
+    assert _lastPublished(f"{prefix}.match") == "Baseline"
+    # Exempt: published as ever.
+    assert _lastPublished(f"{prefix}.last_sets") == {"1": "fetched"}
+
+    spy = _Spy()
+    SM.CommitHeld(prefix)
+    assert len(spy.deltas) == 1
+    assert "Queued" in spy.delta_str() and "Held" in spy.delta_str()
+    assert _lastPublished(f"{prefix}.phase") == "Queued"
+    assert not SM.HasPendingChanges(prefix)
+
+
+def test_a_hold_put_on_drops_the_commit_queued_before_it(_unheldBoard):
+    """反映 on a board not held, inside a cycle another thread holds open:
+    drained as it closes, it would publish the edits made after the hold."""
+    prefix = _unheldBoard
+    with SM.SaveBlock():
+        SM.Set(f"{prefix}.phase", "Before")
+        SM.CommitHeld(prefix)
+        SM.HoldSubtree(prefix, holdQueued=True)
+        SM.Set(f"{prefix}.match", "After")
+
+    assert _lastPublished(f"{prefix}.phase") is None
+    assert _lastPublished(f"{prefix}.match") == "Baseline"
+    assert SM.HasPendingChanges(prefix)
+
+    SM.CommitHeld(prefix)
+    assert _lastPublished(f"{prefix}.phase") == "Before"
+    assert _lastPublished(f"{prefix}.match") == "After"
+    assert not SM.HasPendingChanges(prefix)
+
+
+def test_a_hold_put_on_drops_the_partial_commit_queued_before_it(
+        _unheldBoard):
+    prefix = _unheldBoard
+    with SM.SaveBlock():
+        with SM.RecordHeldWrites() as written:
+            SM.CommitHeld(prefix, written)
+            SM.HoldSubtree(prefix, holdQueued=True)
+            SM.Set(f"{prefix}.match", "After")
+    with SM.lock:
+        assert prefix not in SM._commitWritten
+        assert not any(writes is written for writes in SM._heldRecords)
+    assert _lastPublished(f"{prefix}.match") == "Baseline"
+    assert SM.HasPendingChanges(prefix)
+
+
+def test_a_hold_publishes_the_queued_keys_by_default(_unheldBoard):
+    # A board's seed is written right before its hold.
+    prefix = _unheldBoard
+    with _DirtyTold(prefix) as dirty:
+        with SM.SaveBlock():
+            SM.Set(f"{prefix}.phase", "Seed")
+            SM.HoldSubtree(prefix)
+    assert _lastPublished(f"{prefix}.phase") == "Seed"
+    assert not SM.HasPendingChanges(prefix)
+    assert dirty.told == []
+
+
+def test_a_hold_with_nothing_queued_tells_nothing(_unheldBoard):
+    prefix = _unheldBoard
+    with _DirtyTold(prefix) as dirty:
+        with SM.SaveBlock():
+            SM.Set("score.88.phase", "Another board's")
+            SM.HoldSubtree(prefix, holdQueued=True)
+    assert dirty.told == []
+    assert not SM.HasPendingChanges(prefix)
+    assert _lastPublished("score.88.phase") == "Another board's"
+    SM.Unset("score.88")
+
+
+def test_the_keys_a_hold_moved_are_no_recordings_own(_unheldBoard):
+    prefix = _unheldBoard
+    with SM.SaveBlock():
+        SM.Set(f"{prefix}.phase", "An edit")
+        with SM.RecordHeldWrites() as written:
+            SM.HoldSubtree(prefix, holdQueued=True)
+            SM.Set(f"{prefix}.match", "The operation's")
+            SM.CommitHeld(prefix, written)
+    assert _lastPublished(f"{prefix}.match") == "The operation's"
+    assert _lastPublished(f"{prefix}.phase") is None
+    assert SM.HasPendingAt(f"{prefix}.phase")
+
+
 def test_a_failed_publish_still_lowers_the_flag(monkeypatch, _heldOnlyBoard):
     """The keys left heldKeys for changedKeys before the publish failed, so
     nothing is pending any more: the next cycle says so."""

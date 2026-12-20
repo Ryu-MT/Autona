@@ -11,6 +11,7 @@ import {
     CircularProgress,
     FormControlLabel,
     Stack,
+    Switch,
     Tooltip,
     Typography,
 } from "@mui/material";
@@ -43,6 +44,7 @@ import {
     useSerialRequests,
 } from "../PanelShell/requests";
 import {useStateChoice} from "../PanelShell/useStateChoice";
+import {ECHO_GRACE_MS} from "../PanelShell/useStateField";
 import {ConfirmDialog} from "../StreamPage/Dialogs";
 import {RangeField, ThumbnailRender, generatedUrl} from "../ThumbnailPage/Cards";
 import {useCharacters} from "../Top8Page";
@@ -88,7 +90,8 @@ import {
 //   live values, 反映 or not, read again on each `scoreboard_pending` for it
 //   (S4u: the notice is a hint, a read started after it is the truth).
 //   Another board's notice says whether that one has edits waiting: the page
-//   offers to apply them.
+//   offers to apply them. With canHold, a switch (PATCH /settings/general
+//   apply_immediately) turns the holding off and on; `held` follows it.
 // - any other board (the crew board, every headless board): the published
 //   state the page follows (the redux store's deltas), as every page does.
 // - boards 1/2's set selection (S4ab, SetSelection.tsx): 大会の試合を選ぶ
@@ -127,12 +130,14 @@ interface BattleFormat {
 interface Pending {
     board: number;
     held: boolean;
+    canHold: boolean;
     dirty: boolean;
     data: Fields;
 }
 
 interface PendingAnswer {
     held: boolean;
+    canHold?: boolean;
     dirty: boolean;
     board: unknown;
 }
@@ -325,6 +330,8 @@ function useNoticedRead<T>(path: string | null,
 function ScoreContent() {
     const {desktop, language} = usePanelShell();
     const liveScore = useSelector((state: ReduxState) => root(state).score);
+    const liveScoreRef = React.useRef(liveScore);
+    liveScoreRef.current = liveScore;
     const showSponsor = useSelector((state: ReduxState) =>
         root(state).display_options?.show_sponsor !== false);
     const tournament = useSelector((state: ReduxState) =>
@@ -358,6 +365,13 @@ function ScoreContent() {
     // Bumped by the reload button: reads the character list again.
     const [loads, setLoads] = React.useState(0);
     const [pending, setPending] = React.useState<Pending | null>(null);
+    const pendingRef = React.useRef(pending);
+    pendingRef.current = pending;
+    // A board just set to apply immediately: its values as /pending told
+    // them, drawn until the state has them (what was waiting can be published
+    // after that answer, and the state would show the old values meanwhile).
+    const [released, setReleased] = React.useState<{
+        board: number; data: Fields; state: unknown} | null>(null);
     // The newest read of a board's pending values failed: for want of the
     // token (the published values are drawn), or else (the last read kept).
     const [pendingError, setPendingError] = React.useState<
@@ -483,7 +497,19 @@ function ScoreContent() {
         held12 ? `/api/v1/scoreboards/${board}/pending` : null,
         (data) => {
             const n = boardRef.current;
+            const before = pendingRef.current;
+            // A later answer (the notice's, after the write's) keeps it.
+            setReleased((current) => {
+                if (data.held) {
+                    return null;
+                }
+                return before?.board === n && before.held
+                    ? {board: n, data: fields(data.board),
+                       state: liveScoreRef.current?.[String(n)]}
+                    : current;
+            });
             setPending({board: n, held: Boolean(data.held),
+                        canHold: data.canHold === true,
                         dirty: Boolean(data.dirty), data: fields(data.board)});
             setPendingError(null);
             setDirtyByBoard((known) => ({...known,
@@ -626,9 +652,26 @@ function ScoreContent() {
     const tokenRefused = pendingError?.board === board && pendingError.token;
     const held = held12 && pending?.board === board && pending.held
         && !tokenRefused;
+    // The board has a 反映 to switch off (an old answer without it: no).
+    const canHold = held12 && pending?.board === board && pending.canHold
+        && !tokenRefused;
+    // 反映 and 変更を取り消す stay, disabled, while edits apply at once: the
+    // switch must not move to where 反映 is clicked.
+    const applyShown = held || canHold;
     const heldRef = React.useRef(held);
     heldRef.current = held;
-    const drawn = held ? pending!.data : fields(liveScore?.[String(board)]);
+    const published = liveScore?.[String(board)];
+    const drawn = held ? pending!.data
+        : released?.board === board && released.state === published
+            ? released.data : fields(published);
+    // Not for long: the state may have had them before the answer came.
+    React.useEffect(() => {
+        if (!released) {
+            return undefined;
+        }
+        const timer = setTimeout(() => setReleased(null), ECHO_GRACE_MS);
+        return () => clearTimeout(timer);
+    }, [released]);
     const dirty = held && pending!.dirty;
     const pendingSettled = !held12 || pending?.board === board
         || pendingError?.board === board;
@@ -898,6 +941,19 @@ function ScoreContent() {
                        WRITE_OPTIONS)), [write]);
     const [hideSponsor, chooseHideSponsor] = useStateChoice(
         !showSponsor, sendHideSponsor);
+
+    // The apply-immediately switch: queued behind the field being typed, sent
+    // as the switch took the focus (no leaveField: it would blur the switch).
+    // /pending is read after it (the notice may not reach the page).
+    const sendImmediate = React.useCallback((immediate: boolean) =>
+        write(() => apiPatch("/api/v1/settings/general",
+                             {apply_immediately: immediate},
+                             WRITE_OPTIONS)).then(() => {
+            if (mounted.current) {
+                readPending();
+            }
+        }), [write, readPending]);
+    const [immediate, chooseImmediate] = useStateChoice(!held, sendImmediate);
 
     const team1 = fields(fields(drawn.team)["1"]);
     const team2 = fields(fields(drawn.team)["2"]);
@@ -1445,7 +1501,7 @@ function ScoreContent() {
                                     onClick={() => setConfirmingReset(true)}>
                                 {i18n.t("score_reset_all")}
                             </Button>
-                            {held && (
+                            {applyShown && (
                                 <Button variant="outlined" disabled={!dirty}
                                         title={i18n.t("score_discard_tooltip")}
                                         onClick={discardChanges}>
@@ -1453,7 +1509,24 @@ function ScoreContent() {
                                 </Button>
                             )}
                             <Box sx={{flex: 1}}/>
-                            {held && (
+                            {canHold && (
+                                <Tooltip describeChild title={i18n.t(
+                                    "score_apply_immediately_tooltip")}>
+                                    <FormControlLabel
+                                        control={
+                                            <Switch
+                                                size="small"
+                                                checked={immediate}
+                                                onChange={(event) =>
+                                                    chooseImmediate(
+                                                        event.target.checked)}
+                                            />
+                                        }
+                                        label={i18n.t("score_apply_immediately")}
+                                    />
+                                </Tooltip>
+                            )}
+                            {applyShown && (
                                 <Tooltip title={i18n.t("score_apply_tooltip")}>
                                     <span>
                                         <Button variant="contained"

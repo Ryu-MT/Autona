@@ -799,7 +799,8 @@ def select_stats_overlay(key):
 # ── 設定 (ADR-005 S4ae) ──────────────────────────────────────────────────
 # The settings page's: core's AppSettings (the general switches and colours,
 # the web server's port and LAN access, the languages) and HotkeyRules, in
-# both shells, on the calling thread (settings.json, no board). A hotkey
+# both shells, on the calling thread (settings.json, no board but for
+# apply_immediately: update_general_settings). A hotkey
 # save re-registers through StateManagerBridge.hotkeys_changed where a shell
 # registers them (the desktop's, bootstrap_gui()). The v1 routes answer the
 # refusals; these apply.
@@ -816,7 +817,21 @@ def get_settings():
 
 
 def update_general_settings(fields):
-    return AppSettings.instance.UpdateGeneral(fields)
+    """AppSettings.UpdateGeneral. With `apply_immediately` among the fields,
+    the save and the boards' switch are one board operation: refused whole at
+    shutdown, and no other board operation falls between the two. The boards
+    follow even when nothing was written: a launch that could not read
+    settings.json held them whatever it says."""
+    if not isinstance(fields, dict) or "apply_immediately" not in fields:
+        return AppSettings.instance.UpdateGeneral(fields)
+
+    def run():
+        refusal, written = AppSettings.instance.UpdateGeneral(fields)
+        if refusal is None:
+            AutonaActions.instance.FollowApplySetting()
+        return refusal, written
+
+    return boardHost.Run(run)
 
 
 def update_network_settings(fields):
@@ -1955,16 +1970,18 @@ def get_scoreboard(scoreboard):
 
 def get_pending(scoreboard):
     """What board `scoreboard` (1/2/3) holds back, for a client drawing its
-    form from the live values (the SCORE page, ADR-005 S4u): (held, dirty,
-    the live subtree, the swap flag, the revision), all from one hold of the
-    lock. Whether it is held is the shell's: the desktop's boards 1/2 are, the
-    crew board and every headless board are not, and those have nothing
-    pending. get_scoreboard stays the published view; the route answering this
+    form from the live values (the SCORE page, ADR-005 S4u): (held, canHold,
+    dirty, the live subtree, the swap flag, the revision), all from one hold
+    of the lock. canHold is the shell's: true for the desktop's boards 1/2,
+    which are held unless general.apply_immediately is on. The crew board and
+    every headless board are never held and have nothing pending.
+    get_scoreboard stays the published view; the route answering this
     one is guarded, not READ."""
     board = _board(scoreboard)
     prefix = f"score.{board}"
     with StateManager.lock:
         return (prefix in StateManager.heldPrefixes,
+                AutonaActions.instance.CanHold(board),
                 StateManager.HasPendingChanges(prefix),
                 copy.deepcopy(StateManager.Get(prefix)),
                 _swap_flag(board),

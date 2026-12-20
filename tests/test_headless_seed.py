@@ -18,6 +18,7 @@ headless board had no colour, name, score or set length (ADR-005 S3d; resolved i
 """
 import copy
 import json
+import threading
 from unittest.mock import patch
 
 import pytest
@@ -434,6 +435,7 @@ def test_a_board_that_failed_after_its_hold_is_neither_made_nor_held(
         actions.EnsureBoard(1, panel=True)
 
     assert actions.BoardEnsured(1) is False
+    assert actions.CanHold(1) is False
     assert not _held(1)
     assert StateManager.saveBlocked == 0
     StateManager.SaveState()  # what the failed publish left queued
@@ -474,14 +476,203 @@ def test_a_board_is_made_once_its_launch_write_is_in(noBoards):
     assert actions.BoardEnsured(1) is True and _held(1)
 
 
+# ── general.apply_immediately: held or not (FollowApplySetting) ──────────
+
+@pytest.fixture
+def applySetting(monkeypatch):
+    """Save general.apply_immediately in a private copy of the settings."""
+    monkeypatch.setattr(SettingsManager, "settings",
+                        copy.deepcopy(SettingsManager.settings))
+    monkeypatch.setattr(SettingsManager, "SaveSettings", lambda: None)
+    SettingsManager.Unset("general.apply_immediately")
+    return lambda value: SettingsManager.Set(
+        "general.apply_immediately", value)
+
+
+@pytest.fixture
+def heldTold():
+    """The prefixes held_state_updated told."""
+    told = []
+    StateManager.observers.held_state_updated.subscribe(told.append)
+    yield told
+    StateManager.observers.held_state_updated.unsubscribe(told.append)
+
+
+@pytest.mark.parametrize("saved, held", [
+    (None, True), (False, True), (True, False),
+    ("yes", True),  # not a bool: the default, as the settings page shows it
+])
+def test_the_launch_holds_the_boards_unless_edits_publish_at_once(
+        noBoards, applySetting, saved, held):
+    if saved is not None:
+        applySetting(saved)
+    actions = AutonaActions.instance
+
+    actions.MakeBoards(panel=True)
+    noBoards.settle()
+
+    assert [_held(n) for n in (1, 2, 3)] == [held, held, False]
+    assert [actions.CanHold(n) for n in (1, 2, 3)] == [True, True, False]
+    assert all(_published(n)["team"]["1"]["color"] for n in (1, 2))
+    # The rest of `panel` is the same.
+    assert SettingsManager.Get("general.disable_autoupdate") is True
+    StateManager.Set("score.1.phase", "Written")
+    assert (_published(1)["phase"] == "Written") is (not held)
+
+
+def test_both_boards_go_by_a_settings_json_read_while_they_are_made(
+        noBoards, applySetting, monkeypatch, tmp_path):
+    """The launch could not read settings.json: board 1's polling write reads
+    it again, and board 1 is made by what it holds, as board 2 is."""
+    from src.core import SettingsManager as settingsModule
+
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"general": {"apply_immediately": True}}),
+                    encoding="utf-8")
+    monkeypatch.setattr(settingsModule, "SETTINGS_PATH", str(path))
+    monkeypatch.setattr(SettingsManager, "settings", {})
+    monkeypatch.setattr(SettingsManager, "loadFailed", True)
+
+    AutonaActions.instance.MakeBoards(panel=True)
+
+    assert SettingsManager.loadFailed is False
+    assert [_held(n) for n in (1, 2)] == [False, False]
+
+
+def test_the_boards_follow_the_setting_both_ways(
+        noBoards, applySetting, heldTold):
+    actions = AutonaActions.instance
+    actions.MakeBoards(panel=True)
+    StateManager.Set("score.1.phase", "Pending")
+    noBoards.settle()
+    heldTold.clear()
+
+    applySetting(True)
+    with WriteRecorder() as recorder:
+        assert actions.FollowApplySetting() is True
+        noBoards.settle()
+    # What was pending is published, in one cycle; board 2, with nothing
+    # pending, is told of all the same.
+    assert len(recorder.deltas) == 1
+    assert _published(1)["phase"] == "Pending"
+    assert not StateManager.HasPendingChanges("score.1")
+    assert not _held(1) and not _held(2)
+    assert heldTold == ["score.1", "score.2"]
+    assert actions.CanHold(1) and actions.CanHold(2)
+    StateManager.Set("score.2.phase", "At once")
+    assert _published(2)["phase"] == "At once"
+    heldTold.clear()
+
+    applySetting(False)
+    assert actions.FollowApplySetting() is True
+    assert [_held(n) for n in (1, 2, 3)] == [True, True, False]
+    assert heldTold == ["score.1", "score.2"]
+    StateManager.Set("score.1.phase", "Waits")
+    assert _published(1)["phase"] == "Pending"
+    assert StateManager.HasPendingChanges("score.1")
+    # The statistics are exempt again.
+    StateManager.Set("score.1.upset_factor", 3)
+    assert _published(1)["upset_factor"] == 3
+    actions.ApplyChanges(1)
+    assert _published(1)["phase"] == "Waits"
+
+
+@pytest.mark.parametrize("value", [True, False])
+def test_following_the_setting_already_in_force_does_nothing(
+        noBoards, applySetting, heldTold, value):
+    applySetting(value)
+    actions = AutonaActions.instance
+    actions.MakeBoards(panel=True)
+    StateManager.Set("score.1.phase", "Edit")
+    noBoards.settle()
+    heldTold.clear()
+    pending = StateManager.HasPendingChanges("score.1")
+    revision = StateManager.revision
+
+    assert actions.FollowApplySetting() is False
+
+    assert heldTold == []
+    assert StateManager.revision == revision
+    assert StateManager.HasPendingChanges("score.1") is pending
+
+
+def test_a_hold_put_back_loses_no_write_of_an_open_cycle(
+        noBoards, applySetting):
+    """Another thread's save cycle is half way when the boards are held
+    again: what it wrote before is pending with what it writes after."""
+    applySetting(True)
+    actions = AutonaActions.instance
+    actions.MakeBoards(panel=True)
+    halfway, switched = threading.Event(), threading.Event()
+
+    def write():
+        with StateManager.SaveBlock():
+            StateManager.Set("score.1.phase", "Before")
+            halfway.set()
+            switched.wait(30)
+            StateManager.Set("score.1.match", "After")
+
+    writer = threading.Thread(target=write, daemon=True)
+    writer.start()
+    assert halfway.wait(30)
+    applySetting(False)
+    try:
+        assert actions.FollowApplySetting() is True
+    finally:
+        switched.set()
+        writer.join(30)
+    assert not writer.is_alive()
+
+    assert _published(1)["phase"] == "" and _published(1)["match"] == ""
+    actions.ApplyChanges(1)
+    assert _published(1)["phase"] == "Before"
+    assert _published(1)["match"] == "After"
+
+
+def test_boards_made_without_a_panel_never_follow(
+        noBoards, applySetting, heldTold):
+    actions = AutonaActions.instance
+    actions.MakeBoards()
+    for value in (True, False):
+        applySetting(value)
+        assert actions.FollowApplySetting() is False
+    assert not any(_held(n) or actions.CanHold(n) for n in (1, 2, 3))
+    assert heldTold == []
+
+
+def test_the_apply_operations_are_harmless_on_a_board_not_held(
+        noBoards, applySetting):
+    applySetting(True)
+    actions = AutonaActions.instance
+    actions.MakeBoards(panel=True)
+    StateManager.Set("score.1.phase", "Published")
+    noBoards.settle()
+    revision = StateManager.revision
+
+    actions.ApplyChanges(1)
+    assert actions.DiscardChanges(1) is False
+    with StateManager.RecordHeldWrites() as written:
+        actions.CommitGameLoad(written)
+
+    assert StateManager.revision == revision
+    assert _published(1)["phase"] == "Published"
+    # Nothing is left queued for a later hold to publish.
+    applySetting(False)
+    actions.FollowApplySetting()
+    StateManager.Set("score.1.phase", "Waits")
+    StateManager.SaveState()
+    assert _published(1)["phase"] == "Published"
+
+
 def test_resetting_the_boards_forgets_them(noBoards):
     actions = AutonaActions.instance
-    actions.EnsureBoard(1)
+    actions.EnsureBoard(1, panel=True)
     actions.EnsureBoard(3)
 
     actions.ResetBoards()
 
     assert [actions.BoardEnsured(n) for n in (1, 2, 3)] == [False] * 3
+    assert actions.CanHold(1) is False
     assert StateManager.Get("score", None) in (None, {})
 
 
@@ -763,7 +954,9 @@ def test_only_core_holds_a_board_or_drops_the_score_root():
     """The hold and the score root's reset are core's board life (ADR-005
     S4y): the board widget's constructor held its board, the dock's reset
     the root and the headless shell's too, until then."""
-    assert _callers("HoldBoard") == {("core/Actions.py", "EnsureBoard")}
+    assert _callers("HoldBoard") == {
+        ("core/Actions.py", "EnsureBoard"),
+        ("core/Actions.py", "FollowApplySetting")}
     assert _callers("ResetScoreRoot") == {("core/Actions.py", "ResetBoards")}
     assert _callers("SeedFreshBoard") == {("core/Actions.py", "EnsureBoard")}
     # Every board at launch, in both shells (ADR-005 S4ac-1): the score
@@ -773,7 +966,13 @@ def test_only_core_holds_a_board_or_drops_the_score_root():
                                       ("headless.py", "_SeedBoards")}
     assert _callers("ResetBoards") == {("core/Actions.py", "MakeBoards")}
     assert _callers("SeedBoard") == {("core/Actions.py", "SeedFreshBoard")}
-    # And the hold's release, for a board that failed (the review of S4y).
-    assert _callers("ReleaseBoard") == {("core/Actions.py", "ForgetBoard")}
+    # And the hold's release: for a board that failed (the review of S4y),
+    # and for general.apply_immediately turned on.
+    assert _callers("ReleaseBoard") == {
+        ("core/Actions.py", "ForgetBoard"),
+        ("core/Actions.py", "FollowApplySetting")}
+    assert _callers("FollowApplySetting") == {
+        ("AutonaWebOperations.py", "update_general_settings"),
+        ("AutonaWebOperations.py", "run")}
     assert _callers("ReleaseSubtree") == {
         ("core/StateSchema.py", "ReleaseBoard")}
