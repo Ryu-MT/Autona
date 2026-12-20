@@ -58,7 +58,7 @@ Hivee の運用（`30_Products/Hivee/.claude/orchestration.md`）を Autona 向�
 
     | 変更の種類 | 含める台帳・pin テスト |
     |-----------|----------------------|
-    | ルート / Socket.IO イベントの増減、v1 のフィールドの増減 | `tests/test_webserver_routes.py`・`tests/test_web_access.py`・API 一覧（`core/ApiCatalog`）の pin |
+    | ルート / Socket.IO イベントの増減、v1 のフィールドの増減 | `tests/test_webserver_routes.py`・`tests/test_web_access.py`・API 一覧（`core/ApiCatalog`。説明文は `web/src/i18n/locales/en.json` と同じ文）の pin `tests/test_api_v1_guides.py` |
     | state のキー・書き手・書き込み列の変更 | `tests/test_state_schema.py`・`tests/test_objectname_keypath_contract.py`・書き込み列の golden（`tests/test_board_operations.py`・`tests/test_set_follow_flow.py`・`tests/test_player_apply.py` ほか該当するもの） |
     | core の import・シングルトン・購読者の追加 | `tests/test_core_qt_free.py`・`tests/test_import_side_effects.py`・`tests/test_bootstrap_split.py` |
     | Qt のウィジェット・シグナルの接続 | `tests/test_web_panel_host.py`・`tests/test_signal_lifetime.py` |
@@ -69,7 +69,8 @@ Hivee の運用（`30_Products/Hivee/.claude/orchestration.md`）を Autona 向�
     落ちたテストを手元で再現して直す
   - **push・PR の前だからという理由で全量を回さない**。「PR を出して」で足すのは review（区分「通常」以上）だけで、テストは実装時に
     通した影響範囲のものが検証になる
-  - 手元で全量（verify）を回すのは、PR を出さずに全量の結果が要るとき、CI の失敗がそのテスト単体では再現しないとき、
+  - コミット前の `/verify` も影響範囲だけを回す（実装時に通したものは回し直さない）。全量を回すのは verify エージェントで、コマンドとは別
+  - 手元で全量（verify エージェント）を回すのは、PR を出さずに全量の結果が要るとき、CI の失敗がそのテスト単体では再現しないとき、
     オーナーが指示したときだけ
 - **実機確認はメインセッションが PR の前に行う**。サブエージェントはアプリを起動しない
   - **隔離データでだけ起動する**: tmp の作業ディレクトリ・空きポート・専用の `AUTONA_INSTANCE_TAG`。
