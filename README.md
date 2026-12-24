@@ -2,9 +2,17 @@
 
 **日本語** | [English](README.en.md)
 
-格闘ゲームコミュニティ大会の配信を、**準備から本番・投稿まで一気通貫**で支える、日本発の配信ワークベンチ。
+格闘ゲームコミュニティ大会の配信を、**準備から本番・投稿まで一気通貫**で支える、日本発の大会配信サポートソフト。
 
 スコアボード管理・配信オーバーレイ・サムネ/リザルト画像生成・SNS 投稿までを 1 本に統合し、TO 兼配信オペの少人数運営を効率化する。日本語ファーストで、1v1・チーム・クルーバトルに対応する。
+
+## ダウンロード
+
+Windows 10 / 11（64-bit）向けの配布版（zip）は、配布用リポジトリから入手できます。
+
+**https://github.com/yuya-tagu/Autona-releases/releases**
+
+`release-windows.zip` を展開し、`Autona` フォルダ内の `Autona.exe` を実行してください。利用前に [TERMS.md](TERMS.md)（配布バイナリの注意事項）をご確認ください。
 
 ## なぜ Autona か
 
@@ -23,7 +31,8 @@
 - **統計表示** — H2H（直接対決）、Last Sets、Tournament History を表示
 - **ローカル選手DB** — 選手のタグ・国籍・メインキャラなどをローカル管理
 - **ホットキー** — グローバルキーボードショートカットでスコア操作
-- **サムネイル生成** — 大会サムネイル画像の自動生成
+- **サムネイル / リザルト画像生成** — 対戦動画のサムネイルと、大会結果の画像を生成
+- **アーカイブ切り抜き（スマブラSP）** — 配信アーカイブを 1 セットずつの動画に切り出し、YouTube の概要欄に貼るチャプターも作成。区切りは画面で確認・調整してから書き出す（別配布のワーカーをアプリ内から導入）
 - **日英対応** — 日本語・英語の 2 言語で UI を利用可能
 
 ## 技術スタック
@@ -151,15 +160,14 @@ Autona/
 │
 ├── src/                     # Python ソースコード
 │   ├── Autona.py                  # メインウィンドウ (QMainWindow)
-│   ├── StateManager.py            # グローバル状態管理
-│   ├── SettingsManager.py         # ユーザー設定
+│   ├── bootstrap.py               # 起動時の組み立て（生成順の正本）
+│   ├── core/                      # Qt に依存しない中核（StateManager・SettingsManager・各サービス）
 │   ├── AutonaTournamentDataProvider.py  # トーナメントデータ取得
 │   ├── AutonaPlayerDB.py             # ローカル選手データベース
 │   ├── AutonaWebServer.py            # Flask Web サーバー
 │   ├── AutonaHotkeys.py              # グローバルホットキー
 │   ├── ui_constants.py            # デザイントークン定義
 │   ├── Helpers/                   # ユーティリティモジュール
-│   ├── Settings/                  # 設定 UI
 │   ├── TournamentDataProvider/    # データプロバイダー実装
 │   └── i18n/                      # 翻訳ファイル・生成スクリプト
 │
@@ -183,7 +191,7 @@ Autona/
 ├── packaging/               # PyInstaller spec
 ├── scripts/                 # リリーススクリプト
 ├── build/                   # ビルド中間ファイル
-├── test/                    # テスト（アセット検証）
+├── tests/                   # Python のテスト（pytest）
 ├── logs/                    # ログファイル
 └── .claude/                 # Claude Code 設定
 ```
@@ -196,6 +204,18 @@ Autona/
 > **ゲーム画像（キャラクター／ステージ）は同梱していません。** 各権利者に著作権が
 > あるため、アプリ内のアセット取得ガイドから取得し、`user_data/games/` 配下に配置して
 > ください。詳細は [user_data/games/README.md](user_data/games/README.md) を参照。
+>
+> 例外は、スコアボード設定のプレビュー背景に使うゲーム画面のスクリーンショット 1 枚
+> （`layout/videoframe_1659973.png`）です。著作権は各権利者にあり、MIT License の対象外です
+> （[ATTRIBUTIONS.md](ATTRIBUTIONS.md)）。
+
+## コミュニティ・サポート
+
+- 使い方の質問・開発の相談: [Discord](https://discord.gg/yAFAmhaUqn)
+- バグ報告・機能の提案: [GitHub Issues](https://github.com/yuya-tagu/Autona/issues)
+- コード・翻訳・layout の貢献: [CONTRIBUTING.md](CONTRIBUTING.md)
+- 脆弱性の報告: [SECURITY.md](SECURITY.md)
+- 参加にあたっては [行動規範](CODE_OF_CONDUCT.md) に従ってください
 
 ## ライセンス
 

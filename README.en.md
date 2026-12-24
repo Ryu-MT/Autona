@@ -2,7 +2,7 @@
 
 [日本語](README.md) | **English**
 
-A streaming workbench for fighting-game community tournaments, built in Japan. It supports small teams from pre-event preparation through the live broadcast to post-event posting.
+Streaming support software for fighting-game community tournaments, built in Japan. It supports small teams from pre-event preparation through the live broadcast to post-event posting.
 
 Autona brings scoreboard management, broadcast overlays, thumbnail/result image generation, and social posting into one tool, so a TO who also runs the stream can do it with a small crew. It handles 1v1, team battles, and crew battles. The UI is Japanese-first and also available in English.
 
@@ -21,6 +21,7 @@ Autona brings scoreboard management, broadcast overlays, thumbnail/result image 
 - **Local player database** — keep tags, nationalities, and mains locally
 - **Hotkeys** — global keyboard shortcuts for score changes
 - **Thumbnail / result images** — generate tournament thumbnails and result images, with one-click posting to X
+- **Archive clipping (Super Smash Bros. Ultimate)** — cut a stream archive into one clip per set and make chapters to paste into the YouTube description; you check and adjust each set before exporting (needs a separately distributed worker, installed from inside the app)
 - **Japanese and English UI**
 
 ## Download
@@ -32,6 +33,8 @@ Get the latest Windows build from the releases repository:
 Unzip it and run `Autona.exe`. Please read [TERMS.md](TERMS.md) (notes on using the distributed binary) first.
 
 > **Game images (characters / stages) are not bundled**, because their copyrights belong to the rights holders. Fetch them via the in-app asset guide and place them under `user_data/games/`. See [user_data/games/README.md](user_data/games/README.md).
+>
+> The one exception is a single gameplay screenshot used as the backdrop of the scoreboard preview (`layout/videoframe_1659973.png`). Its copyright belongs to the rights holders and the MIT License does not cover it (see [ATTRIBUTIONS.md](ATTRIBUTIONS.md)).
 
 ## Development
 
