@@ -36,6 +36,7 @@ from src.core.PluginJobs import PluginJobs
 from src.core.PluginRunner import PluginRunner
 from src.core.PluginTypes import JobState, Lane, StartRefusal
 from src.core.SettingsManager import SettingsManager
+from src.core.ShellPicks import ShellPicks
 from tests.fixtures import fake_vodsplit_worker as fake_worker
 from tests.test_web_access import (  # noqa: F401
     LAN_PEER, _client, _shell_headers, server, settings, shellSecret)
@@ -1119,7 +1120,7 @@ def test_a_job_folder_that_leads_outside_the_work_folder_is_not_found(
 
 
 @pytest.mark.parametrize("source", [
-    None, "", "   ", 5, "vod.mp4", "ftp://example.com/x",
+    None, "", "   ", '""', '"   "', 5, "vod.mp4", "ftp://example.com/x",
     "https://", "https://example.com/\x00", "C:\\no\\such\\video.mp4",
     "x" * (archive.MAX_SOURCE + 1),
 ])
@@ -1132,6 +1133,7 @@ def test_a_source_that_is_not_a_url_or_a_file_is_refused(service, source):
 
 NETWORK_SOURCES = [
     "\\\\fileserver\\share\\vod.mp4",
+    r'"\\fileserver\share\vod.mp4"',
     "//fileserver/share/vod.mp4",
     "\\/fileserver/share/vod.mp4",
     "\\\\?\\UNC\\fileserver\\share\\vod.mp4",
@@ -1359,6 +1361,39 @@ class _Page:
 @pytest.fixture
 def page(server, shellSecret):  # noqa: F811
     return _Page(server, shellSecret)
+
+
+@pytest.mark.parametrize("picked", [False, True], ids=["quoted", "picked"])
+def test_local_video_reaches_the_worker_as_one_path(
+        page, service, fake, tmp_path, picked):
+    video = tmp_path / "決勝 01.mkv"
+    video.touch()
+    argv = tmp_path / "argv.json"
+    fake.setenv("FAKE_VODSPLIT_ARGV", str(argv))
+    if picked:
+        picks = ShellPicks()
+        fake.setattr(ShellPicks, "instance", picks)
+        source = {"pick": picks.Hold("file", str(video))}
+    else:
+        source = f'  "{video}"  '
+
+    job = _data(page.post(f"{BASE}/jobs", json={"source": source}), 201)["job"]
+    assert job["source"] == str(video)
+    assert _route_ended(page, job["id"])["state"] == "done"
+    assert json.loads(argv.read_text(encoding="utf-8"))[0] == str(video)
+
+
+def test_a_video_pick_must_still_name_a_file(page, service, fake, tmp_path):
+    picks = ShellPicks()
+    fake.setattr(ShellPicks, "instance", picks)
+    video = tmp_path / "gone.mp4"
+    video.touch()
+    missing = picks.Hold("file", str(video))
+    video.unlink()
+    for pick in ("unknown", picks.Hold("folder", str(tmp_path)), missing):
+        _refusal(page.post(f"{BASE}/jobs", json={"source": {"pick": pick}}),
+                 400, "INVALID_ARGUMENT", archive.INVALID)
+    assert service.Jobs() == []
 
 
 def test_the_page_runs_a_job_through_the_routes(page, service, work):

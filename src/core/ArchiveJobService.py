@@ -506,9 +506,13 @@ def CheckSource(source):
     is refused before anything looks at the file system (asking Windows
     whether \\\\host\\share\\x is a file connects to that host and sends it
     this user's credentials, NTLM). Raises ArchiveError(INVALID)."""
-    if not isinstance(source, str) or not source.strip():
+    source = source.strip() if isinstance(source, str) else ""
+    # Windows Explorer's "Copy as path" adds one pair of double quotes.
+    # Unwrap it before checking for network and device paths.
+    if len(source) >= 2 and source[0] == source[-1] == '"':
+        source = source[1:-1].strip()
+    if not source:
         raise ArchiveError(INVALID, "動画の URL か、動画ファイルのパスを入力してください。")
-    source = source.strip()
     if len(source) > MAX_SOURCE or _HasControl(source):
         raise ArchiveError(INVALID, "動画の URL かパスとして読めません。")
     # vodsplit's own test (api.run): a URL starts like this, case and all.
