@@ -413,6 +413,42 @@ test("the chapters of the confirmed sets are copied to the clipboard", async ({p
         .replace(/\r\n/g, "\n")).toBe(text);
 });
 
+test("a stale running job refreshes in place and can detect matches again", async ({page}) => {
+    let state = "running";
+    const posts: string[] = [];
+    const bodies: any[] = [];
+    await stubShell(page);
+    await stubJobs(page, {
+        posts, bodies,
+        detail: () => ({job: job(state), sets: state === "done" ? REVIEW_SETS : null}),
+        afterPost: () => { state = "running"; },
+    });
+    await page.route("**/api/v1/archive/jobs/*:cancel", route => {
+        state = "cancelled";
+        return route.fulfill({status: 409, contentType: "application/json",
+            body: JSON.stringify({ok: false, error: {code: "CONFLICT",
+                reason: "not_running", message: "Already ended"}})});
+    });
+    await page.goto(serverUrl(`/web/archive?job=${JOB_ID}`));
+    const stop = page.getByRole("button", {name: "Stop", exact: true});
+    await stop.click();
+    await expect(page.getByRole("button", {name: "Resume", exact: true})).toBeVisible();
+    await expect(page.getByText("Already ended")).toHaveCount(0);
+    await expect(stop).toHaveCount(0);
+    state = "done";
+    await page.getByRole("button", {name: "Refresh job"}).click();
+    await expect(page.getByTestId("archive-set-1")).toBeVisible();
+    await page.getByRole("button", {name: "Detect matches again"}).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("any saved tournament results");
+    expect(posts).toEqual([]);
+    await dialog.getByRole("button", {name: "Start detection"}).click();
+    await expect(stop).toBeVisible();
+    expect(posts).toEqual(["reanalyze"]);
+    expect(bodies).toEqual([{redetect: true}]);
+    expect(new URL(page.url()).searchParams.get("job")).toBe(JOB_ID);
+});
+
 test("a running job can be stopped and then resumed", async ({page}) => {
     let state = "running";
     const posts: string[] = [];

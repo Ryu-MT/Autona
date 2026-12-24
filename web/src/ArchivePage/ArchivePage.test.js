@@ -210,6 +210,10 @@ test("a failing poll stops polling and shows the error", async () => {
                 {data: {jobs: [job("A", "running")]}}),
             "/api/v1/archive/jobs/A": () => {
                 n += 1;
+                if (n > 2) {
+                    return Promise.resolve({data: {job: job("A", n === 3 ? "running" : "cancelled"),
+                                                   sets: null}});
+                }
                 return n === 1
                     ? Promise.resolve({data: {job: job("A", "running"),
                                               sets: null}})
@@ -224,6 +228,58 @@ test("a failing poll stops polling and shows the error", async () => {
         await sleep(1500);
     });
     expect(n).toBe(settled);
+    fireEvent.click(screen.getByRole("button", {name: i18n.t("archive_refresh_job")}));
+    expect(await screen.findByText(i18n.t("archive_resume"), {}, {timeout: 3000})).toBeTruthy();
+    expect(screen.queryByText(i18n.t("archive_request_failed"))).toBeNull();
+    expect(screen.queryByText(i18n.t("archive_abort"))).toBeNull();
+    expect(apiPost).not.toHaveBeenCalled();
+});
+
+test("Stop on an already finished job reloads it without picking another job", async () => {
+    const running = job("A", "running");
+    let finished = false;
+    install({statusExtra: {running_job: "A"}, handlers: {
+        "/api/v1/archive/jobs": () => Promise.resolve({data: {jobs: [running]}}),
+        "/api/v1/archive/jobs/A": () => Promise.resolve({data: finished
+            ? {job: job("A", "done"), sets: SETS_B} : {job: running, sets: null}}),
+    }});
+    apiPost.mockImplementationOnce(() => {
+        finished = true;
+        return Promise.reject(Object.assign(new Error("conflict"), {
+            status: 409, reason: "not_running", detail: "Already ended"}));
+    });
+    render(<ArchivePage/>);
+    fireEvent.click(await screen.findByText(i18n.t("archive_abort")));
+    expect(await screen.findByTestId("archive-set-7")).toBeTruthy();
+    expect(screen.queryByText("Already ended")).toBeNull();
+    expect(screen.queryByText(i18n.t("archive_abort"))).toBeNull();
+    expect(screen.getByRole("combobox").textContent).toContain(i18n.t("archive_state_done"));
+    expect(apiPost.mock.calls.map(([path]) => path)).toEqual(["/api/v1/archive/jobs/A:cancel"]);
+    apiPost.mockReset();
+});
+
+test("a late progress response cannot overwrite manual refresh of the same job", async () => {
+    let late;
+    let n = 0;
+    install({statusExtra: {running_job: "A"}, handlers: {
+        "/api/v1/archive/jobs": () => Promise.resolve({data: {jobs: [job("A", "running")]}}),
+        "/api/v1/archive/jobs/A": () => {
+            if (++n === 2) {
+                return new Promise((resolve) => { late = resolve; });
+            }
+            return Promise.resolve({data: {job: job("A", n === 1 ? "running" : "cancelled"),
+                                           sets: null}});
+        },
+    }});
+    render(<ArchivePage/>);
+    await waitFor(() => expect(late).toBeDefined(), {timeout: 3000});
+    fireEvent.click(screen.getByRole("button", {name: i18n.t("archive_refresh_job")}));
+    await screen.findByText(i18n.t("archive_resume"));
+    await act(async () => { late({data: {job: job("A", "running"), sets: null}}); });
+    expect(screen.getByText(i18n.t("archive_resume"))).toBeTruthy();
+    expect(screen.getByText(i18n.t("archive_redetect"))).toBeEnabled();
+    expect(screen.queryByText(i18n.t("archive_abort"))).toBeNull();
+    expect(apiPost).not.toHaveBeenCalled();
 });
 
 test("outside the desktop's window the page only reads", async () => {
@@ -1239,6 +1295,37 @@ describe("the review screen", () => {
         expect(puts()).toEqual([{sets: {2: {set: result}}}]);
     });
 
+    test("refresh keeps the selection and detecting again confirms and saves first", async () => {
+        const review = await open(1);
+        at(screen.getByTestId("archive-video"), 205);
+        fireEvent.keyDown(review, {key: "o"});
+        fireEvent.click(screen.getByRole("button", {name: i18n.t("archive_refresh_job")}));
+        await waitFor(() => expect(count(`/api/v1/archive/jobs/${ID}`)).toBe(2));
+        expect(current()).toEqual(["archive-set-1"]);
+        expect(screen.getByTestId("archive-detected-range")).toBeTruthy();
+        const button = screen.getByRole("button", {name: i18n.t("archive_redetect")});
+        fireEvent.click(button);
+        const dialog = await screen.findByRole("dialog");
+        expect(dialog.textContent).toContain(i18n.t("archive_reanalyze_lost"));
+        fireEvent.click(within(dialog).getByText(i18n.t("stream_cancel")));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(apiPost).not.toHaveBeenCalled();
+        apiPost.mockImplementationOnce(() => {
+            expect(puts()).toEqual([{sets: {1: {end: 205}}}]);
+            return Promise.resolve(JSON.stringify({data: {job: {...JOB, state: "running"}}}));
+        });
+        try {
+            fireEvent.click(button);
+            fireEvent.click(await screen.findByText(i18n.t("archive_redetect_run")));
+            await screen.findByText(i18n.t("archive_abort"));
+            expect(apiPost.mock.calls).toEqual([[`/api/v1/archive/jobs/${ID}:reanalyze`,
+                                                 {redetect: true}]]);
+            expect(screen.queryByTestId("archive-review")).toBeNull();
+        } finally {
+            apiPost.mockReset();
+        }
+    });
+
     test("the details give another result and put IN / OUT back", async () => {
         const LF = {round: "LF", p1: "Gamma", s1: 3, p2: "Delta", s2: 0};
         installJob({...SETS, unused_sets: [LF]});
@@ -1839,6 +1926,8 @@ describe("the review screen", () => {
             .not.toMatch(/Enter|\bI\b|\bO\b/);
         expect(screen.getByRole("button", {name: i18n.t("archive_export")}))
             .toBeDisabled();
+        expect(screen.queryByText(i18n.t("archive_redetect"))).toBeNull();
+        expect(screen.getByRole("button", {name: i18n.t("archive_refresh_job")})).toBeEnabled();
         // Enter / I do nothing (nothing to save).
         fireEvent.keyDown(review, {key: "Enter"});
         fireEvent.keyDown(review, {key: "i"});
