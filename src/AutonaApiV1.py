@@ -62,6 +62,7 @@ from .core.GameAssetCatalog import GameAssetCatalog
 from .core.TournamentInfoService import TournamentInfoService
 from .core.CountryCatalog import CountryCatalog
 from .core.SettingsManager import SettingsUnreadable
+from .core.ShellPicks import ShellPicks
 from .core.StatusService import StatusService
 # Importing these builds nothing (pitfalls #1): their singletons
 # (`.instance`) are created by src/bootstrap.py and read per request.
@@ -2921,15 +2922,23 @@ def get_archive_jobs():
 @write_op("archive.jobs.create", log_keys_only=True,
           max_body=ARCHIVE_JOB_MAX_BODY)
 def archive_job_create():
-    # {"source": a http(s) URL or a video file's full path, "results": the
-    # tournament's sets ({"sets": [{"p1", "p2", "s1", "s2", "round"?}]}) or
+    # {"source": a http(s) URL, a full path or {"pick": a pickFile id},
+    # "results": the sets ({"sets": [{"p1", "p2", "s1", "s2", "round"?}]}) or
     # null, "event": the name for the titles or null} -> 201 {"job"}. 400
     # (the request), 503 (no worker, or the app is closing), 409 (a job
     # runs). Logged by key: the body names a path or a URL.
     body = _json_body()
     try:
+        source = body.get("source")
+        if isinstance(source, dict) and source.keys() == {"pick"}:
+            picks = ShellPicks.instance
+            source = picks.Resolve("file", source["pick"]) \
+                if picks is not None else None
+            if source is None:
+                raise archive.ArchiveError(
+                    archive.INVALID, "元動画のファイルをもう一度選んでください。")
         job = WebOps.create_archive_job(
-            body.get("source"), body.get("results"), body.get("event"))
+            source, body.get("results"), body.get("event"))
     except archive.ArchiveError as error:
         raise _archive_refused(error)
     return ok(data={"job": job}, status=201)

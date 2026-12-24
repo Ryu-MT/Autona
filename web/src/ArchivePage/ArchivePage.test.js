@@ -4,6 +4,7 @@ import {act, cleanup, fireEvent, render as renderInto, screen, waitFor, within} 
 import i18n from "../i18n/config";
 import {autonaStore} from "../redux/store";
 import {autonaStateSlice} from "../redux/autonaState";
+import {receiveShellResult} from "../PanelShell/hostApi";
 import ArchivePage from "./index";
 import * as audio from "./archiveAudio";
 
@@ -239,6 +240,8 @@ test("outside the desktop's window the page only reads", async () => {
         .toBeDisabled();
     expect(screen.getByRole("button", {name: i18n.t("archive_edit")}))
         .toBeDisabled();
+    expect(screen.getByRole("button", {name: i18n.t("plugins_pick_file")}))
+        .toBeDisabled();
 });
 
 test("in the desktop's window the writes are on", async () => {
@@ -330,6 +333,73 @@ describe("the results of a new job", () => {
                          {target: {value: "https://youtu.be/x"}});
         await waitFor(() => expect(count("/api/v1/shell-session")).toBe(1));
     };
+
+    test("Copy as path drops only paired double quotes", async () => {
+        shell();
+        render(<ArchivePage/>);
+        const field = await screen.findByLabelText(i18n.t("archive_source"));
+        const path = "C:\\大会 01\\Grand Finals.mp4";
+        fireEvent.change(field, {target: {value: '""'}});
+        expect(startButton()).toBeDisabled();
+        fireEvent.change(field, {target: {value: '"' + path}});
+        expect(field).toHaveValue('"' + path);
+        fireEvent.change(field, {target: {value: '  "' + path + '"  '}});
+        expect(field).toHaveValue(path);
+        fireEvent.click(startButton());
+        await waitFor(() => expect(posts).toHaveLength(1));
+        expect(posts[0][1].source).toBe(path);
+    });
+
+    const browse = async (answer) => {
+        const button = await screen.findByRole("button",
+            {name: i18n.t("plugins_pick_file")});
+        await waitFor(() => expect(button).toBeEnabled());
+        const open = jest.spyOn(window, "open").mockReturnValue(null);
+        try {
+            fireEvent.click(button);
+            const query = new URL(open.mock.calls[0][0]).searchParams;
+            expect(query.get("verb")).toBe("pickFile");
+            expect(query.get("extensions").split(",")).toEqual(
+                expect.arrayContaining(["mp4", "mkv", "mov", "webm", "flv", "ts"]));
+            expect(button).toBeDisabled();
+            expect(startButton()).toBeDisabled();
+            await act(async () => {
+                receiveShellResult(query.get("request"), answer);
+            });
+        } finally {
+            open.mockRestore();
+        }
+    };
+    const video = {ok: true, status: "picked", id: "p1", name: "決勝 01.mkv"};
+
+    test("a video pick shows its name and starts by id even after cancel",
+         async () => {
+        shell();
+        render(<ArchivePage/>);
+        await typeSource();
+        await browse({ok: true, status: "cancelled"});
+        const field = screen.getByLabelText(i18n.t("archive_source"));
+        expect(field).toHaveValue("https://youtu.be/x");
+        await browse(video);
+        expect(field).toHaveValue(video.name);
+        await browse({ok: true, status: "cancelled"});
+        expect(field).toHaveValue(video.name);
+        fireEvent.click(startButton());
+        await waitFor(() => expect(posts).toHaveLength(1));
+        expect(posts[0][1].source).toEqual({pick: video.id});
+    });
+
+    test("typing replaces a pick and a refused pick keeps the URL", async () => {
+        shell();
+        render(<ArchivePage/>);
+        await browse(video);
+        await typeSource();
+        await browse({ok: false, error: "not_local"});
+        expect(screen.getByText(i18n.t("plugins_pick_not_local"))).toBeVisible();
+        fireEvent.click(startButton());
+        await waitFor(() => expect(posts).toHaveLength(1));
+        expect(posts[0][1].source).toBe("https://youtu.be/x");
+    });
 
     test("start.gg's sets are fetched, summed up and given to the job",
          async () => {

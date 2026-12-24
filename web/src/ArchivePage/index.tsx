@@ -8,6 +8,8 @@ import {
     Chip,
     FormControl,
     FormControlLabel,
+    IconButton,
+    InputAdornment,
     InputLabel,
     LinearProgress,
     Link,
@@ -23,6 +25,7 @@ import {
     Tooltip,
     Typography,
 } from "@mui/material";
+import FolderOpen from "@mui/icons-material/FolderOpen";
 import i18n from "../i18n/config";
 import {BASE_URL} from "../env";
 import {ReduxState} from "../redux/store";
@@ -80,6 +83,9 @@ import {
 } from "./archivePreview";
 import {useShellAccess} from "../PanelShell/useShellAccess";
 import PluginActionsMenu from "../PluginsPage/PluginActionsMenu";
+import {httpPluginsApi} from "../PluginsPage/pluginsApi";
+import {PickResult} from "../PluginsPage/pluginTypes";
+import {pickErrorText} from "../PluginsPage/RunView";
 import {
     TimelineView,
     bestShare,
@@ -2115,10 +2121,18 @@ function ResultsChoiceFields({choice, readOnly, allowNone}: {
     );
 }
 
-function NewJobForm({status, readOnly, onStatus, onStarted, onFailed,
+// The containers ArchiveJobService._VIDEO_SUFFIXES recognises, including
+// recordings the embedded player cannot preview.
+const VIDEO_EXTENSIONS = [
+    "mp4", "m4v", "webm", "mkv", "mov", "ts", "m2ts", "mts", "flv",
+    "avi", "wmv", "mpg", "mpeg", "3gp", "ogv",
+];
+
+function NewJobForm({status, readOnly, shell, onStatus, onStarted, onFailed,
                      templates, onTemplates}: {
     status: ArchiveStatus;
     readOnly: boolean;
+    shell: boolean;
     onStatus: (status: ArchiveStatus) => void;
     onStarted: (job: Job) => void;
     onFailed: () => void;
@@ -2127,12 +2141,33 @@ function NewJobForm({status, readOnly, onStatus, onStarted, onFailed,
 }) {
     const choice = useResultsChoice(readOnly, true);
     const {mode, prepared, preparing} = choice;
-    const [source, setSource] = React.useState("");
+    // Editing the displayed file name replaces the pick with typed input.
+    const [source, setSource] = React.useState<string | PickResult>("");
+    const [picking, setPicking] = React.useState(false);
+    const jobSource = typeof source === "string" ? source.trim()
+        : {pick: source.id};
     const [event, setEvent] = React.useState("");
     const [error, setError] = React.useState("");
     const [busy, setBusy] = React.useState(false);
     const [editing, setEditing] = React.useState(false);
     const [workDir, setWorkDir] = React.useState(status.work_dir ?? "");
+    const pickVideo = async () => {
+        setPicking(true);
+        try {
+            const picked = await httpPluginsApi.pickFile(VIDEO_EXTENSIONS);
+            if (picked) {
+                setSource(picked);
+                setError("");
+            }
+        } catch (e) {
+            const text = pickErrorText(e);
+            if (text) {
+                setError(text);
+            }
+        } finally {
+            setPicking(false);
+        }
+    };
     const saveWorkDir = async () => {
         try {
             const text = await apiPatch(`${BASE}/settings`,
@@ -2149,7 +2184,7 @@ function NewJobForm({status, readOnly, onStatus, onStarted, onFailed,
         setError("");
         try {
             onStarted(await postJob(`${BASE}/jobs`, {
-                source: source.trim(),
+                source: jobSource,
                 results: mode === "none" ? null : prepared?.results ?? null,
                 event: event.trim() === "" ? null : event.trim(),
             }));
@@ -2161,7 +2196,7 @@ function NewJobForm({status, readOnly, onStatus, onStarted, onFailed,
             setBusy(false);
         }
     };
-    const ready = source.trim() !== ""
+    const ready = jobSource !== "" && !picking
         && (mode === "none" || (prepared !== null && !preparing));
     // The event the worker names the sets with: the one typed, else the
     // results' (vodsplit run: --event, else the results' "event").
@@ -2169,11 +2204,30 @@ function NewJobForm({status, readOnly, onStatus, onStarted, onFailed,
         : (prepared?.results as {event?: unknown} | undefined)?.event;
     const effectiveEvent = event.trim() !== "" ? event.trim()
         : typeof resultsEvent === "string" ? resultsEvent : null;
+    const browse = (
+        <InputAdornment position="end">
+            <IconButton edge="end" size="small" onClick={pickVideo}
+                        disabled={!shell || busy || picking}
+                        title={i18n.t("plugins_pick_file")}
+                        aria-label={i18n.t("plugins_pick_file")}>
+                <FolderOpen fontSize="small"/>
+            </IconButton>
+        </InputAdornment>
+    );
     return (
         <Stack spacing={2} sx={{p: 2, maxWidth: 720}}>
-            <TextField size="small" fullWidth value={source}
+            <TextField size="small" fullWidth
                        label={i18n.t("archive_source")}
-                       onChange={(e) => setSource(e.target.value)}/>
+                       value={typeof source === "string" ? source
+                           : source.name ?? i18n.t("plugins_pick_chosen")}
+                       onFocus={(e) => {
+                           if (typeof source !== "string") {
+                               e.target.select();
+                           }
+                       }}
+                       onChange={(e) => setSource(e.target.value.replace(
+                           /^\s*"([^"]*)"\s*$/, "$1"))}
+                       slotProps={{input: {endAdornment: browse}}}/>
             <ResultsChoiceFields choice={choice} readOnly={readOnly}
                                  allowNone/>
             <Box>
@@ -2604,7 +2658,7 @@ function ArchiveContent() {
                  sx={{flex: 1, minHeight: 0, flexDirection: "column"}}
                  style={{display: view === "templates" ? "none" : "flex"}}>
                 {selected === "new" ? (
-                    <NewJobForm status={status} readOnly={readOnly}
+                    <NewJobForm status={status} readOnly={readOnly} shell={shell}
                                 templates={templates}
                                 onTemplates={() => setView("templates")}
                                 onStatus={setStatus}
