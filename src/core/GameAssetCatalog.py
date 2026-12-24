@@ -101,6 +101,13 @@ CANCEL_ICON_PATH = './assets/icons/cancel.svg'
 ICON_PACK = "base_files/icon"
 
 
+def _Listed(folder):
+    """The names in `folder` by name, whatever the case: how NTFS lists them.
+    os.listdir promises no order, and on another file system the games, and
+    which of two files of one skin is kept, would follow the disk's."""
+    return sorted(os.listdir(folder), key=lambda name: (name.upper(), name))
+
+
 def _SkinFiles(files, base):
     """{skin number: file name} of the names in `files` that are a skin's
     file for `base` (an asset pack's prefix + codename + postfix): the name
@@ -255,8 +262,8 @@ def _CharacterAssets(game, assetIndex, characterCodename, skin, assetpack,
                 characterCodename, {}).get(assetKey)
             if skinFileList is None:
                 try:
-                    skinFileList = [f for f in os.listdir(
-                        assetPath) if f.startswith(baseName)]
+                    skinFileList = [f for f in _Listed(assetPath)
+                                    if f.startswith(baseName)]
                 except OSError:
                     skinFileList = []
 
@@ -636,7 +643,7 @@ class GameAssetCatalog:
                 config.get("path"), str):
             return lambda _codename: None
         try:
-            files = os.listdir(os.path.join(config["path"], ICON_PACK))
+            files = _Listed(os.path.join(config["path"], ICON_PACK))
         except OSError:
             files = []
         prefix = str(pack.get("prefix", ""))
@@ -676,7 +683,7 @@ class GameAssetCatalog:
             if not isinstance(pack, dict) or not _CharacterPack(pack):
                 continue
             try:
-                files = os.listdir(os.path.join(config["path"], key))
+                files = _Listed(os.path.join(config["path"], key))
             except OSError:
                 files = []
             packs.append((key, str(pack.get("prefix", "")),
@@ -885,7 +892,7 @@ class GameAssetCatalog:
             programLocale = self._locales()[0]
             games = {}
 
-            for game in os.listdir(GAMES_DIR):
+            for game in _Listed(GAMES_DIR):
                 base = GAMES_DIR + game
                 if not os.path.isfile(base + "/base_files/config.json"):
                     logger.info("Game config for "+game+" doesn't exist.")
@@ -927,9 +934,9 @@ class GameAssetCatalog:
         gameData["assets"] = {}
         gameData["path"] = base + "/"
 
-        assetDirs = os.listdir(base)
+        assetDirs = _Listed(base)
         assetDirs += ["base_files/" + f
-                      for f in os.listdir(base + "/base_files/")]
+                      for f in _Listed(base + "/base_files/")]
 
         for dir in assetDirs:
             if os.path.isdir(base + "/" + dir):

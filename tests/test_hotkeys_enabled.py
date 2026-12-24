@@ -23,7 +23,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 if sys.platform != "win32":
-    # ctypes.windll only exists on Windows; the module can't even be imported.
+    # SetupHotkeys() registers nothing elsewhere.
     pytest.skip("Windows-only global hotkeys", allow_module_level=True)
 
 from src import AutonaHotkeys as _mod

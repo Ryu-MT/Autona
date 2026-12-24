@@ -251,6 +251,8 @@ def test_the_spec_excludes_no_qt_module_the_app_or_webengine_imports():
     assert required_modules == needed
 
 
+@pytest.mark.skipif(sys.platform != "win32",
+                    reason="the files of the Windows wheels")
 def test_the_app_imports_with_the_spec_excludes_absent(tmp_path):
     """Import every src module (src.Autona aside: its import is the startup
     sequence), qtpy's Qt modules and qdarktheme in a fresh interpreter whose
@@ -306,6 +308,8 @@ print(json.dumps({
     assert APP_QT_MODULES <= set(report["qt"])
 
 
+@pytest.mark.skipif(sys.platform != "win32",
+                    reason="the files of the Windows wheels")
 def test_the_spec_filter_and_the_validator_agree_on_the_qt_files():
     unused = _spec_filter()
     forbidden = _validator_forbidden()
@@ -362,6 +366,8 @@ def test_the_openssl_names_are_dropped_and_forbidden_in_any_folder():
         assert not _forbidden_by(forbidden, path), path
 
 
+@pytest.mark.skipif(sys.platform != "win32",
+                    reason="the files of the Windows wheels")
 def test_every_forbidden_pattern_is_what_the_spec_keeps_out():
     unused = _spec_filter()
     forbidden = _validator_forbidden()
@@ -377,6 +383,8 @@ def test_every_forbidden_pattern_is_what_the_spec_keeps_out():
             if not any(re.search(p, path, re.I) for path in paths)} == set()
 
 
+@pytest.mark.skipif(sys.platform != "win32",
+                    reason="the files of the Windows wheels")
 def test_the_validator_forbids_the_excluded_modules_themselves():
     # A build that ignored an exclude carries the module's .pyd: the
     # pattern names the spec's PySide6 excludes, no more and no fewer, and
@@ -390,6 +398,8 @@ def test_the_validator_forbids_the_excluded_modules_themselves():
         f"PySide6/Qt{name}.pyd" for name in alternatives}
 
 
+@pytest.mark.skipif(sys.platform != "win32",
+                    reason="the files of the Windows wheels")
 def test_what_the_validator_requires_is_kept_and_installed():
     unused = _spec_filter()
     forbidden = _validator_forbidden()

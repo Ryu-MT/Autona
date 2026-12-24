@@ -527,7 +527,7 @@ def test_a_linked_project_is_skipped(layoutRoot, tmp_path):
     # conftest's _link_tree: a directory junction on Windows (no Developer
     # Mode or elevation needed, and not a symlink to os.path.islink), a
     # symlink elsewhere -- so this runs on every platform.
-    from tests.conftest import _link_tree
+    from tests.conftest import _link_tree, _unlink_tree
 
     target = tmp_path / "elsewhere"
     target.mkdir()
@@ -541,12 +541,8 @@ def test_a_linked_project_is_skipped(layoutRoot, tmp_path):
         assert LayoutCatalog.Layouts(root=layoutRoot) == []
         assert LayoutCatalog.CustomLayouts(layoutRoot / "custom") == []
     finally:
-        # A junction is a directory entry (rmdir); a symlink is unlinked.
         # Removed here so tmp cleanup never walks through it.
-        if link.is_symlink():
-            os.unlink(link)
-        else:
-            os.rmdir(link)
+        _unlink_tree(link)
     assert (target / "project.json").is_file()
 
 

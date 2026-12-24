@@ -16,6 +16,7 @@ from src.core import PluginInputs as module
 from src.core.PluginInputs import InputError, PluginInputs
 from src.core.PluginTypes import (INPUT_FORMATS, RESULT_IMAGE_CHOICES,
                                   SHA256_PATTERN, FieldType, InputPick)
+from tests.conftest import _unlink_tree
 
 GOLDEN = Path(__file__).resolve().parent.parent / "docs" / "plugins" \
     / "inputs"
@@ -566,7 +567,7 @@ def test_an_export_whose_clips_folder_leads_elsewhere_is_refused(
                 "export", FieldType.ARCHIVE_EXPORT, path=str(job)))
     finally:
         # The junction itself, never what it leads to.
-        os.rmdir(job / "clips")
+        _unlink_tree(job / "clips")
 
 
 def test_the_image_folders_are_the_render_lanes():

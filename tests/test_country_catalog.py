@@ -32,7 +32,7 @@ from pathlib import Path
 import pytest
 
 from src.core.CountryCatalog import CountryCatalog, flag_emoji
-from tests.conftest import _link_tree
+from tests.conftest import _link_tree, _unlink_tree
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 GOLDEN = json.loads(
@@ -64,7 +64,7 @@ def countryDir(tmp_path_factory):
         yield directory
     finally:
         # The junction is removed by hand, never followed (see conftest).
-        os.rmdir(directory / "assets")
+        _unlink_tree(directory / "assets")
 
 
 @pytest.fixture

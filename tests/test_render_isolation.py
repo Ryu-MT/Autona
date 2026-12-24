@@ -19,6 +19,7 @@ takes).
 import json
 import shutil
 import socket
+import sys
 import threading
 import time
 import urllib.error
@@ -87,6 +88,8 @@ def test_a_served_path_stays_relative_with_its_version(workdir):
         == (f"./user_data/tournament_banner.png?m={stamp}", [])
 
 
+@pytest.mark.skipif(sys.platform != "win32",
+                    reason="absolute paths as Windows writes them")
 def test_what_the_listener_does_not_serve_is_held_under_an_id(workdir):
     upload = _image(workdir / "user_data" / "thumbnail_background_ab12.png")
     frame = _image(workdir / "jobs" / "0001_bg.jpg", "JPEG")
@@ -111,6 +114,8 @@ def test_what_the_listener_does_not_serve_is_held_under_an_id(workdir):
     assert [RenderAssets.HeldPath(i) for i in held] == [None] * 3
 
 
+@pytest.mark.skipif(sys.platform != "win32",
+                    reason="absolute paths as Windows writes them")
 def test_a_file_changed_in_place_is_a_new_id(workdir):
     upload = _image(workdir / "user_data" / "thumbnail_background_x.png")
     _first, [one] = _drawn(str(upload))
@@ -121,6 +126,8 @@ def test_a_file_changed_in_place_is_a_new_id(workdir):
     assert one != two
 
 
+@pytest.mark.skipif(sys.platform != "win32",
+                    reason="absolute paths as Windows writes them")
 def test_a_file_held_twice_is_served_until_both_let_go(workdir):
     upload = _image(workdir / "user_data" / "thumbnail_background_y.png")
     _a, [one] = _drawn(str(upload))
@@ -172,6 +179,8 @@ def test_the_payload_given_is_not_changed(workdir):
 
 # ── RenderAssets.ForPreview: the live preview's (ADR-008 D7 R2) ──────────
 
+@pytest.mark.skipif(sys.platform != "win32",
+                    reason="absolute paths as Windows writes them")
 def test_the_live_preview_holds_nothing_and_names_what_it_left_out(workdir):
     # A browser frames the template (maybe on the LAN): the listener serves
     # a held file to this PC's loopback alone, during a render. So nothing
@@ -240,6 +249,8 @@ def test_a_served_path_is_looked_for_where_the_listener_serves_it(
 
 # ── the route: the preview listener's alone, while held ─────────────────
 
+@pytest.mark.skipif(sys.platform != "win32",
+                    reason="absolute paths as Windows writes them")
 def test_a_held_file_is_served_on_the_preview_listener_only(
         autonaApp, previewListener, tmp_path):
     from werkzeug.test import Client
@@ -766,6 +777,8 @@ class _NotJson:
     pass
 
 
+@pytest.mark.skipif(sys.platform != "win32",
+                    reason="absolute paths as Windows writes them")
 @pytest.mark.parametrize("how", ["timed out", "could not start"])
 def test_a_render_that_failed_lets_go_of_what_it_held(
         standinPages, previewListener, holds, tmp_path, how):

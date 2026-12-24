@@ -691,7 +691,7 @@ def test_the_dispatcher_thread_starts_a_trigger_and_stops(setup):
     try:
         assert dispatcher._thread.name == "AutonaPluginHooks"
         assert dispatcher._thread.daemon
-        dispatcher.ResultImageSaved("C:\\out\\results\\a.png")
+        dispatcher.ResultImageSaved(os.path.join("out", "results", "a.png"))
         assert jobs.started.wait(5)
     finally:
         dispatcher.Shutdown()
