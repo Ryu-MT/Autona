@@ -341,6 +341,42 @@ def CheckCommand(command, timeout, stop=None):
             + "）。")
 
 
+def CommentaryAudio(path, start, seconds, stopped):
+    """A bounded audio-only read by the installed archive plugin's FFmpeg.
+
+    Never let a playlist or a video track trigger extra work. Poll while
+    draining the pipe so cancellation does not have to wait for the seek.
+    """
+    executable = os.path.join(WorkerDir(), "ffmpeg", "ffmpeg.exe")
+    demuxer = {".mp4": "mov", ".mov": "mov", ".m4v": "mov",
+               ".mkv": "matroska", ".webm": "matroska", ".flv": "flv",
+               ".ts": "mpegts", ".m2ts": "mpegts", ".mts": "mpegts",
+               ".avi": "avi", ".wmv": "asf", ".mpg": "mpeg",
+               ".mpeg": "mpeg", ".3gp": "mov", ".ogv": "ogg"}.get(
+                   os.path.splitext(path)[1].lower())
+    if (not demuxer or not 0 < seconds <= 22 or stopped()
+            or not os.path.isfile(executable)):
+        return b""
+    args = [executable, "-nostdin", "-loglevel", "error", "-protocol_whitelist",
+            "file", "-f", demuxer, "-threads", "1", "-filter_threads", "1",
+            "-ss", f"{start:.3f}", "-vn", "-i", path, "-t", f"{seconds:.3f}",
+            "-map", "0:a:0", "-ac", "1", "-ar", "16000", "-f", "s16le",
+            "-fs", "720000", "pipe:1"]
+    deadline = time.monotonic() + 5
+    with subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, env=_ChildEnvironment(),
+                          creationflags=_CreationFlags()) as process:
+        while not stopped() and time.monotonic() < deadline:
+            try:
+                data, _ = process.communicate(timeout=_STOP_POLL_SECS)
+                return data if process.returncode == 0 else b""
+            except subprocess.TimeoutExpired:
+                continue
+        process.kill()
+        process.communicate()
+        return b""
+
+
 def Preview(path, start, audio):
     """Decode just the requested part of an already checked job video.
 

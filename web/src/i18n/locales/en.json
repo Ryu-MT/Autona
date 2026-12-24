@@ -1546,7 +1546,7 @@
     "archive_tail_scan": "Find a pause",
     "archive_tail_busy": "Checking audio…",
     "archive_tail_extend": "OUT +{{seconds}}s",
-    "archive_tail_help": "Look for a drop in volume up to 8 seconds after OUT, stopping before the next set.",
+    "archive_tail_help": "Analysis automatically adjusts OUT at a break in speech. To keep more commentary, search up to 8 seconds beyond the current OUT.",
     "archive_tail_failed": "Audio unavailable. Adjust OUT manually.",
     "archive_tail_none": "No clear pause found. OUT is unchanged.",
     "archive_tail_suggestion": "Suggested OUT {{time}} (+{{seconds}}s)",

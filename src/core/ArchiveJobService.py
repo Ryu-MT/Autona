@@ -246,7 +246,7 @@ from urllib.parse import urlsplit
 
 from loguru import logger
 
-from . import (ArchiveChapters, ArchiveReview, ArchiveTemplates,
+from . import (ArchiveChapters, ArchiveCommentary, ArchiveReview, ArchiveTemplates,
                ArchiveThumbnails, ArchiveWorker, ImageImport)
 from . import PluginTypes as T
 from .GameAssetCatalog import GameAssetCatalog
@@ -1558,7 +1558,7 @@ class ArchiveJobService:
                 "ほかのアプリが使っていないか確かめて、ページを読み直してください。"))
         return sets
 
-    def _ReadReview(self, jobDir, jobId, sets):
+    def _ReadReview(self, jobDir, jobId, sets, *, strict=False):
         """The job's review.json as it applies to `sets`
         (ArchiveReview.Normalize): none when there is none or it is not a
         review of this format (not JSON, another shape: the next save
@@ -1573,6 +1573,8 @@ class ArchiveJobService:
             except FileNotFoundError:
                 return ArchiveReview.Empty()
             except ValueError as error:     # not JSON, not UTF-8
+                if strict:
+                    raise
                 logger.warning(f"Archive: {REVIEW_FILE} of {jobId} is not "
                                f"JSON ({error}); ignored")
                 return ArchiveReview.Empty()
@@ -1582,8 +1584,10 @@ class ArchiveJobService:
                 raise ArchiveError(UNREADABLE, (
                     "このジョブのレビュー（review.json）が読めません。"
                     "ほかのアプリが使っていないか確かめて、ページを読み直してください。"))
-        if not isinstance(raw, dict) \
-                or raw.get("format") != ArchiveReview.FORMAT:
+        if (not isinstance(raw, dict) or raw.get("format") != ArchiveReview.FORMAT
+                or not isinstance(raw.get("sets"), dict)):
+            if strict:
+                raise ValueError("Unsupported archive review")
             logger.warning(f"Archive: {REVIEW_FILE} of {jobId} is not of "
                            f"format {ArchiveReview.FORMAT}; ignored")
         return ArchiveReview.Normalize(raw, sets)
@@ -2902,6 +2906,62 @@ class ArchiveJobService:
         tail = "".join(lines).strip()
         return tail[-FAILURE_TAIL_CHARS:]
 
+    def _CommentaryOut(self, run):
+        """Seed the review while this analysis still owns the heavy lane.
+
+        Keep the worker's ranges as the base for reset and reanalysis.
+        The same review then drives both clients, chapters and exports.
+        No user save can race this pass while the job is analysing.
+        """
+        jobId = run.record["id"]
+        sets = self._ReadSets(run.jobDir)
+        if not sets or not sets.get("sets"):
+            return
+        path = self._VideoPath(run.workDir, run.jobDir, run.record, sets)
+        if not os.path.isfile(path) or os.path.splitext(path)[1].lower() not in _VIDEO_SUFFIXES:
+            return
+        review = self._ReadReview(run.jobDir, jobId, sets, strict=True)
+
+        def progress(index, count):
+            with self._lock:
+                run.progress = dict(stage="commentary", label="解説の切れ目を検出中",
+                                    index=index, count=count, fraction=(index - 1) / count,
+                                    overall=None, eta=None)
+
+        def stopped():
+            return run.cancelRequested or self._stopping
+
+        previous = run.progress
+        try:
+            changes = ArchiveCommentary.Detect(path, sets, review, stopped, progress)
+        finally:
+            with self._lock:
+                run.progress = previous
+        if not changes or stopped():
+            return
+        for key, end in changes.items():
+            review["sets"].setdefault(key, {})["end"] = end
+        checked = ArchiveReview.Check(review, sets)
+        self._WriteFile(run.jobDir, REVIEW_FILE, ArchiveReview.Stored(checked, sets))
+        logger.info(f"Archive: job {jobId}: adjusted OUT for {len(changes)} sets")
+
+    def _FinishAnalysis(self, run, outcome):
+        """Run the optional audio pass before releasing the heavy lane."""
+        state, error = self._EndState(run, outcome)
+        if state != "done" or run.kind != ANALYSIS or run.cancelRequested:
+            return state, error
+        try:
+            self._CommentaryOut(run)
+        except Exception as exc:
+            # A missing model or an unreadable review must not discard an
+            # otherwise usable analysis or replace the operator's edits.
+            logger.warning(f"Archive: job {run.record['id']}: "
+                           f"commentary unavailable ({type(exc).__name__})")
+            with self._lock:
+                if len(run.warnings) < WARNING_LINES:
+                    run.warnings.append("解説の自動補正を行えなかったため、元の OUT を使います。")
+        return ("cancelled" if run.cancelRequested else state), error
+
     def _Finish(self, run, outcome):
         """The runner's end of the run (its process and job object ended,
         worker.log closed): the lane back, its end state written, the run
@@ -2913,9 +2973,11 @@ class ArchiveJobService:
                 run.finished.set()
                 return
         exitCode = outcome.exit_code
-        self._ReleaseLane(run)
         try:
-            state, error = self._EndState(run, outcome)
+            try:
+                state, error = self._FinishAnalysis(run, outcome)
+            finally:
+                self._ReleaseLane(run)
             with self._lock:
                 record = run.record
                 end = dict(

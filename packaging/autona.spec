@@ -2,6 +2,8 @@
 
 import os
 
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs
+
 block_cipher = None
 
 # The plugin listing shipped with Autona (ADR-009 C.5): every release build
@@ -16,7 +18,9 @@ _listing_datas = ([('../assets/plugins.json', 'assets')]
 a = Analysis(
     ['../main.py'],
     pathex=[],
-    binaries=[],
+    # The archive plugin loads Silero on demand. Its CPU-specific backends
+    # are selected at runtime, so import scanning alone misses them.
+    binaries=collect_dynamic_libs('pysilero_vad'),
     hiddenimports=[
         'loguru',
         'engineio.async_drivers.threading'
@@ -32,8 +36,9 @@ a = Analysis(
         # The plugins' golden inputs (a few KB): a dev plugin's 'try with the
         # sample input' of a hook (ADR-009 D.6) reads them through
         # AutonaResolve (src/bootstrap.py PLUGIN_SAMPLES_DIR).
-        ('../docs/plugins/inputs/*', 'docs/plugins/inputs')
-    ] + _listing_datas,
+        ('../docs/plugins/inputs/*', 'docs/plugins/inputs'),
+        ('../packaging/archive-vad-licenses.txt', 'pysilero_vad'),
+    ] + _listing_datas + collect_data_files('pysilero_vad', includes=['*.bin']),
     hookspath=[],
     runtime_hooks=[],
     # Packages that only enter the graph through optional, try/ImportError-

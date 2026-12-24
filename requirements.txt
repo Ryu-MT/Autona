@@ -28,6 +28,8 @@ msgpack==1.1.0
 tqdm==2.2.3
 tzdata
 zstd==1.5.7.3
+# Archive commentary only. CPU model and native backend, no torch/numpy.
+pysilero-vad==3.4.1; sys_platform == "win32"
 # NOTE: countryflag was removed (2026-07): imports were already dropped from
 # AutonaCountryHelper (startup cost), and it transitively pulls GPL v3
 # packages (country_converter, aioconsole) that must not enter the bundle.
