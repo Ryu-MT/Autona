@@ -160,15 +160,14 @@ Autona/
 │
 ├── src/                     # Python ソースコード
 │   ├── Autona.py                  # メインウィンドウ (QMainWindow)
-│   ├── StateManager.py            # グローバル状態管理
-│   ├── SettingsManager.py         # ユーザー設定
+│   ├── bootstrap.py               # 起動時の組み立て（生成順の正本）
+│   ├── core/                      # Qt に依存しない中核（StateManager・SettingsManager・各サービス）
 │   ├── AutonaTournamentDataProvider.py  # トーナメントデータ取得
 │   ├── AutonaPlayerDB.py             # ローカル選手データベース
 │   ├── AutonaWebServer.py            # Flask Web サーバー
 │   ├── AutonaHotkeys.py              # グローバルホットキー
 │   ├── ui_constants.py            # デザイントークン定義
 │   ├── Helpers/                   # ユーティリティモジュール
-│   ├── Settings/                  # 設定 UI
 │   ├── TournamentDataProvider/    # データプロバイダー実装
 │   └── i18n/                      # 翻訳ファイル・生成スクリプト
 │
@@ -192,7 +191,7 @@ Autona/
 ├── packaging/               # PyInstaller spec
 ├── scripts/                 # リリーススクリプト
 ├── build/                   # ビルド中間ファイル
-├── test/                    # テスト（アセット検証）
+├── tests/                   # Python のテスト（pytest）
 ├── logs/                    # ログファイル
 └── .claude/                 # Claude Code 設定
 ```
