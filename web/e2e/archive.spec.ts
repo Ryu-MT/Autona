@@ -201,6 +201,29 @@ const REVIEW_SETS = {
     ],
 };
 
+test("Ctrl+wheel zooms just the timeline and wheel pans it", async ({page}) => {
+    await stubJobs(page, {posts: [], detail: () => ({job: job("done"), sets: REVIEW_SETS})});
+    await page.goto(serverUrl(`/web/archive?job=${JOB_ID}`));
+    const lane = page.getByTestId("archive-timeline-sets");
+    const clip = lane.locator('[data-timeline-set="1"]');
+    await expect(clip).toBeVisible();
+    const initial = (await clip.boundingBox())!;
+    const at = await lane.boundingBox();
+    await page.mouse.move(initial.x + initial.width / 2, initial.y + 5);
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, -100);
+    await page.keyboard.up("Control");
+    await expect.poll(async () => (await clip.boundingBox())!.width).toBeGreaterThan(initial.width);
+    const larger = (await clip.boundingBox())!;
+    expect(Math.abs(larger.x + larger.width / 2 - initial.x - initial.width / 2)).toBeLessThan(2);
+    await page.mouse.wheel(0, 50);
+    await expect.poll(async () => (await clip.boundingBox())!.x).toBeLessThan(larger.x);
+    expect((await lane.boundingBox())!.width).toBe(at!.width);
+    await page.getByRole("button", {name: "Whole video", exact: true}).click();
+    await expect.poll(async () => (await clip.boundingBox())!.width).toBe(initial.width);
+    await expect(page.locator('[data-archive-set][aria-current="true"]')).toHaveCount(0);
+});
+
 test("a finished job shows its preview, timeline and details", async ({page, request}) => {
     await stubJobs(page, {posts: [],
                           detail: () => ({job: job("done"), sets: REVIEW_SETS})});

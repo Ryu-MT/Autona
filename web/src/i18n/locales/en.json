@@ -1492,6 +1492,7 @@
     "archive_timeline": "Timeline",
     "archive_timeline_all": "Whole video",
     "archive_timeline_set": "Set",
+    "archive_timeline_wheel": "Ctrl + wheel to zoom · Wheel to scroll horizontally",
     "archive_legend_matched": "Matched",
     "archive_legend_review": "Needs review",
     "archive_legend_game": "Game",
