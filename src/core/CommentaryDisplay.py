@@ -36,18 +36,19 @@ NAME_STYLE = Field(
                 "Single name keeps the other spelling on file."})
 
 MANIFEST = Manifest(
-    manifest=1, id=PLUGIN_ID, version="1.0.0",
+    manifest=1, id=PLUGIN_ID, version="1.0.1",
     name={"ja": "実況・解説の表示設定", "en": "Commentary display"},
     description={
         "ja": "実況・解説者の日本語名と英字名を名簿に登録し、呼び出す表記と一覧の人数を選べます。"
-              "チェックした項目は全員の入力欄と配信画面から隠れ、入力内容は残ります。",
+              "チェックした項目を全員のカードと配信画面に表示します。チェックを外しても入力内容は残ります。",
         "en": "Choose the card count and how to display names from the roster. "
-              "Checked fields are hidden on all cards and on stream without losing their values.",
+              "Checked fields appear on all caster cards and on stream. Unchecking a field keeps its value.",
     },
     author="taguyan", license="see LICENSE", min_autona="",
     protocol=(1,), platforms=(HOST_PLATFORM,), entry=(), jobs=(),
     permissions=Permissions(network=(), files="inputs", spawn=False,
                             autona_api="none"),
+    # The stored switches are mute flags. Both UIs show their inverse.
     settings=(CARD_COUNT, NAME_STYLE) + tuple(
         Field(key=key, type=FieldType.BOOL, default=False,
               label={"ja": ja, "en": en})

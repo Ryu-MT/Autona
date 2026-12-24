@@ -20,7 +20,7 @@ import {filterPlayers, playerLabel} from "../playerFilter";
 import {useStateField} from "../PanelShell/useStateField";
 import {useStateChoice} from "../PanelShell/useStateChoice";
 import {usePanelShell} from "../PanelShell/context";
-import {FIELDS, MutedFields} from "./DisplaySettings";
+import {FIELDS, MutedFields} from "./displayFields";
 import {matchingProfiles, Profile, profileFields, profileName} from "./profiles";
 
 // One caster slot of the Commentary page (ADR-005 S4b): the Qt panel's

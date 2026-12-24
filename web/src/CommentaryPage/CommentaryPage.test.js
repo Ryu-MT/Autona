@@ -264,18 +264,20 @@ test("the cards show the state as it changes", async () => {
 const muteUrl = "/api/v1/plugins/taguyan.commentary/settings";
 const allMuted = {name: true, team: true, role: true, icon: true, note: true, twitter: true};
 
-test("team mute is one plugin setting for all cards and does not erase fields", async () => {
+test("unchecking Team hides it on all cards and checking it restores the values", async () => {
     const casters = lineup({1: {name: "Alice", team: "A", display: 1}, 12: {team: "Z"}});
     setState(casters, {commentary_display: {muted: {}}});
     await renderPage();
     await settle();
     fireEvent.click(screen.getByRole("button", {name: i18n.t("commentary_settings"), hidden: true}));
     const team = () => screen.getByRole("checkbox", {name: i18n.t("commentary_team"), hidden: true});
+    expect(team()).toBeChecked();
     fireEvent.click(team());
+    expect(team()).not.toBeChecked();
     await settle();
     expect(writes("PATCH", muteUrl)).toEqual([{values: {team: true}}]);
     setState(casters, {commentary_display: {muted: {team: true}}});
-    expect(team()).toBeChecked();
+    expect(team()).not.toBeChecked();
     expect(screen.queryAllByRole("textbox", {name: i18n.t("commentary_team"), hidden: true})).toHaveLength(0);
     expect(nameField("1")).toHaveValue("Alice");
     expect(displayBox("1")).toBeChecked();
@@ -284,6 +286,7 @@ test("team mute is one plugin setting for all cards and does not erase fields", 
     await settle();
     expect(writes("PATCH", muteUrl)[1]).toEqual({values: {team: false}});
     setState(casters, {commentary_display: {muted: {team: false}}});
+    expect(team()).toBeChecked();
     expect(within(card("1")).getByDisplayValue("A")).toBeVisible();
     expect(within(card("12")).getByDisplayValue("Z")).toBeVisible();
     expect(writes("PATCH", "/api/v1/commentary/1")).toEqual([]);
@@ -298,7 +301,7 @@ test("all muted leaves the grip and display switch, with a single reset", async 
     expect(displayBox("1")).toBeEnabled();
     dragCard("1", "3");
     fireEvent.click(screen.getByRole("button", {name: i18n.t("commentary_settings"), hidden: true}));
-    fireEvent.click(screen.getByRole("button", {name: i18n.t("commentary_unmute_all")}));
+    fireEvent.click(screen.getByRole("button", {name: i18n.t("commentary_show_all_fields")}));
     await settle();
     expect(writes("POST", "/api/v1/commentary/reorder")).toEqual([
         {order: ["2", "3", "1", ...SLOTS.slice(3)]},
