@@ -55,6 +55,27 @@ export function timelineRange(sets: SetsJson, view: TimelineView,
     return {start: 0, end: videoLength(sets)};
 }
 
+// A wheel notch is roughly 100 CSS pixels. Zoom around the pointer's
+// time, or move a fraction of the visible interval per notch.
+export function wheelRange(range: Range, duration: number, fraction: number,
+                           delta: number, zoom: boolean): Range {
+    const width = range.end - range.start;
+    if (!(width > 0 && duration > 0) || !finite(delta) || !delta) {
+        return range;
+    }
+    const steps = Math.max(-4, Math.min(4, delta / 100));
+    const anchor = Math.max(0, Math.min(1, fraction));
+    const next = Math.min(duration, zoom ? Math.max(2, width * 1.4 ** steps) : width);
+    // A zoom out can land a fraction of a microsecond short of the
+    // whole video. Restore the exact preset and its first tick.
+    if (duration - next < 1e-6) {
+        return {start: 0, end: duration};
+    }
+    const left = range.start + (zoom ? (width - next) * anchor : width * steps / 8);
+    const start = Math.max(0, Math.min(duration - next, left));
+    return {start, end: start + next};
+}
+
 // Time `t` as a percent of `range`, clamped to it.
 export function toPercent(t: number, range: Range): number {
     const length = range.end - range.start;
