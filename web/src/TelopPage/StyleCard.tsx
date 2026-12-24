@@ -9,7 +9,7 @@ import {ANIMATIONS, POSITIONS, SIZES, TelopStyle} from "./types";
 
 type Send = (part: Partial<TelopStyle>) => Promise<unknown>;
 
-function Choice({name, value, options, send}: {
+export function Choice({name, value, options, send}: {
     name: "position" | "size" | "animation";
     value: string;
     options: readonly string[];

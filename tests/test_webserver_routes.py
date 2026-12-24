@@ -305,6 +305,17 @@ EXPECTED_API_V1_ROUTES = [
     ('/api/v1/stream/thumbnail', 'api_v1.stream_thumbnail_generate', 'OPTIONS,POST'),
     # The telop: the saved texts, their look, what is on air.
     ('/api/v1/telop', 'api_v1.get_telop', 'GET,HEAD,OPTIONS'),
+    ('/api/v1/telop/comments', 'api_v1.get_telop_comments', 'GET,HEAD,OPTIONS'),
+    ('/api/v1/telop/comments/candidates', 'api_v1.telop_candidate_add', 'OPTIONS,POST'),
+    ('/api/v1/telop/comments/candidates:delete', 'api_v1.telop_candidate_delete', 'OPTIONS,POST'),
+    ('/api/v1/telop/comments/key', 'api_v1.telop_comments_key_clear', 'DELETE,OPTIONS'),
+    ('/api/v1/telop/comments/key', 'api_v1.telop_comments_key_set', 'OPTIONS,PUT'),
+    ('/api/v1/telop/comments/settings', 'api_v1.telop_comments_settings_update', 'OPTIONS,PATCH'),
+    ('/api/v1/telop/comments:pause', 'api_v1.telop_comments_pause', 'OPTIONS,POST'),
+    ('/api/v1/telop/comments:resume', 'api_v1.telop_comments_resume', 'OPTIONS,POST'),
+    ('/api/v1/telop/comments:show', 'api_v1.telop_comments_show', 'OPTIONS,POST'),
+    ('/api/v1/telop/comments:start', 'api_v1.telop_comments_start', 'OPTIONS,POST'),
+    ('/api/v1/telop/comments:stop', 'api_v1.telop_comments_stop', 'OPTIONS,POST'),
     ('/api/v1/telop/items', 'api_v1.telop_item_save', 'OPTIONS,PUT'),
     ('/api/v1/telop/items:delete', 'api_v1.telop_item_delete', 'OPTIONS,POST'),
     ('/api/v1/telop/items:reorder', 'api_v1.telop_items_reorder', 'OPTIONS,POST'),
@@ -749,6 +760,8 @@ def test_the_classification_follows_the_rules():
                       "api_v1.get_commentary_roster",
                       # The telops saved, not published until shown.
                       "api_v1.get_telop",
+                      # The viewers' names and words.
+                      "api_v1.get_telop_comments",
                       "api_v1.get_result_post", "api_v1.get_board_files",
                       "api_v1.get_scoreboard_pending",
                       "api_v1.get_scoreboard_post",
@@ -921,8 +934,8 @@ def test_the_classification_follows_the_rules():
     assert sum(k == WebAccess.WRITE
                for k in WebAccess.EVENT_ACCESS.values()) == 26
     assert sum(access[e] == WebAccess.WRITE
-               for _r, e, _m in EXPECTED_API_V1_ROUTES) == 88
-    assert len(EXPECTED_API_V1_ROUTES) == 182
+               for _r, e, _m in EXPECTED_API_V1_ROUTES) == 98
+    assert len(EXPECTED_API_V1_ROUTES) == 193
 
 
 def test_an_unknown_endpoint_or_event_is_guarded():

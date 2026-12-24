@@ -2456,6 +2456,13 @@ _BODIES = {
     "api_v1.telop_items_reorder": {"order": ["missing"]},
     "api_v1.telop_style_update": {"size": "medium"},
     "api_v1.telop_show": {"text": "Walk"},
+    # The YouTube comments: none of these reaches YouTube.
+    "api_v1.telop_comments_key_set": {"key": ""},
+    "api_v1.telop_comments_settings_update": {"hours": 8},
+    "api_v1.telop_comments_start": {"url": "https://example.invalid/"},
+    "api_v1.telop_comments_show": {"id": "missing", "withAuthor": True},
+    "api_v1.telop_candidate_add": {"id": "missing"},
+    "api_v1.telop_candidate_delete": {"id": "missing"},
     "api_v1.select_layout": {"id": "commentators"},
     "api_v1.colors_update": {"theme": "#123456"},
     "api_v1.select_stats_overlay": {"key": "recent_sets"},
@@ -2559,6 +2566,14 @@ _NOT_200 = {
     # Nor these a saved telop.
     ("api_v1.telop_item_delete", None): 404,
     ("api_v1.telop_items_reorder", None): 400,
+    # Nor these a comment; no key, no stream, nothing being read.
+    ("api_v1.telop_comments_show", None): 404,
+    ("api_v1.telop_candidate_add", None): 404,
+    ("api_v1.telop_candidate_delete", None): 404,
+    ("api_v1.telop_comments_key_set", None): 400,
+    ("api_v1.telop_comments_start", None): 400,
+    ("api_v1.telop_comments_pause", None): 409,
+    ("api_v1.telop_comments_resume", None): 409,
     ("api_v1.player_load", 1): 404, ("api_v1.player_load", 2): 404,
     # The walk's kind ("commentary") is no stream org asset nor tournament
     # media, and the image uploads are the contract tests'

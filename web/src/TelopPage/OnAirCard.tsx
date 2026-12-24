@@ -6,11 +6,14 @@ import {onAir, TelopState} from "./types";
 // What is on air now, and taking it off. `offset` is the server's clock minus
 // this one's (a page opened from another computer). `compact`: long texts are
 // cut, for the page's own window, where the card stays above the list.
-export default function OnAirCard({telop, offset, hide, compact}: {
+// `steady`: one height whatever is on air, so that the comments' rows below
+// do not move under a finger when one is shown or its time is up.
+export default function OnAirCard({telop, offset, hide, compact, steady}: {
     telop: TelopState | undefined;
     offset: number;
     hide: () => void;
     compact: boolean;
+    steady: boolean;
 }) {
     const [, tick] = React.useState(0);
     const now = Date.now() + offset;
@@ -30,11 +33,11 @@ export default function OnAirCard({telop, offset, hide, compact}: {
                    Math.ceil((telop.shownAt + telop.seconds * 1000 - now) / 1000))
         : 0;
     const title = i18n.t("telop_on_air_title");
-    const text = {
+    const cut = (lines: number) => ({
         overflowWrap: "anywhere",
-        ...(compact && {display: "-webkit-box", WebkitBoxOrient: "vertical",
-                        WebkitLineClamp: 2, overflow: "hidden"}),
-    };
+        ...((compact || steady) && {display: "-webkit-box", WebkitBoxOrient: "vertical",
+                                    WebkitLineClamp: lines, overflow: "hidden"}),
+    });
 
     return (
         <Card variant="outlined" component="section" aria-label={title}>
@@ -43,26 +46,29 @@ export default function OnAirCard({telop, offset, hide, compact}: {
                     <Typography variant="subtitle1" component="h2">
                         {title}
                     </Typography>
-                    {live && telop ? (
-                        <>
-                            <Typography variant="h6" component="p" sx={text}>
-                                {telop.text}
-                            </Typography>
-                            {telop.subText && (
-                                <Typography variant="body2" sx={text}>
-                                    {telop.subText}
+                    <Stack spacing={steady ? 0 : 1} alignItems="flex-start"
+                           sx={steady ? {height: 92, overflow: "hidden"} : undefined}>
+                        {live && telop ? (
+                            <>
+                                <Typography variant={steady ? "body1" : "h6"} component="p" sx={cut(2)}>
+                                    {telop.text}
                                 </Typography>
-                            )}
+                                {telop.subText && (
+                                    <Typography variant="body2" sx={cut(steady ? 1 : 2)}>
+                                        {telop.subText}
+                                    </Typography>
+                                )}
+                                <Typography variant="body2" color="text.secondary">
+                                    {timed ? i18n.t("telop_remaining", {seconds: remaining})
+                                        : i18n.t("telop_until_hidden")}
+                                </Typography>
+                            </>
+                        ) : (
                             <Typography variant="body2" color="text.secondary">
-                                {timed ? i18n.t("telop_remaining", {seconds: remaining})
-                                    : i18n.t("telop_until_hidden")}
+                                {i18n.t("telop_off_air")}
                             </Typography>
-                        </>
-                    ) : (
-                        <Typography variant="body2" color="text.secondary">
-                            {i18n.t("telop_off_air")}
-                        </Typography>
-                    )}
+                        )}
+                    </Stack>
                     {/* Also offered off air: the state may still say visible. */}
                     <Button variant="contained" color="error" onClick={hide}>
                         {i18n.t("telop_hide")}

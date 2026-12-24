@@ -926,6 +926,12 @@ THREADS_LEFT = {
     # The listing's timer (ADR-009 C.5, P5b): one, daemon, started on the
     # desktop; it only waits and submits the fetch, an executor job.
     ("src/core/PluginListing.py", "PluginListing.Start", "Thread"),
+    # The YouTube comments' reader: one, daemon, there only while a chat is
+    # read (not paused); a job of the executor would hold a lane for hours.
+    ("src/core/TelopComments.py", "TelopComments._Wake", "Thread"),
+    # Its timer: one, daemon, from a comment shown for some seconds until a
+    # little after them; it takes the comment's words out of the state.
+    ("src/core/TelopComments.py", "TelopComments._ClearLater", "Timer"),
     # The updater's QThreads (auto-update is not touched). The asset
     # guide's two (the index fetch, the download) went in ADR-005 S-final
     # SF-3b: core's AssetPackService runs them as TaskExecutor jobs.

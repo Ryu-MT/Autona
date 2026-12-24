@@ -3,6 +3,7 @@ user_data/settings.json
 user_data/local_players.json
 user_data/local_commentators.json
 user_data/telops.json
+user_data/youtube_key.bin
 user_data/layout_options.json
 user_data/tournament_banner.png
 user_data/badword_blacklist.txt

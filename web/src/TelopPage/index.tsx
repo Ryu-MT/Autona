@@ -1,6 +1,6 @@
 import React from "react";
 import {useSelector} from "react-redux";
-import {Box, Button, Card, CardContent, Stack, Typography} from "@mui/material";
+import {Box, Button, Card, CardContent, Stack, Tab, Tabs, Typography} from "@mui/material";
 import {OpenInNew} from "@mui/icons-material";
 import i18n from "../i18n/config";
 import {BACKEND_PORT} from "../env";
@@ -13,6 +13,7 @@ import {
 } from "../PanelShell/requests";
 import {OBS_HOST} from "../CommentaryPage/SideCards";
 import {UrlRow} from "../BoardPage/Cards";
+import CommentsTab from "./CommentsTab";
 import Fields, {Draft, draftBody, EMPTY_DRAFT, validDraft} from "./Fields";
 import ItemList from "./ItemList";
 import OnAirCard from "./OnAirCard";
@@ -23,7 +24,8 @@ import {
 
 // The Telop panel as a React page, /web/telop: free text put on the stream by
 // the overlay layout/telop. What is on air comes from the state (`telop`); the
-// registered ones, which the state does not carry, from GET /api/v1/telop.
+// registered ones, which the state does not carry, from GET /api/v1/telop. The
+// second tab is the YouTube comments' (CommentsTab).
 
 const OVERLAY_PATH = "/layout/telop/index.html";
 
@@ -79,6 +81,7 @@ function TelopContent() {
     const [loads, setLoads] = React.useState(0);
     const [draft, setDraft] = React.useState<Draft>(EMPTY_DRAFT);
     const [registering, setRegistering] = React.useState(false);
+    const [tab, setTab] = React.useState<"telop" | "comments">("telop");
     const serial = useSerialRequests();
     // What is on air has an order of its own: taking it down never waits for
     // the list.
@@ -228,51 +231,68 @@ function TelopContent() {
                 {/* In its own window it stays in reach while the list scrolls. */}
                 <Box sx={windowed ? {position: "sticky", top: 0, zIndex: "appBar",
                                      bgcolor: "background.default"} : undefined}>
-                    <OnAirCard telop={telop} offset={offset} hide={hide} compact={windowed}/>
+                    <OnAirCard telop={telop} offset={offset} hide={hide} compact={windowed}
+                               steady={tab === "comments"}/>
                 </Box>
-                <Card variant="outlined" component="section" aria-label={composeTitle}>
-                    <CardContent>
-                        <Stack spacing={2}>
-                            <Typography variant="subtitle1" component="h2">
-                                {composeTitle}
-                            </Typography>
-                            <Fields draft={draft} change={setDraft}/>
-                            <Stack direction="row" spacing={1}>
-                                <Button variant="contained" disabled={!validDraft(draft)}
-                                        onClick={() => show(draftBody(draft))}>
-                                    {i18n.t("telop_show")}
-                                </Button>
-                                <Button variant="outlined" loading={registering}
-                                        disabled={!validDraft(draft) || status !== "ready"}
-                                        onClick={register}>
-                                    {i18n.t("telop_register")}
-                                </Button>
-                            </Stack>
-                        </Stack>
-                    </CardContent>
-                </Card>
-                {/* The list's "live" mark follows the on-air rule too. */}
-                <LiveItemList
-                    telop={telop} offset={offset}
-                    items={items} status={status} reload={reload}
-                    show={(id) => show({id})} save={save} remove={remove} reorder={reorder}
-                />
-                <StyleCard style={style} send={sendStyle}/>
-                {!windowed && <Card variant="outlined" component="section" aria-label={obsTitle}>
-                    <CardContent>
-                        <Stack spacing={1}>
-                            <Typography variant="subtitle1" component="h2">
-                                {obsTitle}
-                            </Typography>
-                            {[1, 2, 3].map((step) => (
-                                <Typography key={step} variant="body2">
-                                    {`${step}. ${i18n.t(`telop_obs_step_${step}`)}`}
-                                </Typography>
-                            ))}
-                            <UrlRow label={i18n.t("telop_obs_url")} url={url}/>
-                        </Stack>
-                    </CardContent>
-                </Card>}
+                {/* Both stay mounted: what is typed in one is there on coming back. */}
+                <Tabs value={tab} onChange={(_event, next) => setTab(next)} variant="fullWidth">
+                    <Tab value="telop" label={i18n.t("telop_title")}
+                         id="telop-tab-telop" aria-controls="telop-panel-telop"/>
+                    <Tab value="comments" label={i18n.t("telop_tab_comments")} sx={{textTransform: "none"}}
+                         id="telop-tab-comments" aria-controls="telop-panel-comments"/>
+                </Tabs>
+                <div role="tabpanel" id="telop-panel-telop" aria-labelledby="telop-tab-telop"
+                     hidden={tab !== "telop"}>
+                    <Stack spacing={2}>
+                        <Card variant="outlined" component="section" aria-label={composeTitle}>
+                            <CardContent>
+                                <Stack spacing={2}>
+                                    <Typography variant="subtitle1" component="h2">
+                                        {composeTitle}
+                                    </Typography>
+                                    <Fields draft={draft} change={setDraft}/>
+                                    <Stack direction="row" spacing={1}>
+                                        <Button variant="contained" disabled={!validDraft(draft)}
+                                                onClick={() => show(draftBody(draft))}>
+                                            {i18n.t("telop_show")}
+                                        </Button>
+                                        <Button variant="outlined" loading={registering}
+                                                disabled={!validDraft(draft) || status !== "ready"}
+                                                onClick={register}>
+                                            {i18n.t("telop_register")}
+                                        </Button>
+                                    </Stack>
+                                </Stack>
+                            </CardContent>
+                        </Card>
+                        {/* The list's "live" mark follows the on-air rule too. */}
+                        <LiveItemList
+                            telop={telop} offset={offset}
+                            items={items} status={status} reload={reload}
+                            show={(id) => show({id})} save={save} remove={remove} reorder={reorder}
+                        />
+                        <StyleCard style={style} send={sendStyle}/>
+                        {!windowed && <Card variant="outlined" component="section" aria-label={obsTitle}>
+                            <CardContent>
+                                <Stack spacing={1}>
+                                    <Typography variant="subtitle1" component="h2">
+                                        {obsTitle}
+                                    </Typography>
+                                    {[1, 2, 3].map((step) => (
+                                        <Typography key={step} variant="body2">
+                                            {`${step}. ${i18n.t(`telop_obs_step_${step}`)}`}
+                                        </Typography>
+                                    ))}
+                                    <UrlRow label={i18n.t("telop_obs_url")} url={url}/>
+                                </Stack>
+                            </CardContent>
+                        </Card>}
+                    </Stack>
+                </div>
+                <div role="tabpanel" id="telop-panel-comments" aria-labelledby="telop-tab-comments"
+                     hidden={tab !== "comments"}>
+                    <CommentsTab shown={tab === "comments"} onAirSerial={onAirSerial}/>
+                </div>
             </Stack>
         </Box>
     );

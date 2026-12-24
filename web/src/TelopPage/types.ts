@@ -44,7 +44,10 @@ export interface TelopState {
     shownAt: number;
     // Moves when the registered ones change, whoever changed them.
     listRevision: number;
+    // "youtube" while a YouTube comment is shown, in commentStyle.
+    source?: string;
     style?: Partial<TelopStyle>;
+    commentStyle?: Partial<TelopStyle>;
 }
 
 export interface TelopData {

@@ -252,8 +252,8 @@ def test_a_saved_telop_is_shown_shown_again_and_hidden(client, saved, clock):
         "text": "A", "subText": "B", "seconds": 5}))
     before = StateManager.revision
     shown = _ok(client.post(SHOW, json={"id": item["id"]}))
-    assert shown == {**item, "visible": True, "shownAt": START,
-                     "listRevision": 1, "style": schema.TELOP_STYLE_DEFAULTS}
+    assert shown == {**schema.DefaultTelop(), **item, "visible": True,
+                     "shownAt": START, "listRevision": 1}
     assert _state() == shown
     assert StateManager.revision == before + 1
 
@@ -275,8 +275,9 @@ def test_a_typed_telop_is_shown_and_not_saved(client, saved, clock):
     shown = _ok(client.post(SHOW, json={"text": " Typed ", "seconds": 3}))
     assert _state() == shown == {
         "visible": True, "id": "", "text": "Typed", "subText": "",
-        "seconds": 3, "shownAt": START, "listRevision": 0,
-        "style": schema.TELOP_STYLE_DEFAULTS}
+        "seconds": 3, "shownAt": START, "listRevision": 0, "source": "",
+        "style": schema.TELOP_STYLE_DEFAULTS,
+        "commentStyle": schema.TELOP_STYLE_DEFAULTS}
     assert not saved.exists()
 
 
@@ -335,7 +336,7 @@ def test_the_look_is_saved_and_reaches_what_is_on_air(client, saved):
     assert style == {**schema.TELOP_STYLE_DEFAULTS, "position": "top-left",
                      "textColor": "#abcdef"}
     # The rest untouched: not shown anew.
-    assert _state() == {**shown, "style": style}
+    assert _state() == {**shown, "style": style, "commentStyle": style}
     data = _ok(client.get(TELOP))
     assert data["style"] == style and data["items"] == items
 
@@ -371,8 +372,9 @@ def test_a_launch_starts_hidden_in_the_saved_look(client, saved, clock):
 def test_the_catalog_names_every_key():
     default = schema.DefaultTelop()
     assert schema.KEY_CATALOG[schema.TELOP_ROOT] == tuple(
-        key for key in default if key != "style") + tuple(
-        f"style.{key}" for key in default["style"])
+        key for key in default if key not in ("style", "commentStyle")
+    ) + tuple(f"{look}.{key}" for look in ("style", "commentStyle")
+              for key in default["style"])
 
 
 # ── who may ──────────────────────────────────────────────────────────────

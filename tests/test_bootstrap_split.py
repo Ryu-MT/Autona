@@ -282,6 +282,9 @@ def test_bootstrap_core_steps_and_their_order():
         # layer's Initialize; started before the shells' launch seed.
         "MatchLogService()",
         "MatchLogService.instance.Start()",
+        # The YouTube comments: before the shells' web server; nothing is
+        # read, called or started by making it.
+        "TelopComments()",
         "AutonaDesignerService.MigrateLegacyProjects()",
     ]
 

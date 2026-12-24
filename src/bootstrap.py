@@ -853,6 +853,14 @@ def bootstrap_core(headless=False):
         MatchLogService.instance = MatchLogService(hooks=PluginHooks.instance)
         MatchLogService.instance.Start()
 
+    # The YouTube comments the Telop page reads: before the web server (the
+    # shells'), whose requests start it. Nothing is read, called or started
+    # here; its key's path is fixed against the working directory now. Each
+    # shell's close stops it (Shutdown) before the state is last saved.
+    from .core.TelopComments import TelopComments
+    if TelopComments.instance is None:
+        TelopComments.instance = TelopComments()
+
     # ORDER CONSTRAINT: Designer designs saved with a private runtime copy
     # are switched to the stub + shared layout/designer_runtime/ before
     # anything can serve or list them -- the web server and the BOARD

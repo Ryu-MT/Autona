@@ -84,6 +84,7 @@
 | `FORBIDDEN` | 403 | CSRF 対策・`THIS_PC` / `SHELL` の区分・プレビュー用リスナー・フレームの拒否 |
 | `NOT_FOUND` | 404 | 存在しないリソース |
 | `PAYLOAD_TOO_LARGE` | 413 | 本文の上限を超えた。上限を持つのは画像の取り込みとゲームアセットの ZIP（8 GiB）だけで、`Content-Length` が超えていれば本文を読まずに断る。`Content-Length` の無い chunked の本文も、上限を超えて読めた時点で断る |
+| `KEY_UNSUPPORTED` | 409 | YouTube の API キーを暗号化して保存できない（Windows 以外） |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | ファイルはあるが返せない種類（アーカイブの動画のプレビュー不可の形式） |
 | `CONFIRMATION_REQUIRED` | 409 | 破壊的操作で `confirm: true` が無い（§2.11） |
 | `CONFLICT` | 409 | 重い操作が実行中（§2.8）。選手 DB の保存が新しい保存に負けた・ゲームアセットのジョブが走っている、なども |
@@ -264,7 +265,15 @@
 | POST | `/telop/items:reorder` | | `{order: [全 id を 1 回ずつ]}` で並べ替え、一覧を返す |
 | PATCH | `/telop/style` | | 見た目の一部（`position` / `size` / `animation` / `backgroundColor` / `accentColor` / `textColor`。色は `#rrggbb`）を保存し全体を返す。表示中のテロップにもすぐ反映 |
 | POST | `/telop:show` | | テロップを出す。登録済みの `{id}` か、その場の文言 `{text, subText?, seconds?}`（両方は 400）。同じものをもう一度出すと秒数を数え直す |
-| POST | `/telop:hide` | | テロップを消す（本文なし。出ていなければ何もしない） |
+| POST | `/telop:hide` | | テロップを消す（本文なし。出ていなければ何もしない）。YouTube のコメントなら本文と投稿者名も state から消す |
+| GET | `/telop/comments` | PLAYERDB | YouTube コメントの状態と一覧。`{version, changed, status, code, retrying, gap, video: {id, title}, keySet, keySupported, settings, interval, usedUnits, older, candidates, comments}`。`?version=` に前の答えの `version` を付けると、変わっていない間は `changed: false` で `candidates` / `comments` を省く。`status` は `idle` / `starting` / `running` / `paused` / `ended` / `error`、`code` は `error` の理由（`key_missing` / `key_invalid` / `api_disabled` / `quota` / `not_found` / `not_live` / `chat_disabled` / `forbidden` / `request_failed`）か再試行中（`retrying`）の `network`。`gap` は一部のコメントを取得できなかったとき true。`comments` は新しい 300 件（古い順）で、それより古いものがあるとき `older` が true。1 件は `{id, videoId, author, text, publishedAt, afterPause}`。`usedUnits` はこの起動で使った量。state には載らない。下の書き込みは `:show` を除き、一覧を省いた同じ状態を返す |
+| PUT / DELETE | `/telop/comments/key` | | YouTube Data API のキー（`{"key": "…"}`）を保存 / 削除。キーは返さず、ログにも出さない。Windows 以外の保存は 409 `KEY_UNSUPPORTED` |
+| PATCH | `/telop/comments/settings` | | 設定の一部を保存する。`{hours, seconds, style: {same, position, backgroundColor, accentColor, textColor}}`。`hours` は 1〜24（0.5 刻み）、`seconds` は 0〜600（0 は手で消すまで）、`style.same` が true なら通常のテロップと同じ見た目 |
+| POST | `/telop/comments:start` | | `{url}`（YouTube の配信か Studio の URL、または動画の id）のコメントの取得を始める。すぐ返り、結果は GET の `status`。別の配信なら、そのチャットが見つかった時点で一覧が入れ替わる（見つからなければ前の一覧と続きの位置が残る）。YouTube の URL でなければ 400 |
+| POST | `/telop/comments:pause` / `:resume` / `:stop` | | 取得の一時停止 / 再開 / 停止。取得していないときの `:pause` / `:resume` は 409 `NOT_READY` |
+| POST | `/telop/comments:show` | | `{id, withAuthor}` のコメント（一覧か候補にあるもの。無ければ 404）をテロップで出す。答えは state の `telop` |
+| POST | `/telop/comments/candidates` | | `{id}` を候補に追加（既にあれば成功）。100 件を超えると 409 `CONFLICT` |
+| POST | `/telop/comments/candidates:delete` | | `{id}` を候補から外す。無ければ 404 |
 | PATCH | `/commentary/{slot}` | | 実況者の欄（5 人目の表示は 409） |
 | POST | `/commentary/reorder` | | 実況者の並べ替え |
 | POST | `/commentary/{slot}/player` | | 選手 DB から実況者を読み込む |

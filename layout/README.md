@@ -12,7 +12,8 @@ OBS 等のブラウザソースで読み込んで使用します。
 
 アプリの「テロップ」ページ（`/web/telop`）で入力した文言を配信画面に出すオーバーレイです。OBS のブラウザソースに
 `http://127.0.0.1:5107/layout/telop/index.html`（幅 1920・高さ 1080）を登録します。内容と見た目（位置・大きさ・動き・色）は
-state の `telop` を読みます。
+state の `telop` を読みます。`telop.source` が `youtube` のとき（YouTube のコメント）は `telop.style` の代わりに
+`telop.commentStyle` を使い、「YouTube」の文字を小さく添えます。
 
 ### 新しいデザインを作る（BOARD / 実況 / TOP 8。AI に頼んで作る）
 

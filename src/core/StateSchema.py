@@ -815,6 +815,11 @@ def ReadTop8Import() -> dict:
 # ``listRevision`` moves up with each change to the saved texts (from the
 # launch's time, so it does not come back to an old number): the
 # texts are not here, and a page showing them reads them again when it moves.
+# ``source`` is "youtube" while a YouTube comment is shown ("" otherwise) and
+# ``commentStyle`` the look of such a telop, whole: ``style`` itself when the
+# operator chose no other. The comments read, the candidates, the API key and
+# the stream's URL are never here (core/TelopComments.py).
+TELOP_SOURCE_YOUTUBE = "youtube"
 TELOP_STYLE_DEFAULTS = {
     "position": "bottom-center",
     "size": "medium",
@@ -825,15 +830,20 @@ TELOP_STYLE_DEFAULTS = {
 }
 TELOP_KEYS = (
     "visible", "id", "text", "subText", "seconds", "shownAt", "listRevision",
-) + tuple(f"style.{key}" for key in TELOP_STYLE_DEFAULTS)
+    "source",
+) + tuple(f"{look}.{key}" for look in ("style", "commentStyle")
+          for key in TELOP_STYLE_DEFAULTS)
 
 
-def DefaultTelop(style=None) -> dict:
-    """`telop` with nothing shown, in `style` (None: the default look); a
-    fresh dict on every call."""
+def DefaultTelop(style=None, commentStyle=None) -> dict:
+    """`telop` with nothing shown, in `style` (None: the default look) and
+    `commentStyle` (None: `style`); a fresh dict on every call."""
+    style = TELOP_STYLE_DEFAULTS if style is None else style
     return {"visible": False, "id": "", "text": "", "subText": "",
-            "seconds": 0, "shownAt": 0, "listRevision": 0,
-            "style": dict(TELOP_STYLE_DEFAULTS if style is None else style)}
+            "seconds": 0, "shownAt": 0, "listRevision": 0, "source": "",
+            "style": dict(style),
+            "commentStyle": dict(
+                style if commentStyle is None else commentStyle)}
 
 
 # colors.{feature}.* -- only features the operator explicitly set are present,

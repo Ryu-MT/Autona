@@ -156,6 +156,7 @@ paths:
 | `CrewBattleService` | なし | クルーボード（board 3）の書き込み全部（チーム名・色・match バーは `AutonaActions`） |
 | `TournamentInfoService` | `.instance` | `tournamentInfo.*`（`themeColor` / `accentColor` は除く） |
 | `ColorService` / `CommentaryService` / `Top8Service` / `TelopService` | モジュール関数 | 大会・機能別カラー / `commentary.*` / `top8.*` / `telop.*` と `user_data/telops.json` |
+| `TelopComments` | `.instance` | YouTube ライブチャットの取得（専用スレッド 1 本。取得中だけ動く。ほかに、秒数で消えたコメントの文を state から消すタイマー）と候補・API キー。一覧・候補・キー・URL は state にもログにも出さない。配信に出すのは操作されたときの `TelopService.ShowComment` だけ |
 | `GameAssetCatalog` / `GameLoader` | `.instance` | ゲームアセットの正本と `game.*` / スキャンとロード（ジョブ 1 本） |
 | `CountryCatalog` | `.instance` | 国・地域・カスタム国旗・都市→地域表（state は書かない。リーダーはコピーを返す） |
 | `TournamentService` / `TournamentMediaService` | `.instance` | 大会の設定・解除の唯一の経路 / 大会アイコンとバナー |

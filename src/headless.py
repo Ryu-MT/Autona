@@ -181,6 +181,7 @@ class HeadlessShell:
         from .core.StateManager import StateManager
         from .core.StatePersistence import StatePersistence
         from .core.TaskExecutor import TaskExecutor
+        from .core.TelopComments import TelopComments
         logger.info("headless: stopping")
         if self.webserver is not None:
             try:
@@ -227,6 +228,15 @@ class HeadlessShell:
                 PluginRunner.instance.Shutdown(0.0)
         except Exception:
             logger.error(traceback.format_exc())
+        # The YouTube comments: after the server (no request can start or
+        # show one any more), before the flush (one on air leaves the state,
+        # so no viewer's words stay in state.json or ./out). Short: a
+        # request to YouTube under way is not waited for.
+        if TelopComments.instance is not None:
+            try:
+                TelopComments.instance.Shutdown(0.2)
+            except Exception:
+                logger.error(traceback.format_exc())
         # After the server (no request can queue a task any more), before
         # the flush (a task that finishes in time has its writes in it).
         # Short for the same reason as the server's: queued tasks are

@@ -253,13 +253,14 @@ def test_its_place_is_kept_when_the_app_closes(telop, monkeypatch, tmp_path):
     from src import AutonaWindowState
     from src.core import (
         ArchiveJobService, MatchLogService, PluginHooks, PluginJobs,
-        PluginListing, PluginRunner)
+        PluginListing, PluginRunner, TelopComments)
 
     for module, name in (
             (PluginHooks, "PluginHooks"), (PluginListing, "PluginListing"),
             (ArchiveJobService, "ArchiveJobService"),
             (PluginJobs, "PluginJobs"), (PluginRunner, "PluginRunner"),
-            (MatchLogService, "MatchLogService")):
+            (MatchLogService, "MatchLogService"),
+            (TelopComments, "TelopComments")):
         monkeypatch.setattr(getattr(module, name), "instance", None)
     steps = []
     others = set(QApplication.allWindows())     # not this test's

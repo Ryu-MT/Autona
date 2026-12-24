@@ -138,6 +138,7 @@ from .core.ResultService import ResultService
 from .core.StatsService import StatsService
 from .core.StreamService import StreamService
 from .core import TelopService
+from .core.TelopComments import TelopComments
 from .core.ThumbnailService import ThumbnailService
 from .core.TournamentInfoService import TournamentInfoService
 from .core.TournamentMediaService import TournamentMediaService
@@ -750,6 +751,73 @@ def show_telop(data):
 
 def hide_telop():
     return TelopService.Hide()
+
+
+# The YouTube comments (core's TelopComments). Its writes answer its status
+# without the lists: the page reads those when their version moved.
+
+def get_telop_comments(version=None):
+    return TelopComments.instance.Status(version)
+
+
+def _telop_comments_status():
+    data = TelopComments.instance.Status()
+    del data["comments"], data["candidates"], data["changed"]
+    return data
+
+
+def set_telop_comments_key(key):
+    """Save the YouTube API key (TelopComments.SetKey). Never logged."""
+    TelopComments.instance.SetKey(key)
+    return _telop_comments_status()
+
+
+def clear_telop_comments_key():
+    TelopComments.instance.ClearKey()
+    return _telop_comments_status()
+
+
+def update_telop_comments_settings(changes):
+    TelopComments.instance.UpdateSettings(changes)
+    return _telop_comments_status()
+
+
+def start_telop_comments(url):
+    TelopComments.instance.Start(url)
+    return _telop_comments_status()
+
+
+def pause_telop_comments():
+    TelopComments.instance.Pause()
+    return _telop_comments_status()
+
+
+def resume_telop_comments():
+    TelopComments.instance.Resume()
+    return _telop_comments_status()
+
+
+def stop_telop_comments():
+    TelopComments.instance.Stop()
+    return _telop_comments_status()
+
+
+def show_telop_comment(key, withAuthor):
+    """The state's telop, or None for an id in neither list."""
+    return TelopComments.instance.Show(key, withAuthor)
+
+
+def add_telop_candidate(key):
+    """The status, or None for an id the comments do not have."""
+    if not TelopComments.instance.AddCandidate(key):
+        return None
+    return _telop_comments_status()
+
+
+def delete_telop_candidate(key):
+    if not TelopComments.instance.DeleteCandidate(key):
+        return None
+    return _telop_comments_status()
 
 
 # ── the panels' layout selection and colours (ADR-005 S4b) ─────────────

@@ -198,6 +198,10 @@ importlib.import_module("src.core.ArchiveThumbnails")
 # import.
 match_log_service = importlib.import_module(
     "src.core.MatchLogService").MatchLogService
+# The YouTube comments: a singleton created by bootstrap_core(); no key read,
+# no request, no thread on import.
+telop_comments = importlib.import_module(
+    "src.core.TelopComments").TelopComments
 # The plugin contract's types (ADR-009 W0): dataclasses, enums and
 # Protocols only -- nothing made, read or started on import.
 importlib.import_module("src.core.PluginTypes")
@@ -375,6 +379,8 @@ assert archive_worker_installer.instance is None, \
     "import created ArchiveWorkerInstaller.instance"
 assert match_log_service.instance is None, \
     "import created MatchLogService.instance"
+assert telop_comments.instance is None, \
+    "import created TelopComments.instance"
 for module in plugin_parts:
     name = module.__name__.rsplit(".", 1)[1]
     assert getattr(module, name).instance is None, \

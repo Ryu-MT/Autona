@@ -7,12 +7,20 @@ the one shown goes to the state (``telop``, StateSchema.TELOP_ROOT), with
 the look, and ``listRevision``, which moves after each change to the texts so
 that every page showing them reads them again.
 
+A YouTube comment (core/TelopComments.py, which reads them) is shown through
+ShowComment(): ``source`` says so, and ``commentStyle`` is its look. Its
+words are not the operator's to keep: taken down, they leave the state, and
+with it state.json and ./out (Hide, HideComment, Seed). How the comments are
+read and look is saved here too (the file's "comments").
+
 Nothing here takes a telop down when its seconds are over: whoever reads
 the state counts from ``shownAt`` (OnAir). ``visible`` stays True until
-Hide().
+Hide(); a comment's, which TelopComments calls HideComment() for a little
+after its seconds, until then.
 
 Locks: ``_lock`` is the file's, and the state is written with it released.
-``_styleLock`` is UpdateStyle()'s alone, outside both: never taken with
+``_styleLock`` is the looks' writers' alone (UpdateStyle,
+UpdateCommentSettings), outside both: never taken with
 StateManager.lock held.
 
 Module functions, called on any thread; nothing at import.
@@ -41,6 +49,19 @@ _STYLE_CHOICES = {
                  "top-left", "top-center", "top-right"),
     "size": ("small", "medium", "large"),
     "animation": ("slide", "fade", "none"),
+}
+# How the YouTube comments are read and shown. ``hours``: how long the day's
+# quota is to last (TelopComments.Interval); ``seconds`` as a telop's (0:
+# until hidden); ``style``: the comments' own place and colors, used unless
+# ``same``. The size and the animation are always the telop's.
+HOURS_MAX = 24
+COMMENT_STYLE_KEYS = (
+    "position", "backgroundColor", "accentColor", "textColor")
+COMMENT_DEFAULTS = {
+    "hours": 8,
+    "seconds": 10,
+    "style": {"same": True, **{key: schema.TELOP_STYLE_DEFAULTS[key]
+                               for key in COMMENT_STYLE_KEYS}},
 }
 _COLOR = re.compile(r"#[0-9a-fA-F]{6}")
 _lock = threading.Lock()
@@ -100,12 +121,58 @@ def _Style(changes):
     return style
 
 
+def _CommentSettings(changes):
+    """Check and normalise some of the comments' settings."""
+    if not isinstance(changes, dict) or set(changes).difference(
+            COMMENT_DEFAULTS):
+        raise ValueError("invalid comment settings")
+    settings = {}
+    if "hours" in changes:
+        hours = changes["hours"]
+        # type(): a bool is an int. NaN fails the range.
+        if (type(hours) not in (int, float) or not 1 <= hours <= HOURS_MAX
+                or not float(hours * 2).is_integer()):
+            raise ValueError("invalid comment hours")
+        settings["hours"] = int(hours) if hours == int(hours) else hours
+    if "seconds" in changes:
+        seconds = changes["seconds"]
+        if type(seconds) is not int or not 0 <= seconds <= SECONDS_MAX:
+            raise ValueError("invalid comment seconds")
+        settings["seconds"] = seconds
+    if "style" in changes:
+        style = changes["style"]
+        if not isinstance(style, dict) or set(style).difference(
+                COMMENT_DEFAULTS["style"]):
+            raise ValueError("invalid comment style")
+        look = {key: value for key, value in style.items() if key != "same"}
+        settings["style"] = _Style(look)
+        if "same" in style:
+            if type(style["same"]) is not bool:
+                raise ValueError("invalid comment style")
+            settings["style"]["same"] = style["same"]
+    return settings
+
+
+def _MergeComments(settings, changes):
+    return {**settings, **changes,
+            "style": {**settings["style"], **changes.get("style", {})}}
+
+
+def _CommentStyle(style, comments):
+    """The look a comment is shown in, whole."""
+    own = comments["style"]
+    if own["same"]:
+        return dict(style)
+    return {**style, **{key: own[key] for key in COMMENT_STYLE_KEYS}}
+
+
 def _Read():
-    """(style, items by id in their order). Caller holds _lock."""
+    """(style, items by id in their order, comments). Caller holds
+    _lock."""
     try:
         data = json.loads(PATH.read_text(encoding="utf-8"))
         if not isinstance(data, dict) or set(data).difference(
-                ("style", "items")):
+                ("style", "items", "comments")):
             raise ValueError
         style = {**schema.TELOP_STYLE_DEFAULTS, **_Style(data.get("style", {}))}
         rows = data.get("items", [])
@@ -118,22 +185,29 @@ def _Read():
             if not isinstance(key, str) or not key or key in items:
                 raise ValueError
             items[key] = {"id": key, **content}
-        return style, items
+        comments = _MergeComments(
+            COMMENT_DEFAULTS, _CommentSettings(data.get("comments", {})))
+        return style, items, comments
     except FileNotFoundError:
-        return dict(schema.TELOP_STYLE_DEFAULTS), {}
+        return (dict(schema.TELOP_STYLE_DEFAULTS), {},
+                copy.deepcopy(COMMENT_DEFAULTS))
     except ValueError:
         raise OSError("invalid telop file") from None
 
 
-def _Write(style, items):
+def _Write(style, items, comments):
+    data = {"style": style, "items": list(items.values())}
+    # Left out while it is the default: the file stays one that a version
+    # without the comments reads.
+    if comments != COMMENT_DEFAULTS:
+        data["comments"] = comments
     PATH.parent.mkdir(parents=True, exist_ok=True)
     temp = tempfile.NamedTemporaryFile(
         mode="w", encoding="utf-8", dir=PATH.parent, prefix="telops.",
         suffix=".tmp", delete=False)
     try:
         with temp:
-            json.dump({"style": style, "items": list(items.values())}, temp,
-                      ensure_ascii=False, indent=2)
+            json.dump(data, temp, ensure_ascii=False, indent=2)
             temp.flush()
             os.fsync(temp.fileno())
         os.replace(temp.name, PATH)
@@ -155,7 +229,7 @@ def _ListChanged():
 def Load():
     """{"items": [...], "style": {...}} as saved."""
     with _lock:
-        style, items = _Read()
+        style, items, _comments = _Read()
     return {"items": list(items.values()), "style": style}
 
 
@@ -167,7 +241,7 @@ def Save(data):
     if "id" in data and (not isinstance(key, str) or not key):
         raise ValueError("invalid telop id")
     with _lock:
-        style, items = _Read()
+        style, items, comments = _Read()
         if key is None:
             if len(items) >= MAX_ITEMS:
                 raise TooManyItems
@@ -175,17 +249,17 @@ def Save(data):
         elif key not in items:
             return None
         items[key] = {"id": key, **content}
-        _Write(style, items)
+        _Write(style, items, comments)
     _ListChanged()
     return list(items.values())
 
 
 def Delete(key):
     with _lock:
-        style, items = _Read()
+        style, items, comments = _Read()
         if items.pop(key, None) is None:
             return None
-        _Write(style, items)
+        _Write(style, items, comments)
     _ListChanged()
     return list(items.values())
 
@@ -196,11 +270,11 @@ def Reorder(order):
             or not all(isinstance(key, str) for key in order)):
         raise ValueError("invalid telop order")
     with _lock:
-        style, items = _Read()
+        style, items, comments = _Read()
         if sorted(order) != sorted(items):
             raise ValueError("invalid telop order")
         items = {key: items[key] for key in order}
-        _Write(style, items)
+        _Write(style, items, comments)
     _ListChanged()
     return list(items.values())
 
@@ -212,11 +286,36 @@ def UpdateStyle(changes):
     # Of two at once, the state ends with the look the file ends with.
     with _styleLock:
         with _lock:
-            style, items = _Read()
+            style, items, comments = _Read()
             style = {**style, **changes}
-            _Write(style, items)
-        StateManager.SetIfChanged(f"{schema.TELOP_ROOT}.style", dict(style))
+            _Write(style, items, comments)
+        with StateManager.SaveBlock():
+            StateManager.SetIfChanged(
+                f"{schema.TELOP_ROOT}.style", dict(style))
+            StateManager.SetIfChanged(f"{schema.TELOP_ROOT}.commentStyle",
+                                      _CommentStyle(style, comments))
     return style
+
+
+def CommentSettings():
+    """The comments' settings as saved (COMMENT_DEFAULTS' shape)."""
+    with _lock:
+        _style, _items, comments = _Read()
+    return comments
+
+
+def UpdateCommentSettings(changes):
+    """Save some of the comments' settings and publish their look, a
+    comment on air included. The whole settings."""
+    changes = _CommentSettings(changes)
+    with _styleLock:
+        with _lock:
+            style, items, comments = _Read()
+            comments = _MergeComments(comments, changes)
+            _Write(style, items, comments)
+        StateManager.SetIfChanged(f"{schema.TELOP_ROOT}.commentStyle",
+                                  _CommentStyle(style, comments))
+    return comments
 
 
 # ── on air ───────────────────────────────────────────────────────────────
@@ -252,12 +351,26 @@ def Show(data):
         if len(data) != 1 or not isinstance(key, str) or not key:
             raise ValueError("invalid telop id")
         with _lock:
-            _style, items = _Read()
+            _style, items, _comments = _Read()
         if key not in items:
             return None
         content = items[key]
     else:
         content = {"id": "", **_Content(data)}
+    return _Publish({**content, "source": ""})
+
+
+def ShowComment(text, author, seconds):
+    """Put a YouTube comment on air; `author` "" shows no name. The
+    state's ``telop``. TelopComments calls it for the operator's press
+    only."""
+    return _Publish({
+        "id": "", **_Content({"text": text, "subText": author,
+                              "seconds": seconds}),
+        "source": schema.TELOP_SOURCE_YOUTUBE})
+
+
+def _Publish(content):
     with StateManager.lock:
         previous = Current()
         shownAt = Now()
@@ -269,13 +382,25 @@ def Show(data):
 
 
 def Hide():
-    """Take the telop off air; its text stays. The state's ``telop``."""
+    """Take the telop off air; its text stays, a comment's does not. The
+    state's ``telop``."""
     with StateManager.lock:
         current = Current()
         if current["visible"]:
-            StateManager.Set(schema.TELOP_ROOT, {
-                **current, "visible": False, "shownAt": 0})
+            hidden = {**current, "visible": False, "shownAt": 0}
+            if current["source"]:
+                hidden.update(text="", subText="", source="")
+            StateManager.Set(schema.TELOP_ROOT, hidden)
         return Current()
+
+
+def HideComment(shownAt=None):
+    """Hide() if what the state holds is a comment -- the one shown at
+    `shownAt`, when given -- its seconds over or not."""
+    with StateManager.lock:
+        current = Current()
+        if current["source"] and shownAt in (None, current["shownAt"]):
+            Hide()
 
 
 def Seed():
@@ -287,11 +412,13 @@ def Seed():
     be read does not stop the launch: the default look.
     """
     try:
-        style = Load()["style"]
+        with _lock:
+            style, _items, comments = _Read()
+        commentStyle = _CommentStyle(style, comments)
     except OSError:
         logger.warning("The telop file could not be read: default look used.")
-        style = None
+        style = commentStyle = None
     # From the clock, not 0: a page kept open over a restart must not find the
     # number it had before.
     StateManager.SetIfChanged(schema.TELOP_ROOT, {
-        **schema.DefaultTelop(style), "listRevision": Now()})
+        **schema.DefaultTelop(style, commentStyle), "listRevision": Now()})

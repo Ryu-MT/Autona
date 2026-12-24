@@ -657,7 +657,10 @@ def _record_the_flush(monkeypatch, order):
     from src.core.PluginRunner import PluginRunner
     from src.core.StateManager import StateManager
     from src.core.StatePersistence import StatePersistence
+    from src.core.TelopComments import TelopComments
     monkeypatch.setattr(MatchLogService, "instance", _FakeMatchLog(order))
+    monkeypatch.setattr(TelopComments, "instance",
+                        _FakePluginPart(order, "telop comments"))
     monkeypatch.setattr(PluginJobs, "instance",
                         _FakePluginPart(order, "plugin runs"))
     monkeypatch.setattr(PluginRunner, "instance",
@@ -692,7 +695,9 @@ def test_the_shutdown_writes_first_and_removes_the_console_handler_last(
     # both, which can still publish a change it records (ADR-006 A2). The
     # plugin runs after the server and before the tasks, their runner
     # last of them (ADR-009 E.2).
+    # The YouTube comments go before the flush too: one on air is not saved.
     assert order == ["server", ("plugin runs", 2.0), ("plugin runner", 0.0),
+                     ("telop comments", 0.2),
                      ("tasks", 1.0), ("match log", 1.0), "out",
                      "state.json", ("handler removed", False)]
     assert shell.stopped.is_set()
@@ -711,6 +716,7 @@ def test_a_shutdown_before_the_web_server_was_made_still_writes(monkeypatch):
     shell.Shutdown()
 
     assert order == [("plugin runs", 2.0), ("plugin runner", 0.0),
+                     ("telop comments", 0.2),
                      ("tasks", 1.0), ("match log", 1.0), "out", "state.json"]
     assert shell.stopped.is_set()
 

@@ -1,5 +1,6 @@
 /* telop — 1920x1080 transparent overlay for an OBS browser source.
-   The colors are written by index.js from the state's telop.style. */
+   The colors are written by index.js from the state's telop.style, or its
+   telop.commentStyle for a YouTube comment. */
 :root {
   --telop-background: #1a2440;
   --telop-accent: #e8b923;
@@ -67,3 +68,10 @@ html, body {
   text-overflow: ellipsis;
 }
 .telop_sub:empty { display: none; }
+
+.telop_source {
+  font-size: 0.45em;
+  line-height: 1.5;
+  opacity: 0.85;
+}
+.telop_source:empty { display: none; }

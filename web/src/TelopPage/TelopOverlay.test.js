@@ -155,6 +155,66 @@ test("a telop over while the connection was lost is not shown on reconnecting", 
     }
 });
 
+test("a comment has its own look and says YouTube; the next telop has neither", async () => {
+    const style = {position: "bottom-center", accentColor: "#111111", animation: "slide"};
+    const commentStyle = {position: "top-left", accentColor: "#222222", animation: "slide"};
+    const look = () => [
+        document.querySelector(".telop").className,
+        document.documentElement.style.getPropertyValue("--telop-accent"),
+        document.querySelector(".telop_source").textContent, onScreen()];
+    const comment = show("<i>gg</i>", {source: "youtube", subText: "Ann", style, commentStyle});
+    await overlay.update(comment);
+    finishAll();
+    const asComment = ["telop top-left medium", "#222222", "YouTube", "<i>gg</i>"];
+    expect(look()).toEqual(asComment);
+    expect(document.querySelector(".telop_box i")).toBeNull();
+
+    // The one leaving keeps its look until it is gone, then the next enters.
+    await overlay.update(show("Typed", {source: "", style, commentStyle,
+                                        shownAt: comment.shownAt + 1}));
+    expect(tweens).toHaveLength(1);
+    expect(look()).toEqual(asComment);
+    finishAll();
+    expect(look()).toEqual(["telop bottom-center medium", "#111111", "", "Typed"]);
+
+    // Taken down, a comment's words leave the state: the one leaving still
+    // says them, in its look.
+    await overlay.update({...comment, shownAt: comment.shownAt + 2});
+    finishAll();
+    await overlay.update({...HIDE, text: "", source: "", style, commentStyle});
+    expect(look()).toEqual(asComment);
+    finishAll();
+    expect(onScreen()).toBeNull();
+});
+
+test("a comment's words leave the state without cutting its exit short", async () => {
+    const comment = show("gg", {source: "youtube", seconds: 10});
+    const cleared = {...HIDE, text: "", source: ""};
+    await overlay.update(HIDE);
+    await overlay.update(comment);
+    finishAll();
+    // Its seconds are over: it is leaving when the state is cleared.
+    jest.advanceTimersByTime(10000);
+    expect(tweens).toHaveLength(1);
+    await overlay.update(cleared);
+    expect(tweens).toHaveLength(1);
+    expect(onScreen()).toBe("gg");
+    finishAll();
+    expect(onScreen()).toBeNull();
+    // And once it has gone, nothing more moves.
+    await overlay.update(cleared);
+    expect(tweens).toHaveLength(0);
+});
+
+test("a change of the comments' look applies to the one on screen", async () => {
+    const comment = show("gg", {source: "youtube", commentStyle: {textColor: "#111111"}});
+    await overlay.update(comment);
+    finishAll();
+    await overlay.update({...comment, commentStyle: {textColor: "#222222"}});
+    expect(tweens).toHaveLength(0);
+    expect(document.documentElement.style.getPropertyValue("--telop-text")).toBe("#222222");
+});
+
 test("a state without a telop shows nothing", async () => {
     await overlay.update(undefined);
     finishAll();

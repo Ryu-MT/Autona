@@ -875,6 +875,18 @@ class Window(QMainWindow):
             logger.opt(exception=True).error(
                 "Error stopping the plugin runner on shutdown")
 
+        # The YouTube comments: after the web server (no request can start or
+        # show one any more). One on air leaves the state before its last
+        # save, so no viewer's words stay in state.json or ./out. Short: a
+        # request to YouTube under way is not waited for.
+        try:
+            from .core.TelopComments import TelopComments
+            if TelopComments.instance is not None:
+                TelopComments.instance.Shutdown(0.2)
+        except Exception:
+            logger.opt(exception=True).error(
+                "Error stopping the YouTube comments on shutdown")
+
         # The background tasks (ADR-005 S3f): after the web server, so no
         # request can queue one any more; before the interpreter's exit join
         # flushes ./out and user_data/state.json, so a task that finishes in

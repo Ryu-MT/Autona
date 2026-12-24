@@ -5,6 +5,7 @@ LoadEverything().then(() => {
   const box = document.querySelector(".telop_box");
   const textElement = document.querySelector(".telop_text");
   const subElement = document.querySelector(".telop_sub");
+  const sourceElement = document.querySelector(".telop_source");
 
   // The first choice of each is the default for a broken value.
   const POSITIONS = ["bottom-center", "bottom-left", "bottom-right",
@@ -61,6 +62,7 @@ LoadEverything().then(() => {
   function applyContent(content) {
     textElement.textContent = content.text;
     subElement.textContent = content.subText;
+    sourceElement.textContent = content.youtube ? "YouTube" : "";
   }
 
   // The state of a telop that is off screen, per animation.
@@ -171,7 +173,12 @@ LoadEverything().then(() => {
     watchConnection();
     const late = catchingUp;
     if (!watchedSocket || watchedSocket.connected) catchingUp = false;
-    if (telop && telop.style) style = readStyle(telop.style);
+    // A YouTube comment has a look of its own. It comes with the telop it is
+    // for, and is on the element only from enter(): what is leaving keeps its.
+    const youtube = Boolean(telop && telop.source === "youtube");
+    const look = youtube && telop.commentStyle ? telop.commentStyle
+      : telop && telop.style;
+    if (look) style = readStyle(look);
 
     const visible = Boolean(telop && telop.visible &&
       typeof telop.text === "string" && telop.text);
@@ -186,6 +193,7 @@ LoadEverything().then(() => {
       shownAt: telop.shownAt,
       text: telop.text,
       subText: typeof telop.subText === "string" ? telop.subText : "",
+      youtube,
     };
     if (current && current.content.shownAt === content.shownAt) {
       current.content = content;
