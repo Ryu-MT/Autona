@@ -1059,7 +1059,7 @@ describe("the review screen", () => {
         fireEvent.click(screen.getByRole("button", {
             name: i18n.t("archive_timeline_set")}));
         expect(heads()).toBeGreaterThan(0);
-        // The video plays on past the set (1000 s; the set is 90-210 s).
+        // A paused seek outside the set is allowed while adjusting the cut.
         Object.defineProperty(video, "currentTime", {configurable: true,
                                                      writable: true,
                                                      value: 1000});
@@ -1512,6 +1512,53 @@ describe("the review screen", () => {
         expect(screen.getByTestId("archive-save-state").textContent).toBe("");
     });
 
+    test("a newly picked set snaps to edited IN and playback stops at edited OUT", async () => {
+        installJob(SETS, {
+            ["/api/v1/archive/jobs/" + ID + "/review"]: () => Promise.resolve(
+                {data: {review: {format: 1, sets: {1: {start: 92.5, end: 206.25}}}}}),
+        });
+        const review = await open(2);
+        const video = screen.getByTestId("archive-video");
+        fireEvent.click(timelineSet(1));
+        expect(video.currentTime).toBe(92.5);
+        expect(play).not.toHaveBeenCalled();
+        fireEvent.play(video);
+        at(video, 160);
+        fireEvent.pause(video);
+        fireEvent.play(video);
+        expect(video.currentTime).toBe(160);
+        pause.mockClear();
+        at(video, 206.24);
+        fireEvent.timeUpdate(video);
+        expect(pause).not.toHaveBeenCalled();
+        at(video, 206.4);
+        fireEvent.timeUpdate(video);
+        expect(pause).toHaveBeenCalledTimes(1);
+        expect(video.currentTime).toBe(206.25);
+        fireEvent.keyDown(review, {key: " "});
+        expect(video.currentTime).toBe(92.5);
+        expect(play).toHaveBeenCalledTimes(1);
+        at(video, 206.25);
+        fireEvent.play(video);
+        expect(video.currentTime).toBe(92.5);
+        expect(puts()).toEqual([]);
+    });
+
+    test("the stop follows selection and OUT changes during playback", async () => {
+        const review = await open(1);
+        const video = screen.getByTestId("archive-video");
+        fireEvent.play(video);
+        pause.mockClear();
+        fireEvent.keyDown(review, {key: "ArrowDown"});
+        expect(video.currentTime).toBe(290);
+        fireEvent.timeUpdate(video);
+        expect(pause).not.toHaveBeenCalled();
+        at(video, 350);
+        fireEvent.keyDown(review, {key: "o"});
+        expect(pause).toHaveBeenCalledTimes(1);
+        expect(video.currentTime).toBe(350);
+    });
+
     test("confirming keeps analysis' automatic OUT without running a manual scan", async () => {
         installJob(SETS, {
             [`/api/v1/archive/jobs/${ID}/review`]: () => Promise.resolve(
@@ -1535,6 +1582,16 @@ describe("the review screen", () => {
                                                210, 218, expect.anything());
             click("archive_tail_listen");
             expect(screen.getByTestId("archive-video").currentTime).toBeCloseTo(208.35);
+            const video = screen.getByTestId("archive-video");
+            fireEvent.play(video);
+            pause.mockClear();
+            at(video, 210.5);
+            fireEvent.timeUpdate(video);
+            expect(pause).not.toHaveBeenCalled();
+            at(video, 211.4);
+            fireEvent.timeUpdate(video);
+            expect(pause).toHaveBeenCalledTimes(1);
+            expect(video.currentTime).toBeCloseTo(211.35);
             expect(puts()).toEqual([]);
             click("archive_tail_apply");
             await saved();
@@ -2407,6 +2464,18 @@ describe("the review screen", () => {
             expect(link.getAttribute("href")).toBe(watch(290));
             expect(link.getAttribute("target")).toBe("_blank");
             expect(link.getAttribute("rel")).toBe("noreferrer");
+        });
+
+        test("the embedded player pauses at the selected OUT", async () => {
+            render(<ArchivePage/>);
+            const review = await screen.findByTestId("archive-review");
+            const {commands, say} = await ready();
+            fireEvent.keyDown(review, {key: "ArrowDown"});
+            fireEvent.keyDown(review, {key: " "});
+            say({event: "infoDelivery", info: {currentTime: 209.9, playerState: PLAYING}});
+            say({event: "infoDelivery", info: {currentTime: 210.1}});
+            expect(commands().slice(-2)).toEqual([["pauseVideo"], ["seekTo", 210, true]]);
+            expect(timecode()).toMatch(/^0:03:30/);
         });
 
         test("a set picked before the player is ready is where it starts",

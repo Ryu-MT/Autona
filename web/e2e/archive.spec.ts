@@ -239,11 +239,13 @@ test("a finished job shows its preview, timeline and details", async ({page, req
     await expect(page.getByTestId("archive-set-2")).toHaveAttribute("aria-current", "true");
     await expect(details).toContainText("name mismatch");
 
-    // A click on the timeline picks the set under it and seeks there.
+    // A different set snaps to IN. In the selected set a click seeks.
     const lane = page.getByTestId("archive-timeline-sets");
     const box = (await lane.boundingBox())!;
     await page.mouse.click(box.x + box.width * 0.2, box.y + box.height / 2);
     await expect(page.getByTestId("archive-set-1")).toHaveAttribute("aria-current", "true");
+    await expect(page.getByTestId("archive-timecode")).toHaveText(/^0:01:00/);
+    await page.mouse.click(box.x + box.width * 0.2, box.y + box.height / 2);
     // 20% of 10:00, give or take a pixel.
     await expect(page.getByTestId("archive-timecode")).toHaveText(/^0:0(1:5\d|2:0\d)/);
     // The set view zooms the timeline to the selected set.

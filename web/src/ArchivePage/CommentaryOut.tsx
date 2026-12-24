@@ -9,7 +9,7 @@ export default function CommentaryOut({jobId, row, sets, onApply, onListen}: {
     row: SetRow;
     sets: SetsJson;
     onApply: (time: number) => void;
-    onListen: (time: number) => void;
+    onListen: (time: number, until: number) => void;
 }) {
     const [status, setStatus] = React.useState<"idle" | "busy" | "none" | "failed" | number>("idle");
     const scan = React.useRef<AbortController | null>(null);
@@ -56,7 +56,8 @@ export default function CommentaryOut({jobId, row, sets, onApply, onListen}: {
             </Typography>
             {suggested !== null ? (
                 <Stack direction="row" spacing={1}>
-                    <Button size="small" onClick={() => onListen(Math.max(row.start, suggested - 3))}>
+                    <Button size="small" onClick={() => onListen(Math.max(row.start, suggested - 3),
+                                                                suggested)}>
                         {i18n.t("archive_tail_listen")}
                     </Button>
                     <Button size="small" variant="outlined" onClick={() => onApply(suggested)}>
