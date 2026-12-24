@@ -128,7 +128,7 @@ import {
     withResult,
     withSkin,
 } from "./archiveReview";
-import Preview from "./Preview";
+import Preview, {useSetPlayback} from "./Preview";
 import {proposals, readTags} from "./archiveNames";
 import Timeline from "./Timeline";
 import Templates, {TemplateLine} from "./Templates";
@@ -628,7 +628,7 @@ function Field({label, children}: {label: string; children: React.ReactNode}) {
 interface DetailEdits {
     jobId: string;
     onOut: (time: number) => void;
-    onListen: (time: number) => void;
+    onListen: (time: number, until: number) => void;
     onEdge: (edge: "start" | "end") => void;
     onResetRange: () => void;
     onAssign: (result: SetResult | null) => void;
@@ -1306,6 +1306,7 @@ function SetsView({job, sets, setNo, onSetNo, readOnly, shell, onAct, templates,
     const rows = filterSets(shown.sets, filter) as ReviewedRow[];
     // A removed set is not selected (nor edited).
     const row = shown.sets.find((r) => r.no === setNo) ?? null;
+    const playback = useSetPlayback(row, playerRef, setTime, playing, setPlaying);
     const original = row === null ? null
         : sets.sets.find((r) => r.no === setNo) ?? null;
     const videoEnd = typeof sets.duration === "number"
@@ -1465,6 +1466,7 @@ function SetsView({job, sets, setNo, onSetNo, readOnly, shell, onAct, templates,
     }, [setNo, filter]);
 
     const seek = (t: number) => {
+        playback.sample.current = null;
         try {
             playerRef.current?.seek(t);
         } catch {
@@ -1472,8 +1474,8 @@ function SetsView({job, sets, setNo, onSetNo, readOnly, shell, onAct, templates,
         }
         setTime(t);
     };
-    // Pick set `no` and play from `at` (its start by default) -> the set
-    // picked, or null. A set the filter hides (picked on the timeline) shows
+    // Selecting a different set lands on its edited IN. Another click in
+    // that set seeks precisely. A set the filter hides (picked on the timeline) shows
     // all the sets again, so the list shows what is selected.
     const choose = (no: number | null, at?: number): number | null => {
         const next = shown.sets.find((r) => r.no === no);
@@ -1484,7 +1486,7 @@ function SetsView({job, sets, setNo, onSetNo, readOnly, shell, onAct, templates,
             setFilter("all");
         }
         onSetNo(next.no);
-        seek(at ?? next.start);
+        seek(next.no === setNo && at !== undefined ? at : next.start);
         return next.no;
     };
     const togglePlay = () => {
@@ -1494,6 +1496,10 @@ function SetsView({job, sets, setNo, onSetNo, readOnly, shell, onAct, templates,
         }
         try {
             if (player.paused()) {
+                const t = player.currentTime();
+                if (row && t !== null && (t < row.start || t >= row.end)) {
+                    seek(row.start);
+                }
                 player.play();
             } else {
                 player.pause();
@@ -1733,8 +1739,9 @@ function SetsView({job, sets, setNo, onSetNo, readOnly, shell, onAct, templates,
     const edit: DetailEdits | undefined = editable ? {
         jobId: job.id,
         onOut: (t) => setEdge("end", t),
-        onListen: (t) => {
+        onListen: (t, until) => {
             seek(t);
+            playback.sample.current = until;
             playerRef.current?.play();
         },
         onEdge: (edge) => setEdge(edge, position()),
@@ -1798,8 +1805,8 @@ function SetsView({job, sets, setNo, onSetNo, readOnly, shell, onAct, templates,
                          onTogglePlay={togglePlay}
                          onPrevious={() => choose(stepSet(rows, setNo, -1))}
                          onNext={() => choose(stepSet(rows, setNo, 1))}
-                         onTime={setTime} onDuration={setDuration}
-                         onPlaying={setPlaying}/>
+                         onTime={playback.onTime} onDuration={setDuration}
+                         onPlaying={playback.onPlaying}/>
                 <Box sx={{overflowY: "auto", minHeight: 0, borderLeft: "1px solid",
                           borderColor: "divider"}}>
                     <SetDetails row={row} original={original} sets={shown}
