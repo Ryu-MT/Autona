@@ -1542,7 +1542,7 @@
     "archive_search_empty": "No matching sets",
     "archive_detail_set_in": "IN here (I)",
     "archive_detail_set_out": "OUT here (O)",
-    "archive_detail_reset_range": "Reset",
+    "archive_detail_reset_range": "Reset range",
     "archive_tail_scan": "Find a pause",
     "archive_tail_busy": "Checking audio…",
     "archive_tail_extend": "OUT +{{seconds}}s",

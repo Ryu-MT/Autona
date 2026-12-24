@@ -130,6 +130,17 @@ test("I / O set IN / OUT and Enter confirms (ADR-006 A4)", () => {
     expect(keyAction({key: "ArrowDown", repeat: true}, "other")).toBe("nextSet");
 });
 
+test("history keys leave typing, composing and held keys alone", () => {
+    expect(keyAction({key: "z", ctrlKey: true}, "other")).toBe("undo");
+    expect(keyAction({key: "y", ctrlKey: true}, "control")).toBe("redo");
+    expect(keyAction({key: "Z", metaKey: true, shiftKey: true}, "other")).toBe("redo");
+    expect(keyAction({key: "z", ctrlKey: true}, "text")).toBeNull();
+    for (const extra of [{repeat: true}, {isComposing: true}, {altKey: true},
+                         {defaultPrevented: true}]) {
+        expect(keyAction({key: "z", ctrlKey: true, ...extra}, "other")).toBeNull();
+    }
+});
+
 test("Delete removes the selected set, once a press, not with Shift", () => {
     expect(keyAction({key: "Delete"}, "other")).toBe("remove");
     // With the focus on a button or a summary, the set is left alone.

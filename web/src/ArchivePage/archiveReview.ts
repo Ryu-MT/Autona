@@ -39,6 +39,62 @@ export interface Review {
 
 export const EMPTY_REVIEW: Review = {format: 1, sets: {}};
 
+// A review edit changes one set. Snapshots share all untouched entries and
+// include locally dismissed suggestions, which are not part of the PUT.
+interface Snapshot {
+    review: Review;
+    dismissed: ReadonlySet<number>;
+}
+
+interface Checkpoint extends Snapshot {
+    no: number;
+}
+
+export interface ReviewHistory extends Snapshot {
+    undo: Checkpoint[];
+    redo: Checkpoint[];
+    gesture?: object;
+}
+
+export function startHistory(review: Review): ReviewHistory {
+    return {review, dismissed: new Set(), undo: [], redo: []};
+}
+
+function checkpoint({review, dismissed}: Snapshot, no: number): Checkpoint {
+    return {review, dismissed, no};
+}
+
+const HISTORY_LIMIT = 10;
+
+export function recordEdit(current: ReviewHistory, no: number, review: Review,
+                           {dismiss, gesture}: {dismiss?: boolean; gesture?: object} = {}): ReviewHistory {
+    const dismissed = dismiss && !current.dismissed.has(no)
+        ? new Set(current.dismissed).add(no) : current.dismissed;
+    if (canonical(review.sets[no]) === canonical(current.review.sets[no])) {
+        if (dismissed === current.dismissed) {
+            return current;
+        }
+        review = current.review;
+    }
+    // All pointer moves of one handle drag share the same gesture.
+    const undo = gesture && gesture === current.gesture ? current.undo
+        : [...current.undo, checkpoint(current, no)].slice(-HISTORY_LIMIT);
+    return {review, dismissed, gesture, undo, redo: []};
+}
+
+export function stepHistory(current: ReviewHistory, direction: "undo" | "redo"):
+    ReviewHistory {
+    const stack = current[direction];
+    const target = stack[stack.length - 1];
+    if (!target) {
+        return current;
+    }
+    const opposite = direction === "undo" ? "redo" : "undo";
+    return {...current, review: target.review, dismissed: target.dismissed, gesture: undefined,
+            [direction]: stack.slice(0, -1),
+            [opposite]: [...current[opposite], checkpoint(current, target.no)]};
+}
+
 // vodsplit export.MIN_CLIP: the worker refuses a shorter range (and so does
 // the server, before it).
 export const MIN_CLIP = 1;

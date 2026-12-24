@@ -5,6 +5,7 @@ import {
     Autocomplete,
     Box,
     Button,
+    ButtonGroup,
     Chip,
     FormControl,
     FormControlLabel,
@@ -26,6 +27,8 @@ import {
     Typography,
 } from "@mui/material";
 import FolderOpen from "@mui/icons-material/FolderOpen";
+import Redo from "@mui/icons-material/Redo";
+import Undo from "@mui/icons-material/Undo";
 import i18n from "../i18n/config";
 import {BASE_URL} from "../env";
 import {ReduxState} from "../redux/store";
@@ -97,6 +100,7 @@ import {
 import {
     EMPTY_REVIEW,
     Review,
+    ReviewHistory,
     ReviewSaver,
     ReviewedRow,
     SaveState,
@@ -109,10 +113,13 @@ import {
     keptRows,
     nextUnconfirmed,
     readReview,
+    recordEdit,
     removedRows,
     reviewedRows,
     resultTitle,
     sameResult,
+    startHistory,
+    stepHistory,
     withConfirmed,
     withEdge,
     withRangeReset,
@@ -987,6 +994,7 @@ function ThumbsState({thumbs, closed, onClose}: {
 // (A6); by the analysis' template, the sets split again with results
 // (ReanalyzePanel, opened under it).
 function ExportBar({jobId, shell, exported, total, confirmed, canExport, readOnly, starting,
+                    onUndo, onRedo,
                     save, reviewError, onExport, onChapters, onCancel, templates, event,
                     analysisTemplate, onTemplates, thumbs, onThumbs,
                     hasResults, cached, onReanalyze}: {
@@ -997,6 +1005,8 @@ function ExportBar({jobId, shell, exported, total, confirmed, canExport, readOnl
     total: number;
     confirmed: number;
     canExport: boolean;
+    onUndo?: () => void;
+    onRedo?: () => void;
     readOnly: boolean;
     starting: boolean;
     save: SaveState;
@@ -1049,6 +1059,20 @@ function ExportBar({jobId, shell, exported, total, confirmed, canExport, readOnl
                     borderColor: "divider"}}>
             <Stack direction="row" spacing={1.5} alignItems="center"
                    sx={{flexWrap: "wrap"}}>
+                {!readOnly ? (
+                    <ButtonGroup size="small" variant="outlined">
+                        <Button startIcon={<Undo/>} disabled={!onUndo}
+                                title={i18n.t("undo") + " (Ctrl+Z)"}
+                                onClick={onUndo}>
+                            {i18n.t("undo")}
+                        </Button>
+                        <Button startIcon={<Redo/>} disabled={!onRedo}
+                                title={i18n.t("redo") + " (Ctrl+Y / Ctrl+Shift+Z)"}
+                                onClick={onRedo}>
+                            {i18n.t("redo")}
+                        </Button>
+                    </ButtonGroup>
+                ) : null}
                 <Chip size="small" data-testid="archive-confirmed-count"
                       label={i18n.t("archive_export_count",
                                     {confirmed, total})}/>
@@ -1230,7 +1254,9 @@ function SetsView({job, sets, setNo, onSetNo, readOnly, shell, onAct, templates,
     const [time, setTime] = React.useState(0);
     const [duration, setDuration] = React.useState(0);
     const [playing, setPlaying] = React.useState(false);
-    const [review, setReview] = React.useState<Review | null>(null);
+    const [history, setHistory] = React.useState<ReviewHistory | null>(null);
+    const review = history?.review ?? null;
+    const dismissed = history?.dismissed;
     const [reviewError, setReviewError] = React.useState("");
     const [save, setSave] = React.useState<SaveState>({status: "idle"});
     const [starting, setStarting] = React.useState(false);
@@ -1246,10 +1272,8 @@ function SetsView({job, sets, setNo, onSetNo, readOnly, shell, onAct, templates,
     const editable = !readOnly && done && review !== null;
 
     const [matches, setMatches] = React.useState(new Map<number, SetResult>());
-    const [dismissed, setDismissed] = React.useState(new Set<number>());
     React.useEffect(() => {
         let live = true;
-        setDismissed(new Set());
         setMatches(new Map());
         if (done && !readOnly && sets.unused_sets?.length) {
             readTags(sets).catch(() => new Map<string, string[]>()).then((readings) => {
@@ -1268,7 +1292,7 @@ function SetsView({job, sets, setNo, onSetNo, readOnly, shell, onAct, templates,
             for (const r of reviewed) {
                 const result = matches.get(r.no);
                 if (result && !r.removed && !r.confirmed && !r.set && !r.setEdited
-                    && !dismissed.has(r.no) && !held.has(canonical(result))) {
+                    && !dismissed?.has(r.no) && !held.has(canonical(result))) {
                     r.set = result;
                     r.title = resultTitle(result);
                     r.proposed = true;
@@ -1328,7 +1352,7 @@ function SetsView({job, sets, setNo, onSetNo, readOnly, shell, onAct, templates,
                     getData<{review: unknown}>(path).then((data) => {
                         // Not over an edit made since (it is being saved).
                         if (live && made.idle()) {
-                            setReview(readReview(data.review));
+                            setHistory(startHistory(readReview(data.review)));
                         }
                     }, () => undefined);
                 }
@@ -1349,7 +1373,7 @@ function SetsView({job, sets, setNo, onSetNo, readOnly, shell, onAct, templates,
         };
     }, [job.id]);
     React.useEffect(() => {
-        setReview(null);
+        setHistory(null);
         setReviewError("");
         if (!done) {
             return undefined;
@@ -1359,7 +1383,7 @@ function SetsView({job, sets, setNo, onSetNo, readOnly, shell, onAct, templates,
         // After the saves the job's last view left going.
         (pendingSaves.get(job.id) ?? Promise.resolve()).then(
             () => getData<{review: unknown}>(path)).then(
-            (data) => live && setReview(readReview(data.review)),
+            (data) => live && setHistory(startHistory(readReview(data.review))),
             (e) => live && setReviewError(messageOf(e)));
         return () => {
             live = false;
@@ -1383,7 +1407,12 @@ function SetsView({job, sets, setNo, onSetNo, readOnly, shell, onAct, templates,
                 const data = await getData<{review: unknown}>(
                     `${BASE}/jobs/${encodeURIComponent(job.id)}/review`);
                 if (live && saver.current?.idle()) {
-                    setReview(readReview(data.review));
+                    // A focus change alone keeps undo/redo. A different
+                    // review starts its own history in this window.
+                    const fresh = readReview(data.review);
+                    if (canonical(fresh.sets) !== canonical(review?.sets)) {
+                        setHistory(startHistory(fresh));
+                    }
                 }
             } catch {
                 // A background refresh must not discard the visible review.
@@ -1476,15 +1505,47 @@ function SetsView({job, sets, setNo, onSetNo, readOnly, shell, onAct, templates,
 
     // A change of the selected set's review (or `set`'s): shown now, saved
     // soon.
+    const applyHistory = (next: ReviewHistory) => {
+        setHistory(next);
+        if (next.review !== review) {
+            saver.current?.push(next.review);
+        }
+    };
     const change = (make: (current: Review, set: SetRow) => Review,
-                    set: SetRow | null = original) => {
-        if (!editable || review === null || set === null) {
+                    set: SetRow | null = original,
+                    options?: {dismiss?: boolean; gesture?: object}) => {
+        if (!editable || !history || set === null) {
             return null;
         }
-        const next = make(review, set);
-        setReview(next);
-        saver.current?.push(next);
-        return next;
+        const next = recordEdit(history, set.no, make(history.review, set), options);
+        applyHistory(next);
+        return next.review;
+    };
+    const step = (direction: "undo" | "redo") => {
+        if (!editable || !history || !history[direction].length) {
+            return;
+        }
+        const stack = history[direction];
+        const no = stack[stack.length - 1].no;
+        const next = stepHistory(history, direction);
+        applyHistory(next);
+        // Confirmation and removal can advance to another set. Reveal
+        // the edited one again, including an undo of the last removal.
+        const restored = reviewedRows(sets.sets, next.review).find((r) => r.no === no);
+        if (restored?.removed) {
+            if (setNo === no) {
+                choose(setAfterRemoving(rows, no));
+            }
+        } else if (restored) {
+            if (!filterSets([restored], filter).length) {
+                setFilter("all");
+            }
+            if (setNo !== no || !row) {
+                onSetNo(no);
+                seek(restored.start);
+            }
+        }
+        root.current?.focus({preventScroll: true});
     };
     // The position the preview is at: the player's own time when it has one.
     const position = () => {
@@ -1497,8 +1558,9 @@ function SetsView({job, sets, setNo, onSetNo, readOnly, shell, onAct, templates,
         return typeof current === "number" && Number.isFinite(current)
             ? current : time;
     };
-    const setEdge = (edge: "start" | "end", t: number) => {
-        change((current, set) => withEdge(current, set, edge, t, videoEnd));
+    const setEdge = (edge: "start" | "end", t: number, gesture?: object) => {
+        change((current, set) => withEdge(current, set, edge, t, videoEnd),
+               original, {gesture});
     };
     const acceptProposal = (current: Review, set: SetRow) =>
         row?.proposed && row.set ? withResult(current, set, row.set) : current;
@@ -1628,6 +1690,13 @@ function SetsView({job, sets, setNo, onSetNo, readOnly, shell, onAct, templates,
         if (action === null) {
             return;
         }
+        if (action === "undo" || action === "redo") {
+            if (editable && history?.[action].length) {
+                event.preventDefault();
+                step(action);
+            }
+            return;
+        }
         const editing = action === "setIn" || action === "setOut"
             || action === "confirm" || action === "remove";
         // The review's keys only where it can be edited, on a selected set:
@@ -1670,12 +1739,8 @@ function SetsView({job, sets, setNo, onSetNo, readOnly, shell, onAct, templates,
         },
         onEdge: (edge) => setEdge(edge, position()),
         onResetRange: () => change(withRangeReset),
-        onAssign: (result) => change((current, set) => {
-            if (!result) {
-                setDismissed((old) => new Set(old).add(set.no));
-            }
-            return withResult(current, set, result);
-        }),
+        onAssign: (result) => change((current, set) => withResult(current, set, result),
+                                     original, {dismiss: !result}),
         onConfirm: confirm,
         onRemove: remove,
         onSkin: (side, codename, skin) => change((current, set) =>
@@ -1693,6 +1758,8 @@ function SetsView({job, sets, setNo, onSetNo, readOnly, shell, onAct, templates,
                 <ExportBar jobId={job.id} shell={shell} exported={job.export ?? null} total={shown.sets.length}
                            confirmed={confirmedCount(shown.sets)}
                            canExport={editable} readOnly={readOnly}
+                           onUndo={editable && history?.undo.length ? () => step("undo") : undefined}
+                           onRedo={editable && history?.redo.length ? () => step("redo") : undefined}
                            starting={starting} save={save}
                            reviewError={reviewError}
                            onExport={() => afterSaving("export")}

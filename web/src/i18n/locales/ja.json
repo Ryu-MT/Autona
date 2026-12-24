@@ -1538,7 +1538,7 @@
     "archive_search_empty": "該当する試合がありません",
     "archive_detail_set_in": "ここを IN に (I)",
     "archive_detail_set_out": "ここを OUT に (O)",
-    "archive_detail_reset_range": "元に戻す",
+    "archive_detail_reset_range": "検出範囲に戻す",
     "archive_tail_scan": "解説の切れ目を探す",
     "archive_tail_busy": "音声を確認中…",
     "archive_tail_extend": "OUT を +{{seconds}}秒",

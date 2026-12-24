@@ -11,10 +11,13 @@ import {
     pointerTime,
     rangeFits,
     readReview,
+    recordEdit,
     removedRows,
     reviewedRow,
     reviewedRows,
     sameResult,
+    startHistory,
+    stepHistory,
     withConfirmed,
     withEdge,
     withEntry,
@@ -43,6 +46,44 @@ const SETS = {
     unused_sets: [UNUSED, {...KAPPA}],
 };
 const [ONE, TWO, THREE] = SETS.sets;
+
+test("only the last ten changes undo, and a real edit branches from there", () => {
+    let history = startHistory(EMPTY_REVIEW);
+    const change = (start) => recordEdit(history, 1, withEntry(history.review, ONE, {start}));
+    for (let i = 1; i <= 11; i++) {
+        history = change(120 + i);
+    }
+    for (let i = 10; i >= 1; i--) {
+        history = stepHistory(history, "undo");
+        expect(history.review.sets[1].start).toBe(120 + i);
+    }
+    expect(stepHistory(history, "undo")).toBe(history);
+    expect(change(121)).toBe(history);
+    for (let i = 2; i <= 11; i++) {
+        history = stepHistory(history, "redo");
+        expect(history.review.sets[1].start).toBe(120 + i);
+    }
+    history = stepHistory(history, "undo");
+    history = change(150);
+    expect(stepHistory(history, "redo")).toBe(history);
+});
+
+test("one continuous drag is one step, as is dismissing a suggestion", () => {
+    let history = startHistory(EMPTY_REVIEW);
+    const gesture = {};
+    for (let i = 1; i <= 20; i++) {
+        history = recordEdit(history, 1, withEntry(history.review, ONE, {end: 720 + i}),
+                             {gesture});
+    }
+    history = recordEdit(history, 2, history.review, {dismiss: true});
+    expect(history.dismissed.has(2)).toBe(true);
+    history = stepHistory(history, "undo");
+    expect(history.dismissed.has(2)).toBe(false);
+    expect(history.review.sets[1].end).toBe(740);
+    history = stepHistory(history, "undo");
+    expect(history.review).toBe(EMPTY_REVIEW);
+    expect(stepHistory(history, "redo").review.sets[1].end).toBe(740);
+});
 
 test("an entry keeps only what differs from the worker's", () => {
     let review = withEntry(EMPTY_REVIEW, ONE, {start: 120, end: 700,

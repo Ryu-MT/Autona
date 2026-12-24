@@ -105,7 +105,7 @@ export default function Timeline({sets, rows, selected, view, onView, time,
     onPick: (no: number, t: number) => void;
     // Move the selected set's IN ("start") / OUT to a time; absent where the
     // review cannot be edited (no handles).
-    onEdge?: (edge: Edge, t: number) => void;
+    onEdge?: (edge: Edge, t: number, gesture: object) => void;
     range: Range;
 }) {
     const [playersOpen, setPlayersOpen] = React.useState(false);
@@ -157,7 +157,7 @@ export default function Timeline({sets, rows, selected, view, onView, time,
         const current = dragRef.current;
         if (current && onEdge) {
             onEdge(current.edge, pointerTime(event.clientX, current.left,
-                                             current.width, current.range));
+                                             current.width, current.range), current);
         }
     };
     // A drag ends without moving the edge where its end was not heard: the
