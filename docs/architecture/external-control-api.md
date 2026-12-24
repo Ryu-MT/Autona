@@ -258,7 +258,7 @@
 | GET | `/commentary/roster` | PLAYERDB | PC に保存した実況・解説者の一覧。配信状態と独立 |
 | PUT | `/commentary/roster` | | 1 人分を保存し一覧を返す。`{id?, name, team, twitter, role, icon, note}`。新規は id なし、更新は一覧の id を指定。該当なしは 404。名前は必須で、`name` の代わりに `nameJa`・`nameEn` の片方または両方と `preferred`（`ja` または `en`、省略時は日本語名があれば `ja`）も指定できる。優先する名前は空にできない。返却時の `name` は名簿の優先表記。従来の `name` のみで更新するともう一方の表記は維持し、2 枠形式では両方の表記を置換する |
 | POST | `/commentary/roster:delete` | | `{id, confirm: true}` で名簿から 1 人を削除し一覧を返す。配信スロットは維持 |
-| GET | `/telop` | PLAYERDB | 登録済みのテロップと見た目・配信中の内容（`{items, style, current, onAir, now}`）。`current` は state の `telop`、`onAir` は秒数を過ぎていれば false、`now` はサーバーの時刻（epoch ミリ秒） |
+| GET | `/telop` | PLAYERDB | 登録済みのテロップと見た目・配信中の内容（`{items, style, current, onAir, now}`）。`current` は state の `telop`、`onAir` は秒数を過ぎていれば false、`current.listRevision` は登録の一覧が変わるたびに増える（起動の時刻から始まり、前の起動の値には戻らない。state の `telop.listRevision` が変わったら読み直す）、`now` はサーバーの時刻（epoch ミリ秒） |
 | PUT | `/telop/items` | | テロップを 1 件保存し一覧を返す。`{id?, text, subText?, seconds?}`。新規は id なし、更新は id を指定し、省いた欄は既定に戻る。該当なしは 404、100 件を超える追加は 409 `CONFLICT`。`text` は必須で、`text`・`subText` は 1 行 200 字まで、`seconds` は 0〜600 の整数（0 は手で消すまで） |
 | POST | `/telop/items:delete` | | `{id, confirm: true}` で 1 件を削除し一覧を返す。配信中の表示は変わらない |
 | POST | `/telop/items:reorder` | | `{order: [全 id を 1 回ずつ]}` で並べ替え、一覧を返す |

@@ -42,6 +42,8 @@ export interface TelopState {
     subText: string;
     seconds: number;
     shownAt: number;
+    // Moves when the registered ones change, whoever changed them.
+    listRevision: number;
     style?: Partial<TelopStyle>;
 }
 

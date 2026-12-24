@@ -15,6 +15,9 @@ the new key, and removed: the index through LEGACY_SIDEBAR_PANELS, the
 sidebar's items at that version, a table that never changes with the
 navigation.
 
+The telop's window (AutonaTelopWindow) keeps its place and size beside them,
+under TELOP_GEOMETRY_KEY; not whether it was open.
+
 Plain functions over the settings object handed in (the window's QSettings,
 or anything with value / setValue / remove / contains): importing this
 creates nothing and needs no Qt (pitfalls #1).
@@ -42,6 +45,7 @@ DEFAULT_PANEL = "setup"
 
 LAST_PANEL_KEY = "lastPanel"
 NAV_COLLAPSED_KEY = "navCollapsed"
+TELOP_GEOMETRY_KEY = "telopWindowGeometry"
 
 # The Qt sidebar's keys at its last layout version (Window.STATE_VERSION 22),
 # read once by RestorePanel / RestoreNavCollapsed.

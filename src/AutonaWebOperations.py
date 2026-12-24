@@ -719,9 +719,10 @@ def apply_caster_player(slot, data):
 
 def get_telop():
     """What is saved and what is on air, as one answer: `now` is this
-    server's clock, the one `current`'s shownAt was read from."""
-    saved = TelopService.Load()
+    server's clock, the one `current`'s shownAt was read from. `current` is
+    read first: `items` are then at least as new as its listRevision."""
     current = TelopService.Current()
+    saved = TelopService.Load()
     now = TelopService.Now()
     return {**saved, "current": current,
             "onAir": TelopService.OnAir(current, now), "now": now}

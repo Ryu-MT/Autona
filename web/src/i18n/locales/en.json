@@ -770,6 +770,7 @@
     "effects_format_crew": "This URL is for the \"Crew\" format (board 3: it ends in ?scoreboardNumber=3). Switch to \"1v1\" and the URL changes.",
     "effects_format_team": "This URL is for the \"Team\" format (board 2: it ends in ?scoreboardNumber=2). Switch to \"1v1\" and the URL changes.",
     "telop_title": "Telop",
+    "telop_open_window": "Open in a separate window",
     "telop_on_air_title": "On air",
     "telop_off_air": "No telop is shown.",
     "telop_remaining": "{{seconds}} s left",

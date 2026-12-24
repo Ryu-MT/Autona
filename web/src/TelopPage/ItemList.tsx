@@ -110,9 +110,9 @@ export default function ItemList(
                                 const named = (key: string) => `${i18n.t(key)}: ${item.text}`;
                                 return (
                                     <Stack key={item.id} component="li" direction="row"
-                                           alignItems="center" spacing={1}
+                                           alignItems="center" flexWrap="wrap"
                                            aria-current={live || undefined}
-                                           sx={{p: 1, borderBottom: 1, borderColor: "divider",
+                                           sx={{p: 1, gap: 1, borderBottom: 1, borderColor: "divider",
                                                 bgcolor: live ? "action.selected" : undefined}}>
                                         <Button variant="contained" size="small"
                                                 sx={{flexShrink: 0}}
@@ -120,7 +120,8 @@ export default function ItemList(
                                                 onClick={() => show(item.id)}>
                                             {i18n.t("telop_show")}
                                         </Button>
-                                        <Box sx={{flex: 1, minWidth: 0, overflowWrap: "anywhere"}}>
+                                        <Box sx={{flex: "1 1 120px", minWidth: 0,
+                                                  overflowWrap: "anywhere"}}>
                                             <Typography variant="body1">{item.text}</Typography>
                                             {item.subText && (
                                                 <Typography variant="body2">{item.subText}</Typography>
@@ -135,7 +136,7 @@ export default function ItemList(
                                             <Chip size="small" color="error"
                                                   label={i18n.t("telop_live")}/>
                                         )}
-                                        <Stack direction="row" flexShrink={0}>
+                                        <Stack direction="row" flexShrink={0} ml="auto">
                                             <IconButton size="small" aria-label={named("telop_edit")}
                                                         onClick={() => open({id: item.id, draft: {
                                                             text: item.text, subText: item.subText,

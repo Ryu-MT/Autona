@@ -79,6 +79,7 @@ a = Analysis(
         'src.AutonaWebPanelHost',
         'src.AutonaWebPageLifecycle',
         'src.AutonaDesignerWindow',
+        'src.AutonaTelopWindow',
         'src.AutonaOffscreenRenderer',
         'src.AutonaWindowState',
         'src.thumbnail',

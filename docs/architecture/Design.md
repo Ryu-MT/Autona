@@ -71,7 +71,7 @@ Autona は格闘ゲーム大会の配信支援ツール。利用シーンは 2 �
 
 | ルール | 内容 |
 |------|------|
-| **R-Shell-1** | 新しい UI は React のページとして作る。Qt Widgets は `Window`・共有ビューのホスト・Designer の窓・Updater のダイアログ・起動スプラッシュと、ネイティブのダイアログだけ（許可リスト `tests/test_web_panel_host.py` の `QT_WIDGET_CLASSES`）。 |
+| **R-Shell-1** | 新しい UI は React のページとして作る。Qt Widgets は `Window`・共有ビューのホスト・Designer の窓・テロップの窓・Updater のダイアログ・起動スプラッシュと、ネイティブのダイアログだけ（許可リスト `tests/test_web_panel_host.py` の `QT_WIDGET_CLASSES`）。 |
 | **R-Shell-2** | Qt のウィジェットは state を書かない。書き込みは `AutonaActions` か core のドメインサービスを通す（§3.2.2）。 |
 | **R-Shell-3** | Qt のオブジェクトが state の通知を受けるときは `StateManagerBridge.instance` の同名シグナルに `connect` する。observer を直接 `subscribe` しない（破棄済みのウィジェットが書き続ける）。 |
 | **R-Shell-4** | `QSpinBox.valueChanged` 等のシグナルの中から `QMessageBox.exec()` や `processEvents()` を呼ばない。レイアウト解決後の処理は `QTimer.singleShot(0)` で defer する（`.claude/rules/agent-pitfalls.md` #9）。 |
@@ -174,7 +174,7 @@ Autona は格闘ゲーム大会の配信支援ツール。利用シーンは 2 �
 | `top8_import` | Top 8 の取り込みの進み具合（`status` / `error`（`fetch_failed` / `no_bracket` / `no_top8` / `failed`）/ `revision`） | `Top8Service` | 起動で idle |
 | `commentary.{1..12}` | 実況者 12 スロット固定 | `CommentaryService`（形は `CommentaryModel`） | ○ |
 | `commentary_display` | 一覧の人数、名簿から呼び出す名前の優先表記、全員共通のミュート項目 | `CommentaryDisplay` | 起動時に同梱プラグイン `taguyan.commentary` の設定から復元 |
-| `telop` | 配信に出すテロップ（`visible` / `id` / `text` / `subText` / `seconds` / `shownAt` / `style`）。`seconds` を過ぎても `visible` は true のままで、読む側が `shownAt` から数える | `TelopService` | 起動で非表示（`style` は保存済みの見た目） |
+| `telop` | 配信に出すテロップ（`visible` / `id` / `text` / `subText` / `seconds` / `shownAt` / `listRevision` / `style`）。`seconds` を過ぎても `visible` は true のままで、読む側が `shownAt` から数える。登録の一覧は state に載らず、変わるたびに `listRevision` が増えるので、一覧を出しているページはそれを見て読み直す | `TelopService` | 起動で非表示・`listRevision` は起動の時刻（ミリ秒）から始まる（`style` は保存済みの見た目） |
 | `analysis` / `set_selection` | 試合一覧・セット選択の取得の進み具合 | `AnalysisService`・`SetSelectionService` | 起動で idle |
 | `display_options` | 表示トグル | `AutonaActions` | ○ |
 | `provider_videogame` ほか | provider 由来 | `AutonaTournamentDataProvider`（`src/core` 外で state を書く唯一の例外） | |
@@ -282,6 +282,7 @@ held のボードは「反映」を押すまで配信自体が保留されるの
 | アーカイブ切り抜き | 作業フォルダ（`archive.work_dir`）の `<job_id>/job.json` ほか / `./user_data/archive_templates/` / `./user_data/match_log/YYYYMMDD.jsonl` | `core/ArchiveJobService`・`ArchiveTemplates`・`MatchLogService`（state には載せない） |
 | ウィンドウ位置 | QSettings（Windows レジストリ） | `Window` |
 | 開いていたページ・サイドバーの折りたたみ | QSettings の `lastPanel`（ページの名前）/ `navCollapsed` | `src/AutonaWindowState.py`（Qt 非依存の純関数） |
+| テロップの別ウィンドウの位置と大きさ（開いていたかは覚えない） | QSettings の `telopWindowGeometry` | `src/AutonaTelopWindow.py` |
 | OBS テンプレートの設定 | `./layout/settings.json`（グローバル）・`./layout/{template}/settings.json`（ローカル） | レイアウトの実行時 |
 
 `out/program_state.json` は永続化ではなく**出力**（OBS の file:// ポーリングと外部の契約。場所・形式・`timestamp` / `revision`・書き込み順は不変）。
@@ -328,7 +329,7 @@ held のボードは「反映」を押すまで配信自体が保留されるの
 | `scoreboard` | Scoreboard | スコア入力・選手編集・match バー・反映・X 投稿・セット選択 / 配信台のダイアログ。形式は 1v1 / チーム / クルー | `AutonaActions`・`PlayerService`・`CrewBattleService`・`SetFollowService` |
 | `board` | Board | 配信用スコアボードのデザイン選択・OBS 用 URL の案内（対戦形式に連動。Team / Crew はボード番号つき） | `LayoutCatalog` |
 | `effects` | Effects | 勝者ポップアップの OBS 用 URL の案内（対戦形式に連動）。ファイルのパスは出さない | （読むだけ。対戦形式は `GET /battle-format`） |
-| `telop` | Telop | テロップの登録・表示 / 非表示・その場の入力・見た目、OBS 用 URL の案内 | `TelopService` |
+| `telop` | Telop | テロップの登録・表示 / 非表示・その場の入力・見た目、OBS 用 URL の案内。「別ウィンドウで開く」は `/web/telop?window=1` をデスクトップでは `AutonaTelopWindow`、ブラウザではポップアップで開く | `TelopService` |
 | `thumbnail` | Thumbnail Settings | 試合サムネイルの設定・プレビュー・作成 | `ThumbnailService` |
 | `result` | Result Settings | 大会リザルトの行・レイアウト・プレビュー・作成・X 投稿 | `ResultService` |
 | `top8` | Top 8 Display Settings | Top 8 の選手・スコア・Start.gg 取り込み・デザイン選択 | `Top8Service` |

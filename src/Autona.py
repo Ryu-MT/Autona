@@ -387,6 +387,8 @@ class Window(QMainWindow):
         AutonaUpdater.instance.SetParent(self)
 
         self.qtSettings = QSettings("taguyan", "Autona")
+        # The telop's window keeps its place there too (AutonaTelopWindow).
+        host.SetWindowSettings(self.qtSettings)
 
         if self.qtSettings.value("geometry"):
             self.restoreGeometry(self.qtSettings.value("geometry"))
@@ -955,6 +957,7 @@ class Window(QMainWindow):
         self._alwaysOnTop = on
         self.setWindowFlag(Qt.WindowStaysOnTopHint, on)
         self.show()
+        self._webPanelHost.KeepTelopInFront()
         self._webPanelHost.PublishShellState()
 
     def IsAlwaysOnTop(self):

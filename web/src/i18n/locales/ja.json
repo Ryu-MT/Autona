@@ -770,6 +770,7 @@
     "effects_format_crew": "対戦形式が「Crew」のときの URL です（ボード 3。末尾に ?scoreboardNumber=3 が付きます）。「1v1」に切り替えると URL も変わります。",
     "effects_format_team": "対戦形式が「Team」のときの URL です（ボード 2。末尾に ?scoreboardNumber=2 が付きます）。「1v1」に切り替えると URL も変わります。",
     "telop_title": "テロップ",
+    "telop_open_window": "別ウィンドウで開く",
     "telop_on_air_title": "配信中",
     "telop_off_air": "テロップは表示していません。",
     "telop_remaining": "残り {{seconds}} 秒",

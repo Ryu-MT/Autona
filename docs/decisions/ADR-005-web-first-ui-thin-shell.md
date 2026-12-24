@@ -71,7 +71,7 @@ legacy REST / Socket.IO は告知どおり v2.0 で削除する。
 ### S-final の完了（2026-11-16）
 
 - **Qt Widgets のパネルは 0**。Window は共有ビュー（`AutonaWebPanelHost`）1 枚だけを中央に持ち、ナビ・ヘッダー・フッター・全ページは React の AppShell（`/web/app/<panel>`）。`QStackedWidget`・サイドバー・メニュー・ステータスバー・ガイド類や入力用の `QDialog` は無い
-- **残る Qt**: Window、共有ビューのホスト、Designer の窓（`AutonaDesignerWindow`）、Updater のダイアログ、ネイティブのダイアログ（LAN の初回確認・ポート競合・起動失敗・フォルダ選択）、Win32 ホットキー・タイトルバー色。QtCore のアダプタとヘッドレスは core 側。許可リストは AST の pin（`tests/test_web_panel_host.py`）
+- **残る Qt**: Window、共有ビューのホスト、Designer の窓（`AutonaDesignerWindow`）、テロップの窓（`AutonaTelopWindow`。2026-12-25 追加。スコアボードの操作と同時に見せるため、ネイティブの窓が要る。中身は React のページ）、Updater のダイアログ、ネイティブのダイアログ（LAN の初回確認・ポート競合・起動失敗・フォルダ選択）、Win32 ホットキー・タイトルバー色。QtCore のアダプタとヘッドレスは core 側。許可リストは AST の pin（`tests/test_web_panel_host.py`）
 - **core への統合**: ゲームのローダーは両シェル共通の core `GameLoader`（`run_sync` をやめ、ローダーのスレッドで最後まで走る）。フッターの進捗は core の `StatusService`。アプリ UI の文言は i18next が唯一の正本で、Qt の `.ts` はネイティブのダイアログと Updater の分だけ
 - **配布物の削減（SF-9）**: 未使用の Qt モジュール（QML 一式・debug の pak・Qt の翻訳・en / ja 以外の WebEngine locale・Git 由来の OpenSSL の DLL）を外し、`_internal` 571 → 344.4 MiB、zip 282.7 → 216.9 MiB（実測）。D4 の構造（onedir・zip・更新ヘルパー）は変えていない。リリース時は Runbook 手順 9（旧版からの自動更新 E2E）で確かめる
 - 段ごとの内容・PR・残るリスクは末尾の「結果」節（全文はコミット d4311f81 の台帳）
@@ -138,7 +138,7 @@ legacy REST / Socket.IO は告知どおり v2.0 で削除する。
 
 ### 最終的な構成
 
-- Qt Widgets のパネルは 0。残る Qt は Window・共有ビューのホスト（`AutonaWebPanelHost`）・Designer の窓・Updater のダイアログ・ネイティブのダイアログ（LAN の初回確認・ポート競合・起動失敗・フォルダ選択）・Win32 ホットキーとタイトルバー色。許可リストは AST の pin（`tests/test_web_panel_host.py`）
+- Qt Widgets のパネルは 0。残る Qt は Window・共有ビューのホスト（`AutonaWebPanelHost`）・Designer の窓・テロップの窓・Updater のダイアログ・ネイティブのダイアログ（LAN の初回確認・ポート競合・起動失敗・フォルダ選択）・Win32 ホットキーとタイトルバー色。許可リストは AST の pin（`tests/test_web_panel_host.py`）
 - core は Qt を import しない（`tests/test_core_qt_free.py`）。生成順は `src/bootstrap.py`（`bootstrap_core()` / `bootstrap_gui()`）が正本。ヘッドレスは `bootstrap_core()` で止まる
 - 外部契約（D4）は追加のみ: `/api/v1` は 132 本（S-final 時点。`tests/test_webserver_routes.py` の台帳が正本）、Socket.IO に `status` / `games_changed` を追加、onedir・zip 構造・更新ヘルパーは不変
 - 配布物: `_internal` 571 → 344.4 MiB、zip 282.7 → 216.9 MiB（SF-9。未使用の Qt モジュール・QML・debug の pak・en / ja 以外の WebEngine locale・OpenSSL の DLL を外した）

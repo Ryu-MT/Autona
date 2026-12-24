@@ -4,11 +4,13 @@ import i18n from "../i18n/config";
 import {onAir, TelopState} from "./types";
 
 // What is on air now, and taking it off. `offset` is the server's clock minus
-// this one's (a page opened from another computer).
-export default function OnAirCard({telop, offset, hide}: {
+// this one's (a page opened from another computer). `compact`: long texts are
+// cut, for the page's own window, where the card stays above the list.
+export default function OnAirCard({telop, offset, hide, compact}: {
     telop: TelopState | undefined;
     offset: number;
     hide: () => void;
+    compact: boolean;
 }) {
     const [, tick] = React.useState(0);
     const now = Date.now() + offset;
@@ -28,6 +30,11 @@ export default function OnAirCard({telop, offset, hide}: {
                    Math.ceil((telop.shownAt + telop.seconds * 1000 - now) / 1000))
         : 0;
     const title = i18n.t("telop_on_air_title");
+    const text = {
+        overflowWrap: "anywhere",
+        ...(compact && {display: "-webkit-box", WebkitBoxOrient: "vertical",
+                        WebkitLineClamp: 2, overflow: "hidden"}),
+    };
 
     return (
         <Card variant="outlined" component="section" aria-label={title}>
@@ -38,12 +45,11 @@ export default function OnAirCard({telop, offset, hide}: {
                     </Typography>
                     {live && telop ? (
                         <>
-                            <Typography variant="h6" component="p"
-                                        sx={{overflowWrap: "anywhere"}}>
+                            <Typography variant="h6" component="p" sx={text}>
                                 {telop.text}
                             </Typography>
                             {telop.subText && (
-                                <Typography variant="body2" sx={{overflowWrap: "anywhere"}}>
+                                <Typography variant="body2" sx={text}>
                                     {telop.subText}
                                 </Typography>
                             )}

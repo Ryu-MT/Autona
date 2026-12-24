@@ -812,6 +812,9 @@ def ReadTop8Import() -> dict:
 # seconds it stays (0: until it is taken down), when it was shown (epoch
 # milliseconds, 0 while it is not) and the look. ``visible`` stays True after
 # the seconds are over: a reader counts them from ``shownAt``.
+# ``listRevision`` moves up with each change to the saved texts (from the
+# launch's time, so it does not come back to an old number): the
+# texts are not here, and a page showing them reads them again when it moves.
 TELOP_STYLE_DEFAULTS = {
     "position": "bottom-center",
     "size": "medium",
@@ -821,7 +824,7 @@ TELOP_STYLE_DEFAULTS = {
     "textColor": "#ffffff",
 }
 TELOP_KEYS = (
-    "visible", "id", "text", "subText", "seconds", "shownAt",
+    "visible", "id", "text", "subText", "seconds", "shownAt", "listRevision",
 ) + tuple(f"style.{key}" for key in TELOP_STYLE_DEFAULTS)
 
 
@@ -829,7 +832,7 @@ def DefaultTelop(style=None) -> dict:
     """`telop` with nothing shown, in `style` (None: the default look); a
     fresh dict on every call."""
     return {"visible": False, "id": "", "text": "", "subText": "",
-            "seconds": 0, "shownAt": 0,
+            "seconds": 0, "shownAt": 0, "listRevision": 0,
             "style": dict(TELOP_STYLE_DEFAULTS if style is None else style)}
 
 

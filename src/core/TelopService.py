@@ -4,7 +4,8 @@ The texts and the look are this PC's (user_data/telops.json), read and
 written whole under one lock, as the caster roster (CommentaryRoster): an
 unreadable file is never replaced. The texts there are unpublished; only
 the one shown goes to the state (``telop``, StateSchema.TELOP_ROOT), with
-the look.
+the look, and ``listRevision``, which moves after each change to the texts so
+that every page showing them reads them again.
 
 Nothing here takes a telop down when its seconds are over: whoever reads
 the state counts from ``shownAt`` (OnAir). ``visible`` stays True until
@@ -143,6 +144,14 @@ def _Write(style, items):
 # ── the saved texts ──────────────────────────────────────────────────────
 # None of these changes what is on air.
 
+def _ListChanged():
+    """Move ``listRevision``: after the file is written, so whoever sees the
+    new one reads the new texts. Not with _lock held."""
+    with StateManager.lock:
+        StateManager.Set(f"{schema.TELOP_ROOT}.listRevision",
+                         Current()["listRevision"] + 1)
+
+
 def Load():
     """{"items": [...], "style": {...}} as saved."""
     with _lock:
@@ -167,7 +176,8 @@ def Save(data):
             return None
         items[key] = {"id": key, **content}
         _Write(style, items)
-        return list(items.values())
+    _ListChanged()
+    return list(items.values())
 
 
 def Delete(key):
@@ -176,7 +186,8 @@ def Delete(key):
         if items.pop(key, None) is None:
             return None
         _Write(style, items)
-        return list(items.values())
+    _ListChanged()
+    return list(items.values())
 
 
 def Reorder(order):
@@ -190,7 +201,8 @@ def Reorder(order):
             raise ValueError("invalid telop order")
         items = {key: items[key] for key in order}
         _Write(style, items)
-        return list(items.values())
+    _ListChanged()
+    return list(items.values())
 
 
 def UpdateStyle(changes):
@@ -279,4 +291,7 @@ def Seed():
     except OSError:
         logger.warning("The telop file could not be read: default look used.")
         style = None
-    StateManager.SetIfChanged(schema.TELOP_ROOT, schema.DefaultTelop(style))
+    # From the clock, not 0: a page kept open over a restart must not find the
+    # number it had before.
+    StateManager.SetIfChanged(schema.TELOP_ROOT, {
+        **schema.DefaultTelop(style), "listRevision": Now()})

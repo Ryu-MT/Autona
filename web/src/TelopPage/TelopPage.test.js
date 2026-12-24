@@ -9,17 +9,21 @@ import TelopPage from "./index";
 
 // The Telop panel: show / hide, the text typed on the spot, the saved ones
 // (add, edit, delete after a confirmation, move), the look, the time running
-// out, and failures shown on the page.
+// out, failures shown on the page, the page's own window, and the list read
+// again when it changed elsewhere.
 
 jest.setTimeout(20000);
 
 const STYLE = {position: "bottom-center", size: "medium", animation: "slide",
                backgroundColor: "#1a2440", accentColor: "#e8b923", textColor: "#ffffff"};
 const HIDDEN = {visible: false, id: "", text: "", subText: "", seconds: 0,
-                shownAt: 0, style: STYLE};
+                shownAt: 0, listRevision: 0, style: STYLE};
 
 let items;
 let writes;
+let listRevision;
+let reads;   // how many times the list was read
+let hold;    // while set, an answer waits for it: {"METHOD /path": promise}
 let refuse;  // {"METHOD /path": status}
 let revision = 0;
 
@@ -47,11 +51,11 @@ function setTelop(telop) {
     });
 }
 
-async function renderPage() {
+async function renderPage({desktop = false} = {}) {
     render(
         <Provider store={autonaStore}>
             <PanelShellContext.Provider
-                value={{panel: "telop", desktop: false, language: "en"}}>
+                value={{panel: "telop", desktop, language: "en"}}>
                 <TelopPage/>
             </PanelShellContext.Provider>
         </Provider>,
@@ -78,6 +82,9 @@ beforeEach(() => {
     items = [{id: "a", text: "First", subText: "Sub", seconds: 0},
              {id: "b", text: "Second", subText: "", seconds: 30}];
     writes = [];
+    listRevision = 0;
+    reads = 0;
+    hold = {};
     refuse = {};
     if (typeof AbortSignal.timeout !== "function") {
         AbortSignal.timeout = () => undefined;
@@ -92,11 +99,16 @@ beforeEach(() => {
         }
         const refused = refuse[`${method} ${path}`];
         if (refused) {
+            reads += method === "GET" ? 1 : 0;
             return answer(refused);
         }
         if (method === "GET") {
-            return answer(200, {items, style: STYLE, current: HIDDEN,
-                                onAir: false, now: Date.now()});
+            reads += 1;
+            const read = answer(200, {items, style: STYLE,
+                                      current: {...HIDDEN, listRevision},
+                                      onAir: false, now: Date.now()});
+            await hold["GET telop"];
+            return read;
         }
         if (path === "telop/items") {
             items = body.id ? items.map((item) => (item.id === body.id ? body : item))
@@ -121,6 +133,7 @@ beforeEach(() => {
 
 afterEach(() => {
     cleanup();
+    window.history.replaceState(null, "", "/");
     jest.useRealTimers();
     delete global.fetch;
 });
@@ -277,4 +290,176 @@ test("the overlay's URL for OBS", async () => {
 
     expect(screen.getByRole("textbox", {name: i18n.t("telop_obs_url")}).value).toMatch(
         /^http:\/\/127\.0\.0\.1:\d+\/layout\/telop\/index\.html$/);
+});
+
+// ── the page's own window ──
+
+const pressOpen = () =>
+    press(screen.getByRole("button", {name: i18n.t("telop_open_window")}));
+const popupAt = (href) => ({
+    closed: false, focus: jest.fn(), location: {href, replace: jest.fn()}});
+
+test("in a browser the button opens one window and never loads an open one again", async () => {
+    const first = popupAt("about:blank");
+    window.open = jest.fn(() => first);
+    await renderPage();
+
+    await pressOpen();
+    // By its name, and no "noopener": the window gets this tab's
+    // sessionStorage, the token in it.
+    expect(window.open.mock.calls).toEqual([
+        ["", "autona-telop", "popup,width=480,height=900"]]);
+    expect(first.location.replace.mock.calls).toEqual([["/web/telop?window=1"]]);
+
+    // Open already, from the page mounted again too.
+    cleanup();
+    await renderPage();
+    await pressOpen();
+    expect(window.open).toHaveBeenCalledTimes(1);
+    expect(first.focus).toHaveBeenCalledTimes(2);
+
+    // The reference lost: the open one comes back by its name, as it is.
+    first.closed = true;
+    const open = popupAt("http://localhost/web/telop?window=1");
+    window.open.mockReturnValue(open);
+    await pressOpen();
+    expect(open.location.replace).not.toHaveBeenCalled();
+    expect(open.focus).toHaveBeenCalledTimes(1);
+
+    // None made (a popup blocker).
+    open.closed = true;
+    window.open.mockReturnValue(null);
+    await pressOpen();
+    expect(window.open).toHaveBeenCalledTimes(3);
+});
+
+test("on the desktop every click asks for the exact URL", async () => {
+    window.open = jest.fn(() => null);
+    await renderPage({desktop: true});
+    await pressOpen();
+    await pressOpen();
+    // Exactly what the desktop takes (_IsTelopWindowUrl).
+    const call = ["/web/telop?window=1", "autona-telop", "popup,width=480,height=900"];
+    expect(window.open.mock.calls).toEqual([call, call]);
+});
+
+test("taking down what is on air does not wait for the list", async () => {
+    setTelop({visible: true, text: "x", shownAt: Date.now()});
+    await renderPage();
+    hold["GET telop"] = new Promise(() => undefined);
+    changedElsewhere([...items, NEW]);
+    await settle();
+    await press(button(onAirCard(), "telop_hide"));
+    expect(writes).toEqual([["POST", "telop:hide", {}]]);
+});
+
+test("in its own window: neither the button nor OBS's card, what is on air stays", async () => {
+    window.history.replaceState(null, "", "/web/telop?window=1");
+    await renderPage();
+
+    expect(screen.queryByRole("button", {name: i18n.t("telop_open_window")})).toBeNull();
+    expect(screen.queryByRole("region", {name: i18n.t("telop_obs_title")})).toBeNull();
+    const region = screen.getByRole("region", {name: i18n.t("telop_on_air_title")});
+    expect(region.parentElement).toHaveStyle({position: "sticky", top: "0px"});
+
+    await press(named("telop_show", "First"));
+    expect(writes).toEqual([["POST", "telop:show", {id: "a"}]]);
+});
+
+test("the page beside the others keeps the OBS card and does not stick", async () => {
+    await renderPage();
+
+    expect(screen.getByRole("region", {name: i18n.t("telop_obs_title")})).toBeInTheDocument();
+    const region = screen.getByRole("region", {name: i18n.t("telop_on_air_title")});
+    expect(region.parentElement).not.toHaveStyle({position: "sticky"});
+});
+
+// ── the list changed elsewhere ──
+
+function changedElsewhere(next) {
+    items = next;
+    listRevision += 1;
+    setTelop({listRevision});
+}
+
+const NEW = {id: "n", text: "From the other window", subText: "", seconds: 0};
+
+test("a list changed elsewhere is read again, what is typed kept", async () => {
+    await renderPage();
+    expect(reads).toBe(1);
+    type(compose(), "telop_text", "Half typed");
+    await press(named("telop_edit", "First"));
+    const dialog = within(screen.getByRole("dialog"));
+    type(dialog, "telop_text", "Half edited");
+
+    let release;
+    hold["GET telop"] = new Promise((resolve) => {
+        release = resolve;
+    });
+    changedElsewhere([...items, NEW]);
+    await settle();
+    // Nothing shown of the reading: the old list stays meanwhile.
+    expect(reads).toBe(2);
+    expect(screen.queryByText(i18n.t("commentary_loading"))).toBeNull();
+    expect(screen.getByText("Second")).toBeInTheDocument();
+    release();
+    await settle();
+
+    expect(screen.getByText(NEW.text)).toBeInTheDocument();
+    expect(field(dialog, "telop_text").value).toBe("Half edited");
+    expect(field(within(document.querySelector("main")), "telop_text").value).toBe("Half typed");
+
+    // Another change of the telop reads nothing.
+    setTelop({listRevision, visible: true, text: "x", shownAt: 1});
+    await settle();
+    expect(reads).toBe(2);
+});
+
+test("a change made between the page's read and its state is not missed", async () => {
+    setTelop({listRevision: 1});
+    await renderPage();
+    items = [...items, NEW];
+    expect(reads).toBe(2);
+    listRevision = 1;
+    setTelop({listRevision: 2});
+    await settle();
+    expect(list().getByText(NEW.text)).toBeInTheDocument();
+});
+
+test("a write's answer is not followed by an older list", async () => {
+    await renderPage();
+    let release;
+    hold["GET telop"] = new Promise((resolve) => {
+        release = resolve;
+    });
+    changedElsewhere([...items, NEW]);
+    await settle();
+    // Made while the list is read: sent after it, so its answer lands last.
+    await press(named("telop_move_down", "First"));
+    expect(writes).toEqual([]);
+    delete hold["GET telop"];
+    release();
+    await settle();
+
+    expect(writes.map(([, path]) => path)).toEqual(["telop/items:reorder"]);
+    expect(list().getAllByRole("listitem").map((row) => row.textContent)).toEqual([
+        expect.stringContaining("Second"), expect.stringContaining("First")]);
+});
+
+test("a list that cannot be read again stays, and is tried again", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    await renderPage();
+    refuse["GET telop"] = 500;
+    changedElsewhere([...items, NEW]);
+    await settle();
+    expect(list().getByText("First")).toBeInTheDocument();
+    expect(reads).toBe(2);
+
+    // Meanwhile the writes do not wait.
+    await press(named("telop_show", "First"));
+    expect(writes).toEqual([["POST", "telop:show", {id: "a"}]]);
+
+    delete refuse["GET telop"];
+    await settle(1000);
+    expect(list().getByText(NEW.text)).toBeInTheDocument();
 });

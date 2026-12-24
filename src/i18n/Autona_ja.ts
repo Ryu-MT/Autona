@@ -178,6 +178,10 @@ user_data/settings.json の general.webserver_port を変更して Autona を再
 </context><context>
     <name>webpanel</name>
     <message>
+        <source>Telop</source>
+        <translation>テロップ</translation>
+    </message>
+    <message>
         <source>The page could not be loaded</source>
         <translation>ページを読み込めませんでした</translation>
     </message>

@@ -401,7 +401,8 @@ paths:
   同じオリジンの子フレームの fetch にも秘密が付き、チケットも読めるので、そのスクリプトが SHELL のルートとシェル要求を使える。第三者のものは
   別オリジン（プレビュー用のリスナー）か sandbox（`allow-same-origin` なし）のフレームに出し、チケットを渡さない（実 QtWebEngine で pin）
 - 外部へのリンクは `target="_blank"`（ホストがクリックからの http(s) を既定のブラウザに渡す）。例外は Designer（`/web?view=designer` →
-  `AutonaDesignerWindow`）と「ブラウザ版を開く」（`/scoreboard` / `/team` → ホストが URL を組み直す）で、どちらもページにトークンを渡さない
+  `AutonaDesignerWindow`）・テロップの別ウィンドウ（`/web/telop?window=1` → `AutonaTelopWindow`）・「ブラウザ版を開く」（`/scoreboard` /
+  `/team` → ホストが URL を組み直す）で、どれもページにトークンを渡さない
 - **シェル要求**（`alwaysOnTop` / `checkUpdates` / `openExternal` / `pickFolder` / `pickFile` / `openPluginLink`）は特権の経路（QWebChannel・注入スクリプト）を作らず、クリックの中で
   `/web/shell-request?verb=…&request=<id>&ticket=…` を開く形だけ（`web/src/PanelShell/hostApi.ts` の `shellRequest`）
   - ホストはちょうどの形（`ParseShellRequest`）だけを受け、ほかのシェル要求に見える URL（`IsShellRequestShaped`）はブラウザへ渡さずに捨てる。

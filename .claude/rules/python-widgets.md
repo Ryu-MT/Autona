@@ -15,7 +15,7 @@ Qt binding は **PySide6（qtpy 経由、LGPL）** 固定。PyQt6 (GPL) は MIT 
 
 `tests/test_web_panel_host.py` が pin していること（戻さない）:
 - `src/` の QWidget のサブクラスは許可リスト `QT_WIDGET_CLASSES`（`Window` / `AutonaWebPanelHost` / `_PanelView` / `AutonaDesignerWindow` /
-  `_UpdateDialog` / 起動スプラッシュの `LoadingOverlay`）の中だけ（基底は推移的に解決する）。足すなら許可リストを広げる前に React で作れないかを判断する
+  `AutonaTelopWindow` / `_UpdateDialog` / 起動スプラッシュの `LoadingOverlay`）の中だけ（基底は推移的に解決する）。足すなら許可リストを広げる前に React で作れないかを判断する
 - `Autona.py` に `QStackedWidget` / `QToolButton` / `QStatusBar` / `QMenuBar` / `QMenu` を使わない。`QMessageBox` は初回起動の LAN の確認
   （`_StartWebServer`）だけ。Web サーバーの起動失敗はダイアログでなくホストの案内の文（`ShowStartFailure`）
 - 消した Window のメソッド・属性（`GONE_WINDOW_MEMBERS`）を戻さない
@@ -55,6 +55,10 @@ Qt binding は **PySide6（qtpy 経由、LGPL）** 固定。PyQt6 (GPL) は MIT 
 - **読み込みの失敗**: ホストが再試行の表示（`ShowLoadFailure`）で覆う。タイマーでの自動の再試行はしない（操作 1 回につき 1 回）
 - シェル要求（最前面表示ほか）の実行は `AutonaShellOperations` の `ShellRequest` / `ShellState`（規則は state-and-webserver.md の共有ビューの節）。
   外部アドレスの表は `src/AutonaExternalLinks.py` に 1 つ（AppShell の `externalLinks.ts` が写し）
+- **テロップの別ウィンドウ**（`src/AutonaTelopWindow.py`）: 2 つのページを同時に並べるためのネイティブの窓で、中身は React の
+  `/web/telop?window=1`。共有ビューではないので、シェルの秘密・権限・新規ウィンドウを渡さず、このページから動かさない。位置は QSettings の
+  `telopWindowGeometry`（動かした後と `closeEvent` で保存。更新での終了は `closeEvent` を通らない）。
+  pin: `tests/test_telop_window.py`
 - グローバルシグナルの接続は Window 側に寄せ、繋ぐ先のシグナルをそのまま使う（例: `_StartWebServer` の `bootstrap.wire_web_server` が Web
   サーバーを Bridge の `game_loaded` / `games_scanned` に繋ぐ）。中継のシグナルを Window に足さない
 

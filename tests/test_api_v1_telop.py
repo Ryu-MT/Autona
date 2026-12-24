@@ -178,7 +178,8 @@ def test_an_unreadable_file_is_never_replaced(client, saved, bad):
     # A typed text needs no file, nor does a launch.
     assert _ok(client.post(SHOW, json={"text": "A"}))["visible"] is True
     TelopService.Seed()
-    assert _state() == schema.DefaultTelop()
+    assert _state() == {**schema.DefaultTelop(),
+                        "listRevision": _state()["listRevision"]}
     assert saved.read_bytes() == bad
 
 
@@ -194,8 +195,54 @@ def test_a_failed_replace_leaves_the_previous_file(saved, monkeypatch):
     with pytest.raises(OSError):
         TelopService.UpdateStyle({"size": "large"})
     assert TelopService.Load()["items"] == items
-    assert _state() == schema.DefaultTelop()
+    assert _state() == {**schema.DefaultTelop(), "listRevision": 1}
     assert [path.name for path in saved.parent.iterdir()] == ["telops.json"]
+
+
+def test_every_change_to_the_list_moves_its_revision(client, saved):
+    # The texts are not in the state: a page showing them (another window or
+    # computer) reads them again when this moves.
+    def revision():
+        data = _ok(client.get(TELOP))
+        assert data["current"]["listRevision"] == _state()["listRevision"]
+        return data["current"]["listRevision"]
+
+    assert revision() == 0
+    a, b = (item["id"] for item in _add(client, "A", "B"))
+    assert revision() == 2
+    _ok(client.put(ITEMS, json={"id": a, "text": "C"}))
+    assert revision() == 3
+    _ok(client.post(ITEMS + ":reorder", json={"order": [b, a]}))
+    assert revision() == 4
+    _ok(client.post(ITEMS + ":delete", json={"id": a, "confirm": True}))
+    assert revision() == 5
+
+    # Neither a refusal, nor the look, nor what is on air.
+    _assertRejected(client.put(ITEMS, json={"text": ""}))
+    _assertRejected(client.put(ITEMS, json={"id": a, "text": "A"}),
+                    "NOT_FOUND", 404)
+    _assertRejected(client.post(ITEMS + ":delete",
+                                json={"id": a, "confirm": True}),
+                    "NOT_FOUND", 404)
+    _ok(client.patch(STYLE, json={"size": "large"}))
+    _ok(client.post(SHOW, json={"id": b}))
+    _ok(client.post(HIDE))
+    assert revision() == 5
+
+
+def test_the_revision_moves_once_the_file_is_written(saved, monkeypatch):
+    # Whoever reads on the new revision gets the new texts.
+    seen = []
+    realSet = StateManager.Set
+
+    def recording(key, value, *args, **kwargs):
+        seen.append((key, value, [
+            item["text"] for item in TelopService.Load()["items"]]))
+        return realSet(key, value, *args, **kwargs)
+
+    monkeypatch.setattr(StateManager, "Set", recording)
+    TelopService.Save({"text": "A"})
+    assert seen == [("telop.listRevision", 1, ["A"])]
 
 
 # ── on air ───────────────────────────────────────────────────────────────
@@ -206,7 +253,7 @@ def test_a_saved_telop_is_shown_shown_again_and_hidden(client, saved, clock):
     before = StateManager.revision
     shown = _ok(client.post(SHOW, json={"id": item["id"]}))
     assert shown == {**item, "visible": True, "shownAt": START,
-                     "style": schema.TELOP_STYLE_DEFAULTS}
+                     "listRevision": 1, "style": schema.TELOP_STYLE_DEFAULTS}
     assert _state() == shown
     assert StateManager.revision == before + 1
 
@@ -228,7 +275,8 @@ def test_a_typed_telop_is_shown_and_not_saved(client, saved, clock):
     shown = _ok(client.post(SHOW, json={"text": " Typed ", "seconds": 3}))
     assert _state() == shown == {
         "visible": True, "id": "", "text": "Typed", "subText": "",
-        "seconds": 3, "shownAt": START, "style": schema.TELOP_STYLE_DEFAULTS}
+        "seconds": 3, "shownAt": START, "listRevision": 0,
+        "style": schema.TELOP_STYLE_DEFAULTS}
     assert not saved.exists()
 
 
@@ -242,16 +290,16 @@ def test_a_refused_show_changes_nothing(client, saved):
     _assertRejected(client.post(SHOW, json={"id": "missing"}),
                     "NOT_FOUND", 404)
     assert StateManager.revision == before
-    assert _state() == schema.DefaultTelop()
+    assert _state() == {**schema.DefaultTelop(), "listRevision": 1}
 
 
 def test_editing_and_deleting_leave_what_is_on_air(client, saved):
     key = _add(client, "A")[0]["id"]
     shown = _ok(client.post(SHOW, json={"id": key}))
     _ok(client.put(ITEMS, json={"id": key, "text": "Edited"}))
-    assert _state() == shown
+    assert _state() == {**shown, "listRevision": 2}
     _ok(client.post(ITEMS + ":delete", json={"id": key, "confirm": True}))
-    assert _state() == shown
+    assert _state() == {**shown, "listRevision": 3}
 
 
 def test_on_air_ends_when_the_seconds_are_over(client, saved, clock):
@@ -311,11 +359,13 @@ def test_an_invalid_look_writes_nothing(client, saved, bad):
 
 # ── the launch ───────────────────────────────────────────────────────────
 
-def test_a_launch_starts_hidden_in_the_saved_look(client, saved):
+def test_a_launch_starts_hidden_in_the_saved_look(client, saved, clock):
     style = _ok(client.patch(STYLE, json={"size": "large"}))
+    _add(client, "A")
     _ok(client.post(SHOW, json={"text": "A"}))
     TelopService.Seed()
-    assert _state() == schema.DefaultTelop(style)
+    # A number no page kept open over the restart can hold already.
+    assert _state() == {**schema.DefaultTelop(style), "listRevision": START}
 
 
 def test_the_catalog_names_every_key():

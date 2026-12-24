@@ -101,11 +101,13 @@ so the view shows this server's Web UI only (/web and under it): the page
 refuses to navigate itself anywhere else (_PanelPage). A panel links
 outside by a new window (target="_blank", window.open from a click): the view
 makes none, and hands an http(s) one to the default browser, the X post's
-composer among them (S4r). The one new window the view keeps to itself is the
+composer among them (S4r). Two new windows the view keeps to itself. The
 Board page's Designer (S4s): this server's /web?view=designer, from a click,
 opens AutonaDesignerWindow, which holds the Designer's token. No token reaches
-the page and there is no shell operation for it. The SCORE page's "ブラウザ版を
-開く" (S4aa) is the other: this server's /scoreboard or /team, from a click,
+the page and there is no shell operation for it. And the Telop page's own
+window: this server's /web/telop?window=1, from a click, opens
+AutonaTelopWindow, a second view beside this one. The SCORE page's "ブラウザ版を
+開く" (S4aa) is rebuilt: this server's /scoreboard or /team, from a click,
 goes to the default browser as the Qt board's button opened it -- the address
 other devices reach and, with LAN access on, the token -- built here at the
 click, so the token does not reach the page either. The Window builds the host
@@ -140,6 +142,7 @@ from qtpy.QtWidgets import QLabel, QMenu, QPushButton, QVBoxLayout, QWidget
 
 from .AutonaDesignerWindow import AutonaDesignerWindow
 from .AutonaExternalLinks import EXTERNAL_LINKS
+from .AutonaTelopWindow import AutonaTelopWindow
 from .AutonaWebPageLifecycle import (
     HiddenPageLifecycle, IsWebServerReady, LocalPageLoader, LocalUrl,
     WhenWebServerReady)
@@ -408,6 +411,17 @@ def _IsDesignerUrl(url, pageUrl):
     return (_Origin(url) == _Origin(pageUrl)
             and url.path() == "/web"
             and url.query() == "view=designer"
+            and not url.hasFragment()
+            and not url.userInfo())
+
+
+def _IsTelopWindowUrl(url, pageUrl):
+    """Whether a new window asks for the telop's own window: exactly the URL
+    the Telop page opens (web/src/TelopPage), on the origin of the page
+    asking."""
+    return (_Origin(url) == _Origin(pageUrl)
+            and url.path() == "/web/telop"
+            and url.query() == "window=1"
             and not url.hasFragment()
             and not url.userInfo())
 
@@ -813,7 +827,8 @@ class _PanelPage(QWebEnginePage):
 
     A new window goes to the default browser instead, when it is the web's
     (S4r), but for the Designer's URL, which is the host's (designerRequested,
-    S4s), and the browser scoreboard's, which goes to the default browser as
+    S4s), the telop window's, the host's too (telopRequested), and the
+    browser scoreboard's, which goes to the default browser as
     built at the click (BrowserScoreboardUrl, S4aa: the shape of the Qt
     board's button, removed in ADR-005 S4ac-3). Script
     without the operator's click does not get here (JavascriptCanOpenWindows,
@@ -868,6 +883,7 @@ class _PanelPage(QWebEnginePage):
     of a frame. Any other URL is logged by its scheme and host only."""
 
     designerRequested = Signal()
+    telopRequested = Signal()
     # A shell request taken (a ShellRequest), from within Chromium's
     # new-window call: the host runs it from the event loop.
     shellRequested = Signal(object)
@@ -920,6 +936,8 @@ class _PanelPage(QWebEnginePage):
                            "asked for, of %s", url.host())
         elif _IsDesignerUrl(url, self.url()):
             self.designerRequested.emit()
+        elif _IsTelopWindowUrl(url, self.url()):
+            self.telopRequested.emit()
         elif _IsBrowserScoreboardUrl(url, self.url()):
             # Rebuilt here, not the page's: the token is never the page's.
             # The host only in the log (the URL may carry the token).
@@ -1089,6 +1107,10 @@ class AutonaWebPanelHost(QWidget):
         self._loaded = False
         # The Designer's window while it is open (_OpenDesigner).
         self._designerWindow = None
+        # The telop's window while it is open (_OpenTelop), and the
+        # QSettings it keeps its place and size in (SetWindowSettings).
+        self._telopWindow = None
+        self._windowSettings = None
         # SCORE's set selection asked for and not yet taken by a panel shell
         # (OpenScoreSets): (request number, board), or None. And the number of
         # the one run into the view's document whose answer has not come back
@@ -1562,6 +1584,7 @@ class AutonaWebPanelHost(QWidget):
         self.view = _PanelView(self)
         page = _PanelPage(self.view)
         page.designerRequested.connect(self._QueueDesigner)
+        page.telopRequested.connect(self._QueueTelop)
         page.shellRequested.connect(self._QueueShellRequest)
         page.lifecycleStateChanged.connect(self._OnLifecycleStateChanged)
         self.view.setPage(page)
@@ -1624,6 +1647,39 @@ class AutonaWebPanelHost(QWidget):
 
     def _OnDesignerDestroyed(self):
         self._designerWindow = None
+
+    def SetWindowSettings(self, settings):
+        """The main window's QSettings, for the telop's window."""
+        self._windowSettings = settings
+
+    def _QueueTelop(self):
+        # As _QueueDesigner.
+        QTimer.singleShot(0, self, self._OpenTelop)
+
+    def _OpenTelop(self):
+        # One window, on the main window, brought to the front (restored if
+        # it was minimized) when it is open already: its page is not loaded
+        # again, which would lose what is typed in it.
+        if self._telopWindow is None:
+            self._telopWindow = AutonaTelopWindow(
+                _PanelView(), self._windowSettings, self.window())
+            self._telopWindow.destroyed.connect(self._OnTelopDestroyed)
+        window = self._telopWindow
+        window.setWindowState(
+            window.windowState() & ~Qt.WindowState.WindowMinimized)
+        window.show()
+        window.raise_()
+        window.activateWindow()
+
+    def _OnTelopDestroyed(self):
+        self._telopWindow = None
+
+    def KeepTelopInFront(self):
+        """The main window was hidden and shown again (Window.
+        SetAlwaysOnTop): the telop's window, if open, stays above it. Not
+        restored if it is minimized, and not given the focus."""
+        if self._telopWindow is not None and not self._telopWindow.isMinimized():
+            self._telopWindow.raise_()
 
     def _ScriptablePage(self):
         # The view's page when script can be run into it -- an Active, loaded

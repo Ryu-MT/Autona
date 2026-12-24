@@ -1611,9 +1611,11 @@ DESIGNER_URL = "http://127.0.0.1:5107/web?view=designer"
 def _pageAsking(url=PAGE_URL):
     page = SimpleNamespace(url=lambda: QUrl(url),
                            requestedUrl=lambda: QUrl(url),
-                           designer=[], shell=[])
+                           designer=[], telop=[], shell=[])
     page.designerRequested = SimpleNamespace(
         emit=lambda: page.designer.append(True))
+    page.telopRequested = SimpleNamespace(
+        emit=lambda: page.telop.append(True))
     page.shellRequested = SimpleNamespace(emit=page.shell.append)
     page._TakeShellRequest = functools.partial(
         HostModule._PanelPage._TakeShellRequest, page)
@@ -4009,6 +4011,148 @@ def test_only_an_archive_click_hands_the_editor_to_the_local_browser(monkeypatch
     assert opened[-1] == target + "#archive=" + WebAccess._archiveEditor
 
 
+# ── the Telop page's own window (tests/test_telop_window.py: the window) ─
+
+TELOP_WINDOW_URL = "http://127.0.0.1:5107/web/telop?window=1"
+
+
+def test_the_telop_windows_url_opens_the_host_only(monkeypatch):
+    opened = _handedOutside(monkeypatch)
+    page = _pageAsking()
+
+    HostModule._PanelPage._OpenOutside(
+        page, SimpleNamespace(requestedUrl=lambda: QUrl(TELOP_WINDOW_URL),
+                              isUserInitiated=lambda: True))
+
+    assert page.telop == [True]
+    assert page.designer == []
+    assert opened == []
+
+
+def test_the_telop_windows_url_without_a_click_opens_nothing(monkeypatch):
+    opened = _handedOutside(monkeypatch)
+    page = _pageAsking()
+
+    HostModule._PanelPage._OpenOutside(
+        page, SimpleNamespace(requestedUrl=lambda: QUrl(TELOP_WINDOW_URL),
+                              isUserInitiated=lambda: False))
+
+    assert page.telop == []
+    assert opened == []
+
+
+@pytest.mark.parametrize("url", [
+    TELOP_WINDOW_URL.replace("127.0.0.1", "localhost"),     # another host name
+    TELOP_WINDOW_URL.replace("127.0.0.1", "192.168.0.2"),   # another computer
+    TELOP_WINDOW_URL.replace("5107", "5108"),               # another port
+    TELOP_WINDOW_URL.replace("http:", "https:"),            # another scheme
+    TELOP_WINDOW_URL.replace("telop", "telop/"),            # another path
+    TELOP_WINDOW_URL.replace("telop", "app/telop"),
+    TELOP_WINDOW_URL.replace("telop", "board"),
+    TELOP_WINDOW_URL.partition("?")[0],                     # another query
+    TELOP_WINDOW_URL + "0",
+    TELOP_WINDOW_URL + "&desktop=1",
+    TELOP_WINDOW_URL + "&token=x",
+    TELOP_WINDOW_URL + "#x",                                # a fragment
+    TELOP_WINDOW_URL.replace("127", "me@127"),              # a user
+])
+def test_only_the_telop_windows_exact_url_is_kept_from_the_browser(
+        monkeypatch, url):
+    opened = _handedOutside(monkeypatch)
+    page = _pageAsking()
+
+    HostModule._PanelPage._OpenOutside(
+        page, SimpleNamespace(requestedUrl=lambda: QUrl(url),
+                              isUserInitiated=lambda: True))
+
+    assert page.telop == []
+    assert opened == [url]
+
+
+# As web/src/TelopPage opens it: named, with features and without noopener.
+_OPEN_TELOP_JS = ("window.__popup = window.open('/web/telop?window=1', "
+                  "'autona-telop', 'popup,width=480,height=900')")
+
+
+def test_a_click_opens_one_telop_window_and_fronts_it_the_next_time(
+        buildHost, monkeypatch):
+    opened = _handedOutside(monkeypatch)
+    rig = _shown(buildHost)
+    document = rig.js("window.__loadId")
+
+    def click():
+        rig.js("window.__clicks = 0, window.addEventListener('click', "
+               "function () { window.__clicks += 1; " + _OPEN_TELOP_JS
+               + "; }, {once: true}), 0")
+        _clickView(rig)
+        # The view makes no popup: the page's reference is a closed one, so
+        # that its next click asks again (TelopPage's openWindow).
+        assert _waitUntil(lambda: rig.js("window.__popup.closed"))
+
+    # Script alone opens nothing.
+    rig.js("void (" + _OPEN_TELOP_JS + ")")
+    click()
+    assert _waitUntil(lambda: rig.host._telopWindow is not None)
+    window = rig.host._telopWindow
+    assert window.parent() is rig.window
+    assert window.isWindow() and window.isVisible()
+    assert isinstance(window.view, HostModule._PanelView)
+    assert _waitUntil(lambda: window._loaded)
+    typed = _pageJs(window.view.page(), "window.__loadId")
+
+    window.showMinimized()
+    click()
+    assert _waitUntil(lambda: not window.isMinimized())
+    assert rig.host._telopWindow is window and window.isVisible()
+    # Not loaded again: what is typed in it stays.
+    assert _pageJs(window.view.page(), "window.__loadId") == typed
+    assert rig.requests.count(
+        "/web/telop?window=1&desktop=1&lng=ja") == 1
+
+    # The shared view stayed where it was, and nothing went to the browser.
+    assert opened == []
+    assert rig.path() == ("/web/app/shell-check", "desktop=1&lng=ja")
+    assert rig.js("window.__loadId") == document
+
+    # Closed, the next one is built anew.
+    window.close()
+    QCoreApplication.sendPostedEvents(window, QEvent.Type.DeferredDelete)
+    assert _waitUntil(lambda: rig.host._telopWindow is None)
+    rig.host._OpenTelop()
+    assert rig.host._telopWindow.isVisible()
+
+
+def test_always_on_top_leaves_the_telop_window_in_front(
+        buildHost, monkeypatch):
+    # The Window's own SetAlwaysOnTop: Qt hides and shows the main window
+    # for the flag.
+    rig = buildHost(windowClass=_alwaysOnTopWindowClass())
+    main = rig.window
+    main._alwaysOnTop = False
+    main._webPanelHost = rig.host
+    rig.host._OpenTelop()
+    telop = rig.host._telopWindow
+    raised = []
+    monkeypatch.setattr(telop, "raise_", lambda: raised.append(True))
+
+    for count, on in enumerate((True, False), start=1):
+        main.SetAlwaysOnTop(on)
+        assert telop.isVisible()
+        assert telop.windowHandle().transientParent() is main.windowHandle()
+        assert len(raised) == count
+
+    # Minimized, it stays so.
+    telop.showMinimized()
+    main.SetAlwaysOnTop(True)
+    assert telop.isMinimized()
+    assert len(raised) == 2
+
+
+def test_the_window_gives_the_host_its_settings():
+    assert ("host.SetWindowSettings", ["self.qtSettings"]) in _calls(
+        _windowMethod("_BuildUi"))
+
+
 # ── the SCORE page's "ブラウザ版を開く" (ADR-005 S4aa) ───────────────────
 
 # A made-up token: looked for in the URL handed outside, and not in the log.
@@ -4992,10 +5136,11 @@ def test_the_windows_one_message_box_is_the_lan_question():
 # The Qt widgets src/ defines (ADR-005: no new Qt UI; S-final SF-5b-3: the
 # window is the shared view alone): the main window, the shared view's host
 # and its view, the Designer's window, the updater's dialog, and the loading
-# spinner over the window (src/autona_splash.py, which lived outside src/).
+# spinner over the window (src/autona_splash.py, which lived outside src/). And
+# the telop's window: a second page in view at once needs a window of its own.
 QT_WIDGET_CLASSES = {"Window", "AutonaWebPanelHost", "_PanelView",
-                     "AutonaDesignerWindow", "_UpdateDialog",
-                     "LoadingOverlay"}
+                     "AutonaDesignerWindow", "AutonaTelopWindow",
+                     "_UpdateDialog", "LoadingOverlay"}
 
 
 def test_the_only_qt_widgets_are_the_shells():
@@ -6654,7 +6799,7 @@ TS_CONTEXTS = {
     "app": ("src/AutonaShellOperations.py", "src/AutonaUpdater.py"),
     "portguard": ("src/Autona.py", "src/AutonaWebServer.py"),
     "updater": ("src/AutonaUpdater.py",),
-    "webpanel": ("src/AutonaWebPanelHost.py",),
+    "webpanel": ("src/AutonaTelopWindow.py", "src/AutonaWebPanelHost.py"),
 }
 # What SF-7 took out of both .ts files (66 each: the Qt frame's sidebar,
 # menus and tournament dialog, the Qt footer's "status", core's old words),

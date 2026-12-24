@@ -178,6 +178,10 @@ Change general.webserver_port in user_data/settings.json and restart Autona, or 
 </context><context>
     <name>webpanel</name>
     <message>
+        <source>Telop</source>
+        <translation>Telop</translation>
+    </message>
+    <message>
         <source>The page could not be loaded</source>
         <translation>The page could not be loaded</translation>
     </message>
