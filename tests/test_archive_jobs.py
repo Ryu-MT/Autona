@@ -24,6 +24,7 @@ from pathlib import Path
 
 import pytest
 
+from src.core import ArchiveCommentary as commentary
 from src.core import ArchiveJobService as archive
 from src.core import ArchiveReview as review
 from src.core import ArchiveTemplates as templates
@@ -2310,6 +2311,90 @@ def _refused(code, call, *args):
         call(*args)
     assert refused.value.code == code
     return refused.value.message
+
+
+def test_automatic_out_is_in_the_review_and_export_without_a_scan_click(
+        service, work, tmp_path, monkeypatch):
+    video = tmp_path / "test.mp4"
+    video.write_bytes(b"video")
+    reads = []
+
+    def excerpt(path, start, seconds, stopped):
+        assert path == str(video)
+        assert not service._lock._is_owned()
+        assert not stopped()
+        reads.append((start, seconds))
+        return bytes(665 * 1024)
+
+    class Voice:
+        def reset(self):
+            self.frame = 0
+
+        def chunk_bytes(self):
+            return 1024
+
+        def __call__(self, chunk):
+            t = self.frame * commentary.FRAME
+            self.frame += 1
+            # End earlier than the initial OUT for one set, later for the other.
+            return 0.9 if t < (7 if len(reads) == 1 else 17) else 0.01
+
+    monkeypatch.setattr(worker, "CommentaryAudio", excerpt)
+    monkeypatch.setattr(commentary, "_Detector", Voice)
+    job = service.Create(str(video))["id"]
+    assert _ended(service, job)["state"] == "done"
+    assert reads == [(710, 21.2), (1370, 21.2)]
+    assert service.Job(job)[1]["sets"][0]["end"] == 720
+    edits = service.Review(job)["sets"]
+    assert edits == {"1": {"end": 717.26}, "2": {"end": 1387.27}}
+    for entry in edits.values():
+        entry["confirmed"] = True
+    service.SaveReview(job, {"sets": edits})
+    service.StartExport(job)
+    assert _export_ended(service, job)["state"] == "done"
+    request = json.loads((work / job / "export_request.json").read_text(encoding="utf-8"))
+    assert [item["end"] for item in request["sets"]] == [717.26, 1387.27]
+    assert len(reads) == 2
+
+    # On another pass, the operator's adjustment and a confirmed reset win.
+    service.SaveReview(job, {"sets": {"1": {"end": 719}, "2": {"confirmed": True}}})
+    service.Reanalyze(job, RESULTS)
+    assert _ended(service, job)["state"] == "done"
+    assert service.Review(job)["sets"] == {"1": {"end": 719}, "2": {"confirmed": True}}
+    assert len(reads) == 2
+
+
+def test_missing_voice_model_leaves_the_analysis_usable(service, work, monkeypatch):
+    monkeypatch.setattr(worker, "CommentaryAudio", lambda *args: bytes(1024))
+
+    def missing():
+        raise ImportError()
+
+    monkeypatch.setattr(commentary, "_Detector", missing)
+    job = service.Create(SOURCE)["id"]
+    done = _ended(service, job)
+    assert done["state"] == "done"
+    assert "自動補正" in done["warnings"][-1]
+    assert service.Review(job) == review.Empty()
+    assert not (work / job / "review.json").exists()
+
+
+def test_cancellation_during_commentary_does_not_save_partial_changes(
+        service, work, monkeypatch):
+    started = threading.Event()
+
+    def wait(path, start, seconds, stopped):
+        started.set()
+        _until(stopped, "cancellation during audio scan")
+        return b""
+
+    monkeypatch.setattr(worker, "CommentaryAudio", wait)
+    job = service.Create(SOURCE)["id"]
+    assert started.wait(WAIT)
+    assert service.Job(job)[0]["progress"]["stage"] == "commentary"
+    service.Cancel(job)
+    assert _ended(service, job)["state"] == "cancelled"
+    assert not (work / job / "review.json").exists()
 
 
 def test_browser_opened_by_archive_can_save_the_review(

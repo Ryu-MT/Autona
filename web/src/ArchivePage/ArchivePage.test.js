@@ -1512,6 +1512,18 @@ describe("the review screen", () => {
         expect(screen.getByTestId("archive-save-state").textContent).toBe("");
     });
 
+    test("confirming keeps analysis' automatic OUT without running a manual scan", async () => {
+        installJob(SETS, {
+            [`/api/v1/archive/jobs/${ID}/review`]: () => Promise.resolve(
+                {data: {review: {format: 1, sets: {1: {end: 206.25}}}}}),
+        });
+        await open(1);
+        expect(screen.getByTestId("archive-detected-range")).toBeTruthy();
+        fireEvent.click(screen.getByTestId("archive-confirm"));
+        await saved();
+        expect(puts()).toEqual([{sets: {1: {end: 206.25, confirmed: true}}}]);
+    });
+
     test("listening to a suggested OUT does not edit the review until applied", async () => {
         const scan = jest.spyOn(audio, "scanTail").mockResolvedValue(211.35);
         try {
