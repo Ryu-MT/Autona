@@ -302,6 +302,14 @@ EXPECTED_API_V1_ROUTES = [
     ('/api/v1/result:reorder', 'api_v1.result_reorder', 'OPTIONS,POST'),
     ('/api/v1/result:saveToDb', 'api_v1.result_save_to_db', 'OPTIONS,POST'),
     ('/api/v1/stream/thumbnail', 'api_v1.stream_thumbnail_generate', 'OPTIONS,POST'),
+    # The telop: the saved texts, their look, what is on air.
+    ('/api/v1/telop', 'api_v1.get_telop', 'GET,HEAD,OPTIONS'),
+    ('/api/v1/telop/items', 'api_v1.telop_item_save', 'OPTIONS,PUT'),
+    ('/api/v1/telop/items:delete', 'api_v1.telop_item_delete', 'OPTIONS,POST'),
+    ('/api/v1/telop/items:reorder', 'api_v1.telop_items_reorder', 'OPTIONS,POST'),
+    ('/api/v1/telop/style', 'api_v1.telop_style_update', 'OPTIONS,PATCH'),
+    ('/api/v1/telop:hide', 'api_v1.telop_hide', 'OPTIONS,POST'),
+    ('/api/v1/telop:show', 'api_v1.telop_show', 'OPTIONS,POST'),
     ('/api/v1/thumbnail', 'api_v1.get_thumbnail', 'GET,HEAD,OPTIONS'),
     ('/api/v1/thumbnail', 'api_v1.thumbnail_update', 'OPTIONS,PATCH'),
     ('/api/v1/thumbnail/background', 'api_v1.thumbnail_background', 'OPTIONS,POST'),
@@ -738,6 +746,8 @@ def test_the_classification_follows_the_rules():
     # read).
     playerDatabase = {"api_v1.get_players", "api_v1.get_player_entrants",
                       "api_v1.get_commentary_roster",
+                      # The telops saved, not published until shown.
+                      "api_v1.get_telop",
                       "api_v1.get_result_post", "api_v1.get_board_files",
                       "api_v1.get_scoreboard_pending",
                       "api_v1.get_scoreboard_post",
@@ -908,8 +918,8 @@ def test_the_classification_follows_the_rules():
     assert sum(k == WebAccess.WRITE
                for k in WebAccess.EVENT_ACCESS.values()) == 26
     assert sum(access[e] == WebAccess.WRITE
-               for _r, e, _m in EXPECTED_API_V1_ROUTES) == 82
-    assert len(EXPECTED_API_V1_ROUTES) == 174
+               for _r, e, _m in EXPECTED_API_V1_ROUTES) == 88
+    assert len(EXPECTED_API_V1_ROUTES) == 181
 
 
 def test_an_unknown_endpoint_or_event_is_guarded():

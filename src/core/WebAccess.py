@@ -207,6 +207,8 @@ ROUTE_ACCESS = {
     "api_v1.get_board_files": PLAYERDB,
     "api_v1.get_commentary_options": READ,
     "api_v1.get_commentary_roster": PLAYERDB,
+    # The saved texts, not published until they are shown.
+    "api_v1.get_telop": PLAYERDB,
     "api_v1.get_selected_layout": READ,
     "api_v1.get_stream_channels": READ,
     "api_v1.get_stream_thumbnail_options": READ,
@@ -277,6 +279,12 @@ ROUTE_ACCESS = {
     "api_v1.commentary_player": WRITE,
     "api_v1.commentary_roster_save": WRITE,
     "api_v1.commentary_roster_delete": WRITE,
+    "api_v1.telop_item_save": WRITE,
+    "api_v1.telop_item_delete": WRITE,
+    "api_v1.telop_items_reorder": WRITE,
+    "api_v1.telop_style_update": WRITE,
+    "api_v1.telop_show": WRITE,
+    "api_v1.telop_hide": WRITE,
     "api_v1.select_layout": WRITE,
     "api_v1.reveal_board_file": THIS_PC,
     "api_v1.colors_update": WRITE,
@@ -744,6 +752,7 @@ def FramedElsewhere(fetchDest, fetchSite):
 # "top8" is the Top 8 display settings (S4i); "stats" is 統計情報, the
 # tournament's match list included (S4k);
 # "statsPreview" is 統計情報表示設定 (S4l); "effects" is 演出設定 (the winner popup);
+# "telop" is テロップ (the texts shown on the stream);
 # "playerBrowser" is 選手リスト (S4n); "thumbnail" is サムネイル (S4p);
 # "result" is 大会リザルト (S4r); "board" is スコアボード設定 (S4s);
 # "scoreboard" is スコアボード入力 (S4aa); "settings" is 設定 (S4af: the Help &
@@ -765,6 +774,7 @@ WEB_PANELS = frozenset({
     "stats",
     "statsPreview",
     "effects",
+    "telop",
     "playerBrowser",
     "thumbnail",
     "result",

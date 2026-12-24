@@ -452,6 +452,16 @@ def test_window_seed_panel_state_runs_both_seeds_in_one_save_block():
         "the per-feature color seed dropped out of the launch")
 
 
+@pytest.mark.parametrize("path, name", [
+    ("src/Autona.py", "_SeedPanelState"), ("src/headless.py", "_SeedState")])
+def test_both_shells_seed_the_telop(path, name):
+    """Without it a telop on air when the app closed comes back at launch."""
+    block, = [node for node in _function_node(path, name).body
+              if isinstance(node, ast.With)]
+    assert any(ast.unparse(node.func) == "TelopService.Seed"
+               for node in ast.walk(block) if isinstance(node, ast.Call))
+
+
 # ── SeedBoard ────────────────────────────────────────────────────────────
 
 _BOARD_SKELETON = {
@@ -551,6 +561,7 @@ def test_every_root_constant_is_a_catalog_key():
         schema.PROVIDER_VIDEOGAME_ROOT: "provider_videogame",
         schema.ANALYSIS_ROOT: "analysis",
         schema.SET_SELECTION_ROOT: "set_selection",
+        schema.TELOP_ROOT: "telop",
     }
     for constant, expected in roots.items():
         # Literal, because these are the names an existing

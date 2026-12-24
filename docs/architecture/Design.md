@@ -174,6 +174,7 @@ Autona は格闘ゲーム大会の配信支援ツール。利用シーンは 2 �
 | `top8_import` | Top 8 の取り込みの進み具合（`status` / `error`（`fetch_failed` / `no_bracket` / `no_top8` / `failed`）/ `revision`） | `Top8Service` | 起動で idle |
 | `commentary.{1..12}` | 実況者 12 スロット固定 | `CommentaryService`（形は `CommentaryModel`） | ○ |
 | `commentary_display` | 一覧の人数、名簿から呼び出す名前の優先表記、全員共通のミュート項目 | `CommentaryDisplay` | 起動時に同梱プラグイン `taguyan.commentary` の設定から復元 |
+| `telop` | 配信に出すテロップ（`visible` / `id` / `text` / `subText` / `seconds` / `shownAt` / `style`）。`seconds` を過ぎても `visible` は true のままで、読む側が `shownAt` から数える | `TelopService` | 起動で非表示（`style` は保存済みの見た目） |
 | `analysis` / `set_selection` | 試合一覧・セット選択の取得の進み具合 | `AnalysisService`・`SetSelectionService` | 起動で idle |
 | `display_options` | 表示トグル | `AutonaActions` | ○ |
 | `provider_videogame` ほか | provider 由来 | `AutonaTournamentDataProvider`（`src/core` 外で state を書く唯一の例外） | |
@@ -274,6 +275,7 @@ held のボードは「反映」を押すまで配信自体が保留されるの
 | 前回の内容（state。`score` / `game` は起動時に破棄） | `./user_data/state.json`（`{"state_version": N, "state": {...}}`） | `core/StatePersistence`（間引いて自動保存・終了時に書き切る） |
 | 選手 DB | `./user_data/local_players.json` | `core/PlayerDB` |
 | 実況・解説者名簿（スロットや大会から独立。名簿全体は state に載せない） | `./user_data/local_commentators.json` | `core/CommentaryRoster` |
+| テロップの登録と見た目（state に載せるのは表示中の 1 件と見た目だけ） | `./user_data/telops.json` | `core/TelopService` |
 | ゲームアセット | `./user_data/games/{game}/{asset_type}/config.json` | `core/GameAssetCatalog`（スキャン・ロードは `core/GameLoader`） |
 | 国・地域マスタ / カスタム国旗 | `./assets/countries+states.json`・`./assets/city_to_state.json`・`./user_data/additional_flag/*` | `core/CountryCatalog` |
 | テンプレートの定義・マニフェスト | `./layout/{フォルダ}/settings.json` ほか | `core/LayoutCatalog` |
@@ -326,6 +328,7 @@ held のボードは「反映」を押すまで配信自体が保留されるの
 | `scoreboard` | Scoreboard | スコア入力・選手編集・match バー・反映・X 投稿・セット選択 / 配信台のダイアログ。形式は 1v1 / チーム / クルー | `AutonaActions`・`PlayerService`・`CrewBattleService`・`SetFollowService` |
 | `board` | Board | 配信用スコアボードのデザイン選択・OBS 用 URL の案内（対戦形式に連動。Team / Crew はボード番号つき） | `LayoutCatalog` |
 | `effects` | Effects | 勝者ポップアップの OBS 用 URL の案内（対戦形式に連動）。ファイルのパスは出さない | （読むだけ。対戦形式は `GET /battle-format`） |
+| `telop` | Telop | テロップの登録・表示 / 非表示・その場の入力・見た目、OBS 用 URL の案内 | `TelopService` |
 | `thumbnail` | Thumbnail Settings | 試合サムネイルの設定・プレビュー・作成 | `ThumbnailService` |
 | `result` | Result Settings | 大会リザルトの行・レイアウト・プレビュー・作成・X 投稿 | `ResultService` |
 | `top8` | Top 8 Display Settings | Top 8 の選手・スコア・Start.gg 取り込み・デザイン選択 | `Top8Service` |

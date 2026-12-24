@@ -91,9 +91,11 @@ NAVIGATION = [
 # /api/v1/archive/status) until A7, when its page began to install the
 # worker: it always shows, and no item requires anything.
 # "plugins" is the plugins page (ADR-009 D4): always shown.
-# "effects" is the effects page (the winner popup): last in Display.
+# "effects" is the effects page (the winner popup) and "telop" the telop's:
+# last in Display.
 ADDED_ITEMS = {
-    2: [("effects", "eye.svg", "app_effects", None)],
+    2: [("effects", "eye.svg", "app_effects", None),
+        ("telop", "telop.svg", "app_telop", None)],
 }
 
 # The sections added after the frozen copy's, in order: archive and plugins

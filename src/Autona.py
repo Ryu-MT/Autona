@@ -184,6 +184,7 @@ from .core.PlayerDB import PlayerDB
 from .core.StateManager import StateManager
 from .core import StateSchema as schema
 from .core.TournamentInfoService import TournamentInfoService
+from .core import TelopService
 from .core.SettingsManager import SettingsManager, DEFAULT_WEBSERVER_PORT
 from .core.TaskExecutor import TaskExecutor
 from .core.CountryCatalog import CountryCatalog
@@ -637,7 +638,7 @@ class Window(QMainWindow):
         The seed itself is StateSchema.SeedPanelState() — Qt-free, so the
         state a headless run starts from is the state a GUI launch starts
         from (headless core Step 2). What is left here is the save cycle the
-        three seeds share. All three are core now: the per-feature color
+        four seeds share. All are core now: the per-feature color
         overrides were the last exception, and moved with the rest of their
         key family in Step 5's final instalment (core/ColorService.py).
 
@@ -660,6 +661,9 @@ class Window(QMainWindow):
             # set. An unset feature stays absent from the state so the layout
             # JS falls back to the tournament colors SeedPanelState wrote.
             SeedColorState()
+
+            # telop: nothing on air, in the saved look.
+            TelopService.Seed()
 
     # ── The pages ─────────────────────────────────────────────────────────
     # The AppShell moves between its pages itself (its navigation and its

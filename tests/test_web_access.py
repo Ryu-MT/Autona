@@ -144,6 +144,7 @@ def test_the_served_folders_are_served(path):
     "User_Data/Settings.json",
     "user_data/local_players.json",
     "user_data/local_commentators.json",
+    "user_data/telops.json",
     "user_data/local_players.csv",
     "user_data/layout_options.json",
     "user_data/characters.json",

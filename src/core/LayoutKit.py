@@ -166,7 +166,7 @@ RESERVED_DIRS = frozenset({
     "result_vertical_list",
     "scoreboard_Universal", "scoreboard_crewbattle", "scoreboard_simple",
     "scoreboard_team", "scoreboard_theselect", "scoreboard_topleft",
-    "thumbnail", "thumbnail_type_b", "tournament_history", "upset_factor",
+    "telop", "thumbnail", "thumbnail_type_b", "tournament_history", "upset_factor",
     "winner_popup",
 })
 

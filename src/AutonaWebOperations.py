@@ -137,6 +137,7 @@ from .core import ResultService as results
 from .core.ResultService import ResultService
 from .core.StatsService import StatsService
 from .core.StreamService import StreamService
+from .core import TelopService
 from .core.ThumbnailService import ThumbnailService
 from .core.TournamentInfoService import TournamentInfoService
 from .core.TournamentMediaService import TournamentMediaService
@@ -711,6 +712,43 @@ def reorder_casters(order):
 
 def apply_caster_player(slot, data):
     return CommentaryService.ApplyPlayerData(slot, data)
+
+
+# ── the telop ────────────────────────────────────────────────────────────
+# core's TelopService, on the calling thread (no board).
+
+def get_telop():
+    """What is saved and what is on air, as one answer: `now` is this
+    server's clock, the one `current`'s shownAt was read from."""
+    saved = TelopService.Load()
+    current = TelopService.Current()
+    now = TelopService.Now()
+    return {**saved, "current": current,
+            "onAir": TelopService.OnAir(current, now), "now": now}
+
+
+def save_telop_item(data):
+    return TelopService.Save(data)
+
+
+def delete_telop_item(key):
+    return TelopService.Delete(key)
+
+
+def reorder_telop_items(order):
+    return TelopService.Reorder(order)
+
+
+def update_telop_style(changes):
+    return TelopService.UpdateStyle(changes)
+
+
+def show_telop(data):
+    return TelopService.Show(data)
+
+
+def hide_telop():
+    return TelopService.Hide()
 
 
 # ── the panels' layout selection and colours (ADR-005 S4b) ─────────────

@@ -552,6 +552,13 @@ Help & Settings メニュー。
 [web/src/EffectsPage/](../../web/src/EffectsPage/)（`/web/effects`）。
 - 勝者ポップアップ（WINNER / CHAMPION）を OBS に追加する手順と URL のコピー（対戦形式に連動。Team / Crew は `?scoreboardNumber=` 付き）
 
+### テロップパネル
+`/web/telop`。処理は [src/core/TelopService.py](../../src/core/TelopService.py)、オーバーレイは `layout/telop/index.html`。
+- 登録しておいた文言を選ぶか、その場で入力して、配信画面にテロップを出す。本文・サブ・表示秒数（0 は手で消すまで）
+- 文言は 100 件まで登録でき、編集・並べ替え・削除は表示中のテロップを変えない。保存先は `user_data/telops.json`（この PC だけ）
+- 見た目（位置・大きさ・動き・3 色）は全テロップ共通で、変えると表示中のものにもすぐ反映
+- 起動時は必ず非表示から始まる。Stream Deck などからは `/api/v1/telop:show` / `:hide` で操作できる
+
 ### Designer
 [web/src/ScoreboardDesigner/](../../web/src/ScoreboardDesigner/)・[src/AutonaDesignerWindow.py](../../src/AutonaDesignerWindow.py)・[src/AutonaDesignerService.py](../../src/AutonaDesignerService.py)。
 - レイヤーエディタでスコアボードデザインを作成し `layout/custom/{slug}` に保存

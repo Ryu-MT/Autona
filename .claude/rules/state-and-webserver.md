@@ -67,7 +67,8 @@ paths:
   キーなので変えない（変えるなら移行 step）。pin: `tests/test_objectname_keypath_contract.py` の `EXPECTED`。`DYNAMIC_KEY_FAMILIES` は空のまま
   （pin: `tests/test_state_schema.py`）
 - カラーのシード: `colors.{feature}.*` は `ColorService.SeedColorState()`、大会カラー 2 キーは `SeedPanelState()`。`Window._SeedPanelState()` が
-  `SeedPanelState()` / `TournamentInfoService.Seed()` / `SeedColorState()` を 1 つの `SaveBlock` で呼ぶ（ColorService が StateSchema を読むため）
+  `SeedPanelState()` / `TournamentInfoService.Seed()` / `SeedColorState()` を 1 つの `SaveBlock` で呼ぶ（ColorService が StateSchema を読むため。
+  `TelopService.Seed()` も同じ: 起動時は必ず非表示）
 
 ### ボードの作成とシード
 
@@ -154,7 +155,7 @@ paths:
 | `PlayerService` | なし（path に束縛した一時インスタンス） | 選手スロット配下の書き込み全部（読込・クリア・DB 保存・v1 の `Edit` / `EditCharacter`） |
 | `CrewBattleService` | なし | クルーボード（board 3）の書き込み全部（チーム名・色・match バーは `AutonaActions`） |
 | `TournamentInfoService` | `.instance` | `tournamentInfo.*`（`themeColor` / `accentColor` は除く） |
-| `ColorService` / `CommentaryService` / `Top8Service` | モジュール関数 | 大会・機能別カラー / `commentary.*` / `top8.*` |
+| `ColorService` / `CommentaryService` / `Top8Service` / `TelopService` | モジュール関数 | 大会・機能別カラー / `commentary.*` / `top8.*` / `telop.*` と `user_data/telops.json` |
 | `GameAssetCatalog` / `GameLoader` | `.instance` | ゲームアセットの正本と `game.*` / スキャンとロード（ジョブ 1 本） |
 | `CountryCatalog` | `.instance` | 国・地域・カスタム国旗・都市→地域表（state は書かない。リーダーはコピーを返す） |
 | `TournamentService` / `TournamentMediaService` | `.instance` | 大会の設定・解除の唯一の経路 / 大会アイコンとバナー |

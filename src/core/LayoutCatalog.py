@@ -199,11 +199,11 @@ NEW_DESIGN_WORK_PREFIX = ".new-design-"
 
 # Folders the release ships under layout/ that are not a design of any list
 # (the statistics' pages, which the Stats page names itself, the winner popup,
-# the camera border): not listed, and no reason is given for them either.
+# the telop, the camera border): not listed, and no reason is given for them either.
 # tests/test_layout_catalog_unlisted.py holds the shipped tree to giving none.
 SHIPPED_NON_DESIGNS = frozenset({
     "camborder_Universal", "h2h_record", "last_sets", "recent_sets",
-    "tournament_history", "upset_factor", "winner_popup",
+    "telop", "tournament_history", "upset_factor", "winner_popup",
 })
 
 # Folders an earlier release shipped under layout/ and a later one deleted.

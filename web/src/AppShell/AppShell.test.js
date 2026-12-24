@@ -236,7 +236,7 @@ test("the navigation is the Qt sidebar's: its headings (the Setup item has none)
     });
     expect(NAV_SECTIONS.flatMap((section) => section.items.map((item) => item.panel)))
         .toEqual(["setup", "scoreboard", "board", "thumbnail",
-                  "result", "top8", "commentary", "statsPreview", "effects", "stats",
+                  "result", "top8", "commentary", "statsPreview", "effects", "telop", "stats",
                   "playerBrowser", "archive", "plugins"]);
 });
 

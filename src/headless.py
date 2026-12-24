@@ -328,6 +328,7 @@ def _SeedState():
     """The state a desktop launch starts from, in one save cycle: the boards
     (_SeedBoards) and the panel seeds (Window._SeedPanelState)."""
     from .core import StateSchema as schema
+    from .core import TelopService
     from .core.ColorService import SeedColorState
     from .core.StateManager import StateManager
     from .core.TournamentInfoService import TournamentInfoService
@@ -336,6 +337,7 @@ def _SeedState():
         schema.SeedPanelState()
         TournamentInfoService.instance.Seed()
         SeedColorState()
+        TelopService.Seed()
 
 
 def _PrepareFiles():

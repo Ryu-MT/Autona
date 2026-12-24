@@ -19,6 +19,7 @@ import AboutPage from "../GuidePages/AboutPage";
 import AssetsPage from "../AssetsPage";
 import ArchivePage from "../ArchivePage";
 import PluginsPage from "../PluginsPage";
+import TelopPage from "../TelopPage";
 
 // The React panels, by the name in their URL (/web/<panel>). Must name the
 // same panels as WEB_PANELS in src/core/WebAccess.py, which decides what the
@@ -34,7 +35,8 @@ import PluginsPage from "../PluginsPage";
 // item); "api" / "companion" / "obs" the API reference & tester and the
 // Companion and OBS guides, "about" About Autona (S-final SF-4a-2: the
 // menu's too, the Qt windows until then); "assets" Add game assets (SF-4b-2); "archive" the
-// archive clipper (ADR-006 A1); "plugins" the plugins page (ADR-009 D4).
+// archive clipper (ADR-006 A1); "plugins" the plugins page (ADR-009 D4);
+// "telop" テロップ (free text on the stream).
 export const PANELS: Record<string, React.ComponentType> = {
     "shell-check": ShellCheckPage,
     "commentary": CommentaryPage,
@@ -56,6 +58,7 @@ export const PANELS: Record<string, React.ComponentType> = {
     "assets": AssetsPage,
     "archive": ArchivePage,
     "plugins": PluginsPage,
+    "telop": TelopPage,
 };
 
 export function panelPage(panel: string): React.ComponentType | undefined {

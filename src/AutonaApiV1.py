@@ -51,6 +51,7 @@ from .core import PlayerService
 from .core import ResultService as results
 from .core import SetSelectionService as selection
 from .core import StreamService as streams
+from .core import TelopService
 from .core import ThumbnailService as thumbnails
 from .core import Top8Model as top8
 from .core import Top8Service
@@ -2208,6 +2209,90 @@ def select_stats_overlay():
     if item is None:
         raise ApiError(INVALID_ARGUMENT, "key must be a listed overlay", 400)
     return ok(data=item)
+
+
+# ── the telop ──
+# core's TelopService. The texts are what an operator typed, some not
+# published yet: logged by key only.
+@api_v1.route("/telop")
+@api_handler
+def get_telop():
+    return ok(data=WebOps.get_telop(), revision=current_revision())
+
+
+@api_v1.route("/telop/items", methods=["PUT"])
+@write_op("telop.item.save", log_keys_only=True, max_body=65536)
+def telop_item_save():
+    try:
+        items = WebOps.save_telop_item(_json_body())
+    except ValueError:
+        raise ApiError(INVALID_ARGUMENT, "invalid telop", 400)
+    except TelopService.TooManyItems:
+        raise ApiError(
+            CONFLICT, f"at most {TelopService.MAX_ITEMS} telops can be saved",
+            409)
+    if items is None:
+        raise ApiError(NOT_FOUND, "telop not found", 404)
+    return ok(data=items, revision=current_revision())
+
+
+@api_v1.route("/telop/items:delete", methods=["POST"])
+@write_op("telop.item.delete", log_keys_only=True)
+def telop_item_delete():
+    body = _json_body()
+    _require_confirm(body)
+    key = body.get("id")
+    if not isinstance(key, str) or not key:
+        raise ApiError(INVALID_ARGUMENT, "invalid telop id", 400)
+    items = WebOps.delete_telop_item(key)
+    if items is None:
+        raise ApiError(NOT_FOUND, "telop not found", 404)
+    return ok(data=items, revision=current_revision())
+
+
+@api_v1.route("/telop/items:reorder", methods=["POST"])
+@write_op("telop.items.reorder", log_keys_only=True)
+def telop_items_reorder():
+    try:
+        items = WebOps.reorder_telop_items(_json_body().get("order"))
+    except ValueError:
+        raise ApiError(
+            INVALID_ARGUMENT, "order must name every telop id once", 400)
+    return ok(data=items, revision=current_revision())
+
+
+@api_v1.route("/telop/style", methods=["PATCH"])
+@write_op("telop.style", log_keys_only=True)
+def telop_style_update():
+    body = _json_body()
+    if not body:
+        raise ApiError(
+            INVALID_ARGUMENT, "at least one style field is required", 400)
+    try:
+        style = WebOps.update_telop_style(body)
+    except ValueError:
+        raise ApiError(INVALID_ARGUMENT, "invalid telop style", 400)
+    return ok(data=style, revision=current_revision())
+
+
+@api_v1.route("/telop:show", methods=["POST"])
+@write_op("telop.show", log_keys_only=True, max_body=65536)
+def telop_show():
+    try:
+        current = WebOps.show_telop(_json_body())
+    except ValueError:
+        raise ApiError(
+            INVALID_ARGUMENT, "either id, or text (with subText / seconds), "
+                              "is required", 400)
+    if current is None:
+        raise ApiError(NOT_FOUND, "telop not found", 404)
+    return ok(data=current, revision=current_revision())
+
+
+@api_v1.route("/telop:hide", methods=["POST"])
+@write_op("telop.hide", log_keys_only=True)
+def telop_hide():
+    return ok(data=WebOps.hide_telop(), revision=current_revision())
 
 
 # ── 設定 (ADR-005 S4ae) ──

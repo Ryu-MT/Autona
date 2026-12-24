@@ -9,7 +9,7 @@ import {keepLocal, serverUrl} from "./server";
 const PANELS = [
     "shell-check", "commentary", "setup", "top8", "stats",
     "statsPreview", "playerBrowser", "thumbnail", "result", "board",
-    "scoreboard", "settings", "effects",
+    "scoreboard", "settings", "effects", "telop",
 ];
 
 test.beforeEach(async ({page}) => {

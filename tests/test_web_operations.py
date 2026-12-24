@@ -2451,6 +2451,11 @@ _BODIES = {
     "api_v1.commentary_player": {"gamerTag": "Cast"},
     "api_v1.commentary_roster_save": {"name": "Cast"},
     "api_v1.commentary_roster_delete": {"id": "missing", "confirm": True},
+    "api_v1.telop_item_save": {"text": "Walk"},
+    "api_v1.telop_item_delete": {"id": "missing", "confirm": True},
+    "api_v1.telop_items_reorder": {"order": ["missing"]},
+    "api_v1.telop_style_update": {"size": "medium"},
+    "api_v1.telop_show": {"text": "Walk"},
     "api_v1.select_layout": {"id": "commentators"},
     "api_v1.colors_update": {"theme": "#123456"},
     "api_v1.select_stats_overlay": {"key": "recent_sets"},
@@ -2551,6 +2556,9 @@ _NOT_200 = {
     ("api_v1.stream_channel_delete", None): 404,
     ("api_v1.player_delete", None): 404,
     ("api_v1.commentary_roster_delete", None): 404,
+    # Nor these a saved telop.
+    ("api_v1.telop_item_delete", None): 404,
+    ("api_v1.telop_items_reorder", None): 400,
     ("api_v1.player_load", 1): 404, ("api_v1.player_load", 2): 404,
     # The walk's kind ("commentary") is no stream org asset nor tournament
     # media, and the image uploads are the contract tests'

@@ -805,6 +805,34 @@ def ReadTop8Import() -> dict:
     return read
 
 
+# ── telop ────────────────────────────────────────────────────────────────
+#
+# The telop on the stream, written by core/TelopService.py: whether it is
+# shown, which saved text it is ("" for a typed one), what it says, how many
+# seconds it stays (0: until it is taken down), when it was shown (epoch
+# milliseconds, 0 while it is not) and the look. ``visible`` stays True after
+# the seconds are over: a reader counts them from ``shownAt``.
+TELOP_STYLE_DEFAULTS = {
+    "position": "bottom-center",
+    "size": "medium",
+    "animation": "slide",
+    "backgroundColor": "#1a2440",
+    "accentColor": "#e8b923",
+    "textColor": "#ffffff",
+}
+TELOP_KEYS = (
+    "visible", "id", "text", "subText", "seconds", "shownAt",
+) + tuple(f"style.{key}" for key in TELOP_STYLE_DEFAULTS)
+
+
+def DefaultTelop(style=None) -> dict:
+    """`telop` with nothing shown, in `style` (None: the default look); a
+    fresh dict on every call."""
+    return {"visible": False, "id": "", "text": "", "subText": "",
+            "seconds": 0, "shownAt": 0,
+            "style": dict(TELOP_STYLE_DEFAULTS if style is None else style)}
+
+
 # colors.{feature}.* -- only features the operator explicitly set are present,
 # which is what makes the layouts' colors.{feature} -> tournamentInfo fallback
 # work. The feature list itself is owned by core/ColorService.FEATURES, which
@@ -841,6 +869,7 @@ PROVIDER_VIDEOGAME_ROOT = "provider_videogame"
 ANALYSIS_ROOT = "analysis"
 SET_SELECTION_ROOT = "set_selection"
 THUMBNAIL_ROOT = "thumbnail"
+TELOP_ROOT = "telop"
 
 KEY_CATALOG = {
     SCORE_ROOT: SCORE_SHARED_KEYS + tuple(
@@ -870,6 +899,7 @@ KEY_CATALOG = {
         f"{kind}.{key}" for kind in SET_SELECTION_KINDS
         for key in SET_SELECTION_FETCH_KEYS),
     THUMBNAIL_ROOT: THUMBNAIL_KEYS,
+    TELOP_ROOT: TELOP_KEYS,
     COLORS_ROOT: tuple(f"{{feature}}.{key}" for key in COLORS_FEATURE_KEYS),
     DISPLAY_OPTIONS_ROOT: DISPLAY_OPTION_KEYS,
     # Roots whose shape is owned elsewhere and not enumerated here:

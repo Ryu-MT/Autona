@@ -103,6 +103,7 @@ ENDPOINTS = (
     E("get_board_files", "GET", "/layouts/selected/board/obs-path", "The Board's OBS files, as absolute paths (a token from another computer)", None, False, False, False),
     E("get_commentary_options", "GET", "/commentary/options", "Commentary role / icon candidates", None, False, False, False),
     E("get_settings", "GET", "/settings", "Settings: general, network, language, hotkeys (never the access token)", None, False, False, False),
+    E("get_telop", "GET", "/telop", "Telop presets, style and what is on air (a token from another computer)", None, False, False, False),
     # ── Safe write (op-logged, no confirm) ──
     E("score_adjust", "POST", "/scoreboards/{n}/teams/{t}/score:adjust", "Adjust score by delta", {"delta": 1}, False, True, False),
     E("score_reset", "POST", "/scoreboards/{n}/score:reset", "Reset scores", None, False, True, False),
@@ -126,6 +127,8 @@ ENDPOINTS = (
     E("commentary_update", "PATCH", "/commentary/{slot}", "Update caster fields (partial; a 5th shown is 409)", {"name": "Caster", "display": True}, False, True, False),
     E("commentary_reorder", "POST", "/commentary/reorder", "Reorder casters (slot order)", {"order": ["2", "1", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"]}, False, True, False),
     E("commentary_player", "POST", "/commentary/{slot}/player", "Fill a caster from a player DB entry", {"gamerTag": "Player", "prefix": "TM", "twitter": "player_x"}, False, True, False),
+    E("telop_show", "POST", "/telop:show", "Show a telop: a preset ({\"id\": ...}) or typed text", {"text": "Next match starts soon"}, False, True, False),
+    E("telop_hide", "POST", "/telop:hide", "Hide the telop", None, False, True, False),
     E("select_layout", "PUT", "/layouts/selected/{kind}", "Select a panel's layout", {"id": "commentators"}, False, True, False),
     E("reveal_board_file", "POST", "/layouts/selected/board:reveal", "Show a Board OBS file in Explorer (this PC only; a design no longer selected is 409)", {"target": "design", "designId": "scoreboard_simple"}, False, True, False),
     E("colors_update", "PATCH", "/colors/{feature}", "Set a feature's colors", {"theme": "#112233", "accent": "#445566"}, False, True, False),
