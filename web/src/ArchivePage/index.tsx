@@ -8,6 +8,8 @@ import {
     Chip,
     FormControl,
     FormControlLabel,
+    IconButton,
+    InputAdornment,
     InputLabel,
     LinearProgress,
     Link,
@@ -23,6 +25,7 @@ import {
     Tooltip,
     Typography,
 } from "@mui/material";
+import FolderOpen from "@mui/icons-material/FolderOpen";
 import i18n from "../i18n/config";
 import {BASE_URL} from "../env";
 import {ReduxState} from "../redux/store";
@@ -66,6 +69,7 @@ import {
 } from "./archiveSets";
 import {
     PreviewPlayer,
+    browserPageUrl,
     framePath,
     jobFromQuery,
     keyAction,
@@ -80,6 +84,9 @@ import {
 } from "./archivePreview";
 import {useShellAccess} from "../PanelShell/useShellAccess";
 import PluginActionsMenu from "../PluginsPage/PluginActionsMenu";
+import {httpPluginsApi} from "../PluginsPage/pluginsApi";
+import {PickResult} from "../PluginsPage/pluginTypes";
+import {pickErrorText} from "../PluginsPage/RunView";
 import {
     TimelineView,
     bestShare,
@@ -143,9 +150,9 @@ import CommentaryOut from "./CommentaryOut";
 // selected set as they were), and the template edits not saved yet are the
 // page's (they outlive the template view), and
 // a finished job's confirmed sets get thumbnails (its thumbs/, shown in the
-// set list and the details). The writes are SHELL routes (D7): outside the
-// desktop's own window (this PC's browser) the page only reads, and says
-// so. With no usable worker the page is the worker's install card (A7:
+// set list and the details). The desktop can open an editable browser
+// tab. Without its grant a browser only reads. With no usable worker
+// the page is the worker's install card (A7:
 // WorkerInstall); the header shows the worker's version and a newer one.
 
 const BASE = "/api/v1/archive";
@@ -1358,6 +1365,38 @@ function SetsView({job, sets, setNo, onSetNo, readOnly, shell, onAct, templates,
             live = false;
         };
     }, [job.id, done]);
+
+    // An operator may switch between the desktop and its browser tab.
+    // Flush on leaving and pick up the other window's saves on return.
+    // Never replace an edit pending locally or made during this read.
+    React.useEffect(() => {
+        if (!editable) {
+            return;
+        }
+        let live = true;
+        const flush = () => { void saver.current?.flush(); };
+        const refresh = async () => {
+            if (!saver.current?.idle()) {
+                return;
+            }
+            try {
+                const data = await getData<{review: unknown}>(
+                    `${BASE}/jobs/${encodeURIComponent(job.id)}/review`);
+                if (live && saver.current?.idle()) {
+                    setReview(readReview(data.review));
+                }
+            } catch {
+                // A background refresh must not discard the visible review.
+            }
+        };
+        window.addEventListener("blur", flush);
+        window.addEventListener("focus", refresh);
+        return () => {
+            live = false;
+            window.removeEventListener("blur", flush);
+            window.removeEventListener("focus", refresh);
+        };
+    }, [job.id, editable, review]);
     // Leaving the page (a reload, the window closing) sends what is waiting,
     // in a request that outlives the page.
     React.useEffect(() => {
@@ -2115,10 +2154,18 @@ function ResultsChoiceFields({choice, readOnly, allowNone}: {
     );
 }
 
-function NewJobForm({status, readOnly, onStatus, onStarted, onFailed,
+// The containers ArchiveJobService._VIDEO_SUFFIXES recognises, including
+// recordings the embedded player cannot preview.
+const VIDEO_EXTENSIONS = [
+    "mp4", "m4v", "webm", "mkv", "mov", "ts", "m2ts", "mts", "flv",
+    "avi", "wmv", "mpg", "mpeg", "3gp", "ogv",
+];
+
+function NewJobForm({status, readOnly, shell, onStatus, onStarted, onFailed,
                      templates, onTemplates}: {
     status: ArchiveStatus;
     readOnly: boolean;
+    shell: boolean;
     onStatus: (status: ArchiveStatus) => void;
     onStarted: (job: Job) => void;
     onFailed: () => void;
@@ -2127,12 +2174,33 @@ function NewJobForm({status, readOnly, onStatus, onStarted, onFailed,
 }) {
     const choice = useResultsChoice(readOnly, true);
     const {mode, prepared, preparing} = choice;
-    const [source, setSource] = React.useState("");
+    // Editing the displayed file name replaces the pick with typed input.
+    const [source, setSource] = React.useState<string | PickResult>("");
+    const [picking, setPicking] = React.useState(false);
+    const jobSource = typeof source === "string" ? source.trim()
+        : {pick: source.id};
     const [event, setEvent] = React.useState("");
     const [error, setError] = React.useState("");
     const [busy, setBusy] = React.useState(false);
     const [editing, setEditing] = React.useState(false);
     const [workDir, setWorkDir] = React.useState(status.work_dir ?? "");
+    const pickVideo = async () => {
+        setPicking(true);
+        try {
+            const picked = await httpPluginsApi.pickFile(VIDEO_EXTENSIONS);
+            if (picked) {
+                setSource(picked);
+                setError("");
+            }
+        } catch (e) {
+            const text = pickErrorText(e);
+            if (text) {
+                setError(text);
+            }
+        } finally {
+            setPicking(false);
+        }
+    };
     const saveWorkDir = async () => {
         try {
             const text = await apiPatch(`${BASE}/settings`,
@@ -2149,7 +2217,7 @@ function NewJobForm({status, readOnly, onStatus, onStarted, onFailed,
         setError("");
         try {
             onStarted(await postJob(`${BASE}/jobs`, {
-                source: source.trim(),
+                source: jobSource,
                 results: mode === "none" ? null : prepared?.results ?? null,
                 event: event.trim() === "" ? null : event.trim(),
             }));
@@ -2161,7 +2229,7 @@ function NewJobForm({status, readOnly, onStatus, onStarted, onFailed,
             setBusy(false);
         }
     };
-    const ready = source.trim() !== ""
+    const ready = jobSource !== "" && !picking
         && (mode === "none" || (prepared !== null && !preparing));
     // The event the worker names the sets with: the one typed, else the
     // results' (vodsplit run: --event, else the results' "event").
@@ -2169,11 +2237,30 @@ function NewJobForm({status, readOnly, onStatus, onStarted, onFailed,
         : (prepared?.results as {event?: unknown} | undefined)?.event;
     const effectiveEvent = event.trim() !== "" ? event.trim()
         : typeof resultsEvent === "string" ? resultsEvent : null;
+    const browse = (
+        <InputAdornment position="end">
+            <IconButton edge="end" size="small" onClick={pickVideo}
+                        disabled={!shell || busy || picking}
+                        title={i18n.t("plugins_pick_file")}
+                        aria-label={i18n.t("plugins_pick_file")}>
+                <FolderOpen fontSize="small"/>
+            </IconButton>
+        </InputAdornment>
+    );
     return (
         <Stack spacing={2} sx={{p: 2, maxWidth: 720}}>
-            <TextField size="small" fullWidth value={source}
+            <TextField size="small" fullWidth
                        label={i18n.t("archive_source")}
-                       onChange={(e) => setSource(e.target.value)}/>
+                       value={typeof source === "string" ? source
+                           : source.name ?? i18n.t("plugins_pick_chosen")}
+                       onFocus={(e) => {
+                           if (typeof source !== "string") {
+                               e.target.select();
+                           }
+                       }}
+                       onChange={(e) => setSource(e.target.value.replace(
+                           /^\s*"([^"]*)"\s*$/, "$1"))}
+                       slotProps={{input: {endAdornment: browse}}}/>
             <ResultsChoiceFields choice={choice} readOnly={readOnly}
                                  allowNone/>
             <Box>
@@ -2363,12 +2450,11 @@ function ArchiveContent() {
         React.useState<Record<string, Template>>({});
     // The worker's update card, opened from the header (A7).
     const [updating, setUpdating] = React.useState(false);
-    // Outside the desktop's window the writes (SHELL) are refused: only
-    // reading here. Still checking or a failed probe leaves them on (the
-    // server answers for itself).
+    // Only the server can confirm the browser's archive grant. It never
+    // grants native dialogs, plugin access or worker installation.
     const {access} = useShellAccess({withToken: false});
-    const readOnly = access === "elsewhere";
     const shell = access === "shell";
+    const readOnly = !shell && status?.browser_edit !== true;
     // The id the view shows right now: an async result for any other job is
     // stale and dropped.
     const selectedRef = React.useRef<string | "new">(selected);
@@ -2517,7 +2603,7 @@ function ArchiveContent() {
                     {error}
                 </Alert> : null}
                 <WorkerInstall update={false} reason={status.reason}
-                               readOnly={readOnly} onInstalled={reloadStatus}/>
+                               readOnly={!shell} onInstalled={reloadStatus}/>
             </>
         );
     }
@@ -2571,11 +2657,18 @@ function ArchiveContent() {
                     </Stack>
                 ) : null}
                 <Box sx={{flex: 1}}/>
+                {shell ? (
+                    <Button component="a" target="_blank" rel="noreferrer"
+                            href={selected === "new" ? `${BASE_URL}/web/archive`
+                                : browserPageUrl(BASE_URL, selected)}>
+                        {i18n.t("archive_browser_edit")}
+                    </Button>
+                ) : null}
                 <WorkerChips key={status.version ?? ""} version={status.version}
                              onUpdate={() => setUpdating(true)}/>
             </Stack>
             {updating ? (
-                <WorkerInstall update readOnly={readOnly}
+                <WorkerInstall update readOnly={!shell}
                                onInstalled={reloadStatus}
                                onClose={() => setUpdating(false)}/>
             ) : null}
@@ -2604,7 +2697,7 @@ function ArchiveContent() {
                  sx={{flex: 1, minHeight: 0, flexDirection: "column"}}
                  style={{display: view === "templates" ? "none" : "flex"}}>
                 {selected === "new" ? (
-                    <NewJobForm status={status} readOnly={readOnly}
+                    <NewJobForm status={status} readOnly={readOnly} shell={shell}
                                 templates={templates}
                                 onTemplates={() => setView("templates")}
                                 onStatus={setStatus}

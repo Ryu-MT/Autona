@@ -163,6 +163,7 @@ EXPECTED_API_V1_ROUTES = [
     ('/api/v1/archive/jobs/<job_id>/thumbs:generate', 'api_v1.archive_thumbs_generate', 'OPTIONS,POST'),
     ('/api/v1/archive/jobs/<job_id>/titles:preview', 'api_v1.archive_titles_preview', 'OPTIONS,POST'),
     ('/api/v1/archive/jobs/<job_id>/video', 'api_v1.get_archive_video', 'GET,HEAD,OPTIONS'),
+    ('/api/v1/archive/jobs/<job_id>/preview', 'api_v1.get_archive_preview', 'GET,HEAD,OPTIONS'),
     ('/api/v1/archive/jobs/<job_id>:cancel', 'api_v1.archive_job_cancel', 'OPTIONS,POST'),
     ('/api/v1/archive/jobs/<job_id>:export', 'api_v1.archive_job_export', 'OPTIONS,POST'),
     ('/api/v1/archive/jobs/<job_id>:reanalyze', 'api_v1.archive_job_reanalyze', 'OPTIONS,POST'),
@@ -804,6 +805,7 @@ def test_the_classification_follows_the_rules():
              "api_v1.install_asset_packs", "api_v1.cancel_assets_job",
              "api_v1.reveal_games_folder", "api_v1.get_shell_session",
              "api_v1.archive_settings_update", "api_v1.archive_job_create",
+             "api_v1.get_archive_preview",
              "api_v1.archive_job_cancel", "api_v1.archive_job_resume",
              "api_v1.archive_job_reanalyze",
              "api_v1.archive_review_update", "api_v1.archive_job_export",
@@ -907,7 +909,8 @@ def test_the_classification_follows_the_rules():
     # v1 76 of 164), and the stream's chapters, this PC's (v1 76 of 166),
     # the Hivee API key's save and removal (v1 78 of 168), the post
     # templates and scoreboard discard (v1 80 of 171), and the caster
-    # roster's protected read, save and delete (v1 82 of 174).
+    # roster's protected read, save and delete (v1 82 of 174), plus the
+    # archive compatibility preview (SHELL).
     # A change here is a change of the policy.
     # (The render's held images, ADR-007 D4, are a class of their own.)
     legacy = [e for _r, e, _m in EXPECTED_ROUTES
@@ -919,7 +922,7 @@ def test_the_classification_follows_the_rules():
                for k in WebAccess.EVENT_ACCESS.values()) == 26
     assert sum(access[e] == WebAccess.WRITE
                for _r, e, _m in EXPECTED_API_V1_ROUTES) == 88
-    assert len(EXPECTED_API_V1_ROUTES) == 181
+    assert len(EXPECTED_API_V1_ROUTES) == 182
 
 
 def test_an_unknown_endpoint_or_event_is_guarded():

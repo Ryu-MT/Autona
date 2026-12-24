@@ -1052,6 +1052,10 @@ def get_archive_video(jobId):
     return ArchiveJobService.instance.VideoFile(jobId)
 
 
+def get_archive_preview(jobId, start, audio):
+    return ArchiveJobService.instance.Preview(jobId, start, audio)
+
+
 def get_archive_frame(jobId, number):
     """(path, type) of set `number`'s background frame (ADR-006 A3)."""
     return ArchiveJobService.instance.FrameFile(jobId, number)

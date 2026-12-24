@@ -24,6 +24,7 @@ from pathlib import Path
 
 import pytest
 
+from src.core import ArchiveCommentary as commentary
 from src.core import ArchiveJobService as archive
 from src.core import ArchiveReview as review
 from src.core import ArchiveTemplates as templates
@@ -36,6 +37,7 @@ from src.core.PluginJobs import PluginJobs
 from src.core.PluginRunner import PluginRunner
 from src.core.PluginTypes import JobState, Lane, StartRefusal
 from src.core.SettingsManager import SettingsManager
+from src.core.ShellPicks import ShellPicks
 from tests.fixtures import fake_vodsplit_worker as fake_worker
 from tests.test_web_access import (  # noqa: F401
     LAN_PEER, _client, _shell_headers, server, settings, shellSecret)
@@ -1119,7 +1121,7 @@ def test_a_job_folder_that_leads_outside_the_work_folder_is_not_found(
 
 
 @pytest.mark.parametrize("source", [
-    None, "", "   ", 5, "vod.mp4", "ftp://example.com/x",
+    None, "", "   ", '""', '"   "', 5, "vod.mp4", "ftp://example.com/x",
     "https://", "https://example.com/\x00", "C:\\no\\such\\video.mp4",
     "x" * (archive.MAX_SOURCE + 1),
 ])
@@ -1132,6 +1134,7 @@ def test_a_source_that_is_not_a_url_or_a_file_is_refused(service, source):
 
 NETWORK_SOURCES = [
     "\\\\fileserver\\share\\vod.mp4",
+    r'"\\fileserver\share\vod.mp4"',
     "//fileserver/share/vod.mp4",
     "\\/fileserver/share/vod.mp4",
     "\\\\?\\UNC\\fileserver\\share\\vod.mp4",
@@ -1359,6 +1362,39 @@ class _Page:
 @pytest.fixture
 def page(server, shellSecret):  # noqa: F811
     return _Page(server, shellSecret)
+
+
+@pytest.mark.parametrize("picked", [False, True], ids=["quoted", "picked"])
+def test_local_video_reaches_the_worker_as_one_path(
+        page, service, fake, tmp_path, picked):
+    video = tmp_path / "決勝 01.mkv"
+    video.touch()
+    argv = tmp_path / "argv.json"
+    fake.setenv("FAKE_VODSPLIT_ARGV", str(argv))
+    if picked:
+        picks = ShellPicks()
+        fake.setattr(ShellPicks, "instance", picks)
+        source = {"pick": picks.Hold("file", str(video))}
+    else:
+        source = f'  "{video}"  '
+
+    job = _data(page.post(f"{BASE}/jobs", json={"source": source}), 201)["job"]
+    assert job["source"] == str(video)
+    assert _route_ended(page, job["id"])["state"] == "done"
+    assert json.loads(argv.read_text(encoding="utf-8"))[0] == str(video)
+
+
+def test_a_video_pick_must_still_name_a_file(page, service, fake, tmp_path):
+    picks = ShellPicks()
+    fake.setattr(ShellPicks, "instance", picks)
+    video = tmp_path / "gone.mp4"
+    video.touch()
+    missing = picks.Hold("file", str(video))
+    video.unlink()
+    for pick in ("unknown", picks.Hold("folder", str(tmp_path)), missing):
+        _refusal(page.post(f"{BASE}/jobs", json={"source": {"pick": pick}}),
+                 400, "INVALID_ARGUMENT", archive.INVALID)
+    assert service.Jobs() == []
 
 
 def test_the_page_runs_a_job_through_the_routes(page, service, work):
@@ -2277,6 +2313,178 @@ def _refused(code, call, *args):
     return refused.value.message
 
 
+def test_automatic_out_is_in_the_review_and_export_without_a_scan_click(
+        service, work, tmp_path, monkeypatch):
+    video = tmp_path / "test.mp4"
+    video.write_bytes(b"video")
+    reads = []
+
+    def excerpt(path, start, seconds, stopped):
+        assert path == str(video)
+        assert not service._lock._is_owned()
+        assert not stopped()
+        reads.append((start, seconds))
+        return bytes(665 * 1024)
+
+    class Voice:
+        def reset(self):
+            self.frame = 0
+
+        def chunk_bytes(self):
+            return 1024
+
+        def __call__(self, chunk):
+            t = self.frame * commentary.FRAME
+            self.frame += 1
+            # End earlier than the initial OUT for one set, later for the other.
+            return 0.9 if t < (7 if len(reads) == 1 else 17) else 0.01
+
+    monkeypatch.setattr(worker, "CommentaryAudio", excerpt)
+    monkeypatch.setattr(commentary, "_Detector", Voice)
+    job = service.Create(str(video))["id"]
+    assert _ended(service, job)["state"] == "done"
+    assert reads == [(710, 21.2), (1370, 21.2)]
+    assert service.Job(job)[1]["sets"][0]["end"] == 720
+    edits = service.Review(job)["sets"]
+    assert edits == {"1": {"end": 717.26}, "2": {"end": 1387.27}}
+    for entry in edits.values():
+        entry["confirmed"] = True
+    service.SaveReview(job, {"sets": edits})
+    service.StartExport(job)
+    assert _export_ended(service, job)["state"] == "done"
+    request = json.loads((work / job / "export_request.json").read_text(encoding="utf-8"))
+    assert [item["end"] for item in request["sets"]] == [717.26, 1387.27]
+    assert len(reads) == 2
+
+    # On another pass, the operator's adjustment and a confirmed reset win.
+    service.SaveReview(job, {"sets": {"1": {"end": 719}, "2": {"confirmed": True}}})
+    service.Reanalyze(job, RESULTS)
+    assert _ended(service, job)["state"] == "done"
+    assert service.Review(job)["sets"] == {"1": {"end": 719}, "2": {"confirmed": True}}
+    assert len(reads) == 2
+
+
+def test_missing_voice_model_leaves_the_analysis_usable(service, work, monkeypatch):
+    monkeypatch.setattr(worker, "CommentaryAudio", lambda *args: bytes(1024))
+
+    def missing():
+        raise ImportError()
+
+    monkeypatch.setattr(commentary, "_Detector", missing)
+    job = service.Create(SOURCE)["id"]
+    done = _ended(service, job)
+    assert done["state"] == "done"
+    assert "自動補正" in done["warnings"][-1]
+    assert service.Review(job) == review.Empty()
+    assert not (work / job / "review.json").exists()
+
+
+def test_cancellation_during_commentary_does_not_save_partial_changes(
+        service, work, monkeypatch):
+    started = threading.Event()
+
+    def wait(path, start, seconds, stopped):
+        started.set()
+        _until(stopped, "cancellation during audio scan")
+        return b""
+
+    monkeypatch.setattr(worker, "CommentaryAudio", wait)
+    job = service.Create(SOURCE)["id"]
+    assert started.wait(WAIT)
+    assert service.Job(job)[0]["progress"]["stage"] == "commentary"
+    service.Cancel(job)
+    assert _ended(service, job)["state"] == "cancelled"
+    assert not (work / job / "review.json").exists()
+
+
+def test_browser_opened_by_archive_can_save_the_review(
+        page, service, work, tmp_path, monkeypatch):
+    _done(work, tmp_path)
+    monkeypatch.setattr(WebAccess, "_archiveEditor", None)
+    editor = WebAccess.IssueArchiveEditor()
+    headers = {"Sec-Fetch-Site": "same-origin", WebAccess.ARCHIVE_HEADER: editor}
+    assert not WebAccess.ShellSecretMatches(editor)
+    assert not WebAccess.ShellTicketMatches(editor)
+    assert _data(page.client.get(f"{BASE}/status", headers=headers))["browser_edit"]
+    assert "browser_edit" not in _data(page.get(f"{BASE}/status"))
+    url = f"{BASE}/jobs/{DONE_ID}/review"
+    edits = {"sets": {"1": {"end": 722.0}, "2": {"set": UNUSED}}}
+    saved = _data(page.client.put(url, json=edits, headers=headers))["review"]
+    assert saved["sets"] == edits["sets"]
+    assert _data(page.get(url))["review"] == saved
+    for other in ("/api/v1/shell-session", "/api/v1/access-token"):
+        assert page.client.get(other, headers=headers).status_code == 403
+    assert page.client.post(f"{BASE}/worker:install", headers=headers).status_code == 403
+    for invalid in ({**headers, "Sec-Fetch-Site": "none"},
+                    {**headers, "X-Forwarded-For": LAN_PEER},
+                    {**headers, WebAccess.ARCHIVE_HEADER: "x" * 43}):
+        assert page.client.put(url, json=edits, headers=invalid).status_code == 403
+    page.client.environ_base["REMOTE_ADDR"] = LAN_PEER
+    assert page.client.put(url, json=edits, headers=headers).status_code == 403
+
+
+@pytest.mark.parametrize("audio", [False, True])
+def test_preview_limits_the_worker_to_an_excerpt_of_the_local_file(
+        tmp_path, monkeypatch, audio):
+    path = str(tmp_path / "local video.mp4")
+    monkeypatch.setattr(worker, "WorkerDir", lambda: str(tmp_path))
+
+    def run(argv, **kwargs):
+        assert Path(argv[0]) == tmp_path / "ffmpeg" / "ffmpeg.exe"
+        assert argv[argv.index("-protocol_whitelist") + 1] == "file"
+        assert argv.index("-ss") < argv.index("-i")
+        assert argv[argv.index("-ss") + 1] == "601.250"
+        assert argv[argv.index("-i") + 1] == path
+        assert argv[argv.index("-t") + 1] == ("10" if audio else "6")
+        assert argv[-5:] == ["-f", "f32le" if audio else "webm", "-fs", "8388608", "pipe:1"]
+        assert kwargs["timeout"] == 15
+        return worker.subprocess.CompletedProcess(argv, 0, stdout=b"excerpt")
+
+    monkeypatch.setattr(worker.subprocess, "run", run)
+    assert worker.Preview(path, 601.25, audio) == b"excerpt"
+
+    def timeout(argv, **kwargs):
+        raise worker.subprocess.TimeoutExpired(argv, kwargs["timeout"])
+
+    monkeypatch.setattr(worker.subprocess, "run", timeout)
+    assert worker.Preview(path, 601.25, audio) is None
+
+
+def test_preview_uses_the_jobs_checked_video_and_holds_off_worker_swap(
+        page, service, work, tmp_path, monkeypatch):
+    video = _done(work, tmp_path)
+    path = f"{BASE}/jobs/{DONE_ID}/preview"
+    calls = []
+
+    def encode(source, start, audio):
+        calls.append((source, start, audio))
+        with pytest.raises(ArchiveError) as refused:
+            service.ReserveSwap()
+        assert refused.value.transient
+        return b"samples" if audio else b"webm"
+
+    monkeypatch.setattr(worker, "Preview", encode)
+    for query in ("", "start=-1", "start=nan", "start=1e9", "start=1&kind=other"):
+        assert page.client.get(f"{path}?{query}", headers=page.shell).status_code == 400
+    assert calls == []
+    response = page.client.get(f"{path}?start=600", headers=page.shell)
+    assert response.data == b"webm"
+    assert response.mimetype == "video/webm"
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert page.client.get(f"{path}?start=612.345&kind=audio",
+                           headers=page.shell).data == b"samples"
+    assert calls == [(str(video), 600, False), (str(video), 612.345, True)]
+    service.ReserveSwap()
+    try:
+        assert page.client.get(f"{path}?start=1", headers=page.shell).status_code == 409
+    finally:
+        service.ReleaseSwap()
+    video.unlink()
+    assert page.client.get(f"{path}?start=1", headers=page.shell).status_code == 404
+    assert len(calls) == 2
+
+
 def test_a_review_is_saved_whole_and_read_back(fake, work, tmp_path):
     service = ArchiveJobService()
     _done(work, tmp_path)
@@ -3188,6 +3396,7 @@ READS = [
     ("get", f"{BASE}/jobs/20261116-000000-zzzz/thumbs/1", None),
 ]
 WRITES = [
+    ("get", f"{BASE}/jobs/20261116-000000-zzzz/preview?start=0", None),
     ("patch", f"{BASE}/settings", {"work_dir": "C:\\x"}),
     ("post", f"{BASE}/jobs", {"source": SOURCE}),
     ("post", f"{BASE}/jobs/20261116-000000-zzzz:cancel", None),
@@ -3215,6 +3424,7 @@ def test_the_reads_are_this_pcs_and_the_writes_the_shells():
                  "get_archive_jobs": WebAccess.THIS_PC,
                  "get_archive_job": WebAccess.THIS_PC,
                  "get_archive_video": WebAccess.THIS_PC,
+                 "get_archive_preview": WebAccess.SHELL,
                  "get_archive_frame": WebAccess.THIS_PC,
                  "get_archive_review": WebAccess.THIS_PC,
                  "get_archive_chapters": WebAccess.THIS_PC,

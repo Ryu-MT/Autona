@@ -1,4 +1,4 @@
-import {quietOut, tailLimit} from "./archiveAudio";
+import {pcmOut, quietOut, tailLimit} from "./archiveAudio";
 
 test("limits the tail to eight seconds, video length and the next reviewed IN", () => {
     const row = {no: 1, start: 5, end: 50};
@@ -24,4 +24,11 @@ test("no suggestion from absent, silent, constant or mildly varying audio", () =
     expect(quietOut(track(() => 0), 10)).toBeNull();
     expect(quietOut(track(() => 0.1), 10)).toBeNull();
     expect(quietOut(track((i) => i % 2 ? 0.1 : 0.2), 10)).toBeNull();
+});
+
+test("the worker's samples use the original OUT clock and stop before the next set", () => {
+    const data = new Float32Array(16000 * 3);
+    data.fill(0.2, 0, 16000 * 1.75);
+    expect(pcmOut(data, 5400, 5402)).toBe(5401.05);
+    expect(pcmOut(data, 5400, 5401)).toBeNull();
 });

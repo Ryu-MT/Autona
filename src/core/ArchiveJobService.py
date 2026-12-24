@@ -246,7 +246,7 @@ from urllib.parse import urlsplit
 
 from loguru import logger
 
-from . import (ArchiveChapters, ArchiveReview, ArchiveTemplates,
+from . import (ArchiveChapters, ArchiveCommentary, ArchiveReview, ArchiveTemplates,
                ArchiveThumbnails, ArchiveWorker, ImageImport)
 from . import PluginTypes as T
 from .GameAssetCatalog import GameAssetCatalog
@@ -506,9 +506,13 @@ def CheckSource(source):
     is refused before anything looks at the file system (asking Windows
     whether \\\\host\\share\\x is a file connects to that host and sends it
     this user's credentials, NTLM). Raises ArchiveError(INVALID)."""
-    if not isinstance(source, str) or not source.strip():
+    source = source.strip() if isinstance(source, str) else ""
+    # Windows Explorer's "Copy as path" adds one pair of double quotes.
+    # Unwrap it before checking for network and device paths.
+    if len(source) >= 2 and source[0] == source[-1] == '"':
+        source = source[1:-1].strip()
+    if not source:
         raise ArchiveError(INVALID, "動画の URL か、動画ファイルのパスを入力してください。")
-    source = source.strip()
     if len(source) > MAX_SOURCE or _HasControl(source):
         raise ArchiveError(INVALID, "動画の URL かパスとして読めません。")
     # vodsplit's own test (api.run): a URL starts like this, case and all.
@@ -863,6 +867,7 @@ class ArchiveJobService:
         # Whether the newest preview is between its claim and its end (its
         # worker may be starting: _titlesProcess is set once it runs).
         self._titlesBusy = False
+        self._previews = 0
         # Whether core/ArchiveWorkerInstaller.py is replacing the worker's
         # folder (ReserveSwap .. ReleaseSwap; set under _lock and
         # _titlesLock, read under either or _probeLock), and how many
@@ -1150,6 +1155,8 @@ class ArchiveJobService:
                 raise ArchiveError(BUSY, SWAPPING)
             if self._run is not None:
                 raise ArchiveError(BUSY, SWAP_BUSY_JOB)
+            if self._previews:
+                raise ArchiveError(BUSY, "動画のプレビューを作っています。", transient=True)
             # Not waited for: a probe takes up to 8 s and _lock must not
             # wait for one (the probe never takes _lock).
             if not self._probeLock.acquire(blocking=False):
@@ -1426,6 +1433,28 @@ class ArchiveJobService:
             raise ArchiveError(NOT_PREVIEWABLE, VIDEO_NOT_PREVIEWABLE)
         return path, kind
 
+    def Preview(self, jobId, start, audio):
+        """A short preview for a window without H.264/AAC support."""
+        path, _ = self.VideoFile(jobId)
+        with self._lock:
+            if self._stopping:
+                raise ArchiveError(STOPPING, "Autona の終了中です。")
+            if self._swapping:
+                raise ArchiveError(BUSY, SWAPPING)
+            # One player and a simultaneous audio scan. Don't hold the
+            # service lock while encoding, or let seeks pile up processes.
+            if self._previews >= 2:
+                raise ArchiveError(BUSY, "動画のプレビューを作っています。")
+            self._previews += 1
+        try:
+            data = ArchiveWorker.Preview(path, start, audio)
+            if data is None:
+                raise ArchiveError(UNAVAILABLE, "プレビューを作れませんでした。")
+            return data
+        finally:
+            with self._lock:
+                self._previews -= 1
+
     def FrameFile(self, jobId, number):
         """(path, type) of set `number`'s background frame (out/sets.json's
         ``thumb``, a JPEG in the job's out/; the worker writes it with
@@ -1529,7 +1558,7 @@ class ArchiveJobService:
                 "ほかのアプリが使っていないか確かめて、ページを読み直してください。"))
         return sets
 
-    def _ReadReview(self, jobDir, jobId, sets):
+    def _ReadReview(self, jobDir, jobId, sets, *, strict=False):
         """The job's review.json as it applies to `sets`
         (ArchiveReview.Normalize): none when there is none or it is not a
         review of this format (not JSON, another shape: the next save
@@ -1544,6 +1573,8 @@ class ArchiveJobService:
             except FileNotFoundError:
                 return ArchiveReview.Empty()
             except ValueError as error:     # not JSON, not UTF-8
+                if strict:
+                    raise
                 logger.warning(f"Archive: {REVIEW_FILE} of {jobId} is not "
                                f"JSON ({error}); ignored")
                 return ArchiveReview.Empty()
@@ -1553,8 +1584,10 @@ class ArchiveJobService:
                 raise ArchiveError(UNREADABLE, (
                     "このジョブのレビュー（review.json）が読めません。"
                     "ほかのアプリが使っていないか確かめて、ページを読み直してください。"))
-        if not isinstance(raw, dict) \
-                or raw.get("format") != ArchiveReview.FORMAT:
+        if (not isinstance(raw, dict) or raw.get("format") != ArchiveReview.FORMAT
+                or not isinstance(raw.get("sets"), dict)):
+            if strict:
+                raise ValueError("Unsupported archive review")
             logger.warning(f"Archive: {REVIEW_FILE} of {jobId} is not of "
                            f"format {ArchiveReview.FORMAT}; ignored")
         return ArchiveReview.Normalize(raw, sets)
@@ -2873,6 +2906,62 @@ class ArchiveJobService:
         tail = "".join(lines).strip()
         return tail[-FAILURE_TAIL_CHARS:]
 
+    def _CommentaryOut(self, run):
+        """Seed the review while this analysis still owns the heavy lane.
+
+        Keep the worker's ranges as the base for reset and reanalysis.
+        The same review then drives both clients, chapters and exports.
+        No user save can race this pass while the job is analysing.
+        """
+        jobId = run.record["id"]
+        sets = self._ReadSets(run.jobDir)
+        if not sets or not sets.get("sets"):
+            return
+        path = self._VideoPath(run.workDir, run.jobDir, run.record, sets)
+        if not os.path.isfile(path) or os.path.splitext(path)[1].lower() not in _VIDEO_SUFFIXES:
+            return
+        review = self._ReadReview(run.jobDir, jobId, sets, strict=True)
+
+        def progress(index, count):
+            with self._lock:
+                run.progress = dict(stage="commentary", label="解説の切れ目を検出中",
+                                    index=index, count=count, fraction=(index - 1) / count,
+                                    overall=None, eta=None)
+
+        def stopped():
+            return run.cancelRequested or self._stopping
+
+        previous = run.progress
+        try:
+            changes = ArchiveCommentary.Detect(path, sets, review, stopped, progress)
+        finally:
+            with self._lock:
+                run.progress = previous
+        if not changes or stopped():
+            return
+        for key, end in changes.items():
+            review["sets"].setdefault(key, {})["end"] = end
+        checked = ArchiveReview.Check(review, sets)
+        self._WriteFile(run.jobDir, REVIEW_FILE, ArchiveReview.Stored(checked, sets))
+        logger.info(f"Archive: job {jobId}: adjusted OUT for {len(changes)} sets")
+
+    def _FinishAnalysis(self, run, outcome):
+        """Run the optional audio pass before releasing the heavy lane."""
+        state, error = self._EndState(run, outcome)
+        if state != "done" or run.kind != ANALYSIS or run.cancelRequested:
+            return state, error
+        try:
+            self._CommentaryOut(run)
+        except Exception as exc:
+            # A missing model or an unreadable review must not discard an
+            # otherwise usable analysis or replace the operator's edits.
+            logger.warning(f"Archive: job {run.record['id']}: "
+                           f"commentary unavailable ({type(exc).__name__})")
+            with self._lock:
+                if len(run.warnings) < WARNING_LINES:
+                    run.warnings.append("解説の自動補正を行えなかったため、元の OUT を使います。")
+        return ("cancelled" if run.cancelRequested else state), error
+
     def _Finish(self, run, outcome):
         """The runner's end of the run (its process and job object ended,
         worker.log closed): the lane back, its end state written, the run
@@ -2884,9 +2973,11 @@ class ArchiveJobService:
                 run.finished.set()
                 return
         exitCode = outcome.exit_code
-        self._ReleaseLane(run)
         try:
-            state, error = self._EndState(run, outcome)
+            try:
+                state, error = self._FinishAnalysis(run, outcome)
+            finally:
+                self._ReleaseLane(run)
             with self._lock:
                 record = run.record
                 end = dict(

@@ -149,6 +149,7 @@ export interface Job extends JobSummary {
 
 export interface ArchiveStatus {
     available: boolean;
+    browser_edit?: boolean;
     version?: string | null;
     format?: number | null;
     reason?: string | null;

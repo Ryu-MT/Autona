@@ -1,4 +1,7 @@
 import {SetRow, SetsJson} from "./archiveSets";
+import {BASE_URL} from "../env";
+import {videoPath} from "./archivePreview";
+import {previewBytes} from "./archiveStream";
 
 // Only extend OUT. Respect the next kept set's reviewed IN, even when
 // the list is filtered. Leave a short margin before the next programme.
@@ -44,12 +47,40 @@ export function quietOut(samples: Sample[], end: number): number | null {
     return null;
 }
 
+// The worker's 16 kHz mono samples in the same 50 ms steps as the analyser.
+// The short scan also works when the window cannot decode AAC.
+export function pcmOut(data: Float32Array, end: number, limit: number) {
+    const samples: Sample[] = [];
+    const start = Math.max(0, end - 1);
+    for (let i = 0; i + 800 <= data.length; i += 800) {
+        const time = start + i / 16000;
+        if (time + 0.05 > limit) {
+            break;
+        }
+        let power = 0;
+        for (let j = i; j < i + 800; j++) {
+            power += data[j] ** 2;
+        }
+        samples.push({time, rms: Math.sqrt(power / 800)});
+    }
+    return quietOut(samples, end);
+}
+
+export async function scanTail(jobId: string, end: number, limit: number,
+                               signal: AbortSignal): Promise<number | null> {
+    const audio = new Audio();
+    if (!audio.canPlayType('audio/mp4; codecs="mp4a.40.2"')) {
+        const data = await previewBytes(jobId, Math.max(0, end - 1), "audio", signal);
+        return pcmOut(new Float32Array(data), end, limit);
+    }
+    return scanNative(audio, BASE_URL + videoPath(jobId), end, limit, signal);
+}
+
 // A separate, silent player for the local job video (also the worker's
 // local download for YouTube). Range seeking keeps multi-hour recordings
 // out of memory. Do not touch the controls or volume of the real preview.
-export async function scanTail(src: string, end: number, limit: number,
-                               signal: AbortSignal): Promise<number | null> {
-    const audio = new Audio();
+async function scanNative(audio: HTMLAudioElement, src: string, end: number,
+                          limit: number, signal: AbortSignal): Promise<number | null> {
     const context = new AudioContext();
     let timer: number | undefined;
     let timeout: number | undefined;

@@ -32,7 +32,8 @@ surface; the server only asks it questions. It decides six things:
   this origin passes as this PC's own request, so only that secret keeps
   the access token -- and the game asset jobs and upload (SF-4b-1), the
   shell request's ticket (IssueShellTicket, SF-5a-1) and the archive
-  clipper's writes (ADR-006 A1) -- from them.
+  clipper's writes (ADR-006 A1) -- from them. The archive editor the
+  desktop opens in a browser has its own, narrower grant below.
 * **What the preview listener serves** (PreviewServes, ADR-005 S-final
   SF-8a): the second port the shared view's design previews load from
   serves only what a layout reads, and never writes -- decided before any
@@ -381,8 +382,8 @@ ROUTE_ACCESS = {
     # THIS_PC. The writes are SHELL, as the asset jobs are: a job
     # downloads any URL onto this PC's disk and runs a process, the work
     # folder moves where it writes -- not for this origin's layout/ pages,
-    # which THIS_PC lets through. So headless and a plain browser start no
-    # job (403); the desktop's shared view does.
+    # which THIS_PC lets through. The desktop can also hand off the editor
+    # to the local browser (ARCHIVE_EDITOR_ROUTES).
     "api_v1.get_archive_status": THIS_PC,
     "api_v1.archive_settings_update": SHELL,
     "api_v1.get_archive_jobs": THIS_PC,
@@ -397,6 +398,8 @@ ROUTE_ACCESS = {
     # THIS_PC as the job they belong to -- the page opened in this PC's
     # browser (a video the shared view cannot play: H.264) plays them too.
     "api_v1.get_archive_video": THIS_PC,
+    # A short compatibility preview starts the worker's FFmpeg.
+    "api_v1.get_archive_preview": SHELL,
     "api_v1.get_archive_frame": THIS_PC,
     # The review and the export (ADR-006 A4): the review is read as the
     # job is (THIS_PC); saving it and starting the export (the worker cuts
@@ -1002,6 +1005,37 @@ _SHELL_SECRET_MAX_INPUT = 128
 _shellLock = threading.Lock()
 _shellSecret = None
 
+# Only the desktop's explicit "Open in browser" hands this to a tab. It is
+# independent of the shell secret, the shell ticket and the LAN token. Never
+# extend this to unrelated operations, plugin actions or worker installation.
+ARCHIVE_HEADER = "X-Autona-Archive"
+ARCHIVE_EDITOR_ROUTES = frozenset({
+    "api_v1.archive_settings_update", "api_v1.archive_job_create",
+    "api_v1.archive_job_cancel", "api_v1.archive_job_resume",
+    "api_v1.archive_job_reanalyze", "api_v1.archive_review_update",
+    "api_v1.archive_job_export", "api_v1.archive_results_prepare",
+    "api_v1.archive_template_update", "api_v1.archive_template_delete",
+    "api_v1.archive_template_duplicate", "api_v1.archive_titles_preview",
+    "api_v1.archive_thumbs_generate", "api_v1.get_archive_preview",
+})
+_archiveEditor = None
+
+
+def IssueArchiveEditor():
+    """An editor grant for this run of the desktop app only."""
+    global _archiveEditor
+    with _shellLock:
+        if _archiveEditor is None:
+            _archiveEditor = secrets.token_urlsafe(32)
+        return _archiveEditor
+
+
+def ArchiveEditorMatches(value):
+    expected = _archiveEditor
+    return bool(expected and isinstance(value, str)
+                and len(value) == len(expected) and value.isascii()
+                and hmac.compare_digest(value, expected))
+
 
 def IssueShellSecret():
     """The shell's secret: made on the first call, the same for the rest of
@@ -1279,7 +1313,8 @@ def _AmbientRefusal(remoteAddr, origin, fetchSite, host, ownOrigins,
     return None
 
 
-def ShellRefusalReason(grant, refusal, fetchSite, secret):
+def ShellRefusalReason(grant, refusal, fetchSite, secret, *,
+                       endpoint=None, archiveEditor=None):
     """None when a SHELL request may go ahead, else why not (short, for the
     log; the server answers SHELL_ONLY whatever it is).
 
@@ -1289,13 +1324,16 @@ def ShellRefusalReason(grant, refusal, fetchSite, secret):
     (GRANT_AMBIENT -- the token does not open it, and a LAN device is
     refused even with the secret), a fetch of this origin's own page
     (``same-origin`` exactly: not ``none``, not absent -- the shared view's
-    fetches always send it), and the shell's secret.
+    fetches always send it), and the shell's secret or, on the archive
+    editor's routes alone, the desktop's grant for that editor.
     """
     if grant != GRANT_AMBIENT:
         return refusal.reason if refusal else "token"
     if not isinstance(fetchSite, str) or (
             fetchSite.strip().lower() != "same-origin"):
         return "fetch_site"
+    if endpoint in ARCHIVE_EDITOR_ROUTES and ArchiveEditorMatches(archiveEditor):
+        return None
     if not ShellSecretMatches(secret):
         return "no_secret" if not secret else "secret"
     return None

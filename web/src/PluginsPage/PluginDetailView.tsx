@@ -1,8 +1,10 @@
 import React from "react";
 import {Alert, Box, Button, Chip, Stack, Typography} from "@mui/material";
 import i18n from "../i18n/config";
+import {FIELDS as COMMENTARY_FIELDS} from "../CommentaryPage/displayFields";
 import {CardFrame, Note} from "../GuidePages/parts";
 import {navigateToPanel} from "../PanelShell/hostApi";
+import {showSnackbar} from "../ScoreboardPage/Feedback";
 import {PluginsApi} from "./pluginsApi";
 import {
     COMMENTARY_PLUGIN,
@@ -40,6 +42,10 @@ import RunView, {
 
 // The built-in vodsplit (ADR-009 D9): its page is the archive page (D4).
 const BUILTIN_VODSPLIT_ID = "taguyan.vodsplit";
+
+function isCommentary(plugin: PluginDetail) {
+    return plugin.badge === "builtin" && plugin.id === COMMENTARY_PLUGIN;
+}
 
 // A time limit in the largest unit that reads well: seconds under a minute,
 // minutes under an hour (a remainder of seconds is dropped), else hours and
@@ -162,6 +168,8 @@ function Settings({api, plugin, language, onSaved, onError}: {
 }) {
     const [values, setValues] = React.useState<FormValues>(
         () => initialValues(plugin.settings, plugin.setting_values));
+    const commentary = isCommentary(plugin);
+    const [saving, setSaving] = React.useState(false);
     const [tried, setTried] = React.useState(false);
     const known = plugin.settings.filter((f) => fieldKind(f) === "value");
     const secretSet: Record<string, boolean> = {};
@@ -171,6 +179,7 @@ function Settings({api, plugin, language, onSaved, onError}: {
     }
 
     const save = async () => {
+        if (saving) return;
         setTried(true);
         if (Object.keys(validateAll(known, values, secretSet)).length > 0) {
             return;
@@ -178,6 +187,7 @@ function Settings({api, plugin, language, onSaved, onError}: {
         // Emptied values go as null (the host clears them). A secret is not
         // among them: it has its own route and is only ever set here.
         const {params} = collectValues(known, values, {clearing: true});
+        if (commentary) setSaving(true);
         try {
             if (Object.keys(params).length > 0) {
                 await api.saveSettings(plugin.id, params);
@@ -190,12 +200,17 @@ function Settings({api, plugin, language, onSaved, onError}: {
                 }
             }
             setTried(false);
+            if (commentary) {
+                showSnackbar(i18n.t("commentary_settings_saved"), "success");
+            }
             const fresh = await onSaved();
             if (fresh) {
                 setValues(initialValues(fresh.settings, fresh.setting_values));
             }
         } catch (error) {
             onError(refusalText(error));
+        } finally {
+            setSaving(false);
         }
     };
 
@@ -211,6 +226,8 @@ function Settings({api, plugin, language, onSaved, onError}: {
     return (
         <CardFrame title={i18n.t("plugins_settings")}>
             <FieldForm fields={plugin.settings} values={values}
+                       disabled={saving}
+                       invertedBooleans={commentary ? COMMENTARY_FIELDS : undefined}
                        onChange={setValues} language={language}
                        showErrors={tried} secretSet={secretSet}
                        onClearSecret={(key) => void clear(key)}
@@ -218,7 +235,7 @@ function Settings({api, plugin, language, onSaved, onError}: {
                        onPickError={pickFailed(onError)}
                        testIdPrefix="plugin-setting"/>
             <Box>
-                <Button variant="contained" size="small"
+                <Button variant="contained" size="small" loading={commentary ? saving : undefined}
                        data-testid="plugin-settings-save"
                        onClick={() => void save()}>
                     {i18n.t("plugins_save")}
@@ -430,7 +447,7 @@ export default function PluginDetailView({api, id, language, flow, reloadKey,
                   }} onError={onError}/>
     );
     // The commentary display plugin has no worker, jobs or run history.
-    if (plugin.badge === "builtin" && plugin.id === COMMENTARY_PLUGIN) {
+    if (isCommentary(plugin)) {
         return (
             <Stack spacing={2} data-testid="plugin-detail">
                 <CardFrame title={pluginText(plugin.name, language)}>

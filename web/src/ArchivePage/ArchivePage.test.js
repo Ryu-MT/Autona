@@ -4,6 +4,7 @@ import {act, cleanup, fireEvent, render as renderInto, screen, waitFor, within} 
 import i18n from "../i18n/config";
 import {autonaStore} from "../redux/store";
 import {autonaStateSlice} from "../redux/autonaState";
+import {receiveShellResult} from "../PanelShell/hostApi";
 import ArchivePage from "./index";
 import * as audio from "./archiveAudio";
 
@@ -239,6 +240,8 @@ test("outside the desktop's window the page only reads", async () => {
         .toBeDisabled();
     expect(screen.getByRole("button", {name: i18n.t("archive_edit")}))
         .toBeDisabled();
+    expect(screen.getByRole("button", {name: i18n.t("plugins_pick_file")}))
+        .toBeDisabled();
 });
 
 test("in the desktop's window the writes are on", async () => {
@@ -330,6 +333,73 @@ describe("the results of a new job", () => {
                          {target: {value: "https://youtu.be/x"}});
         await waitFor(() => expect(count("/api/v1/shell-session")).toBe(1));
     };
+
+    test("Copy as path drops only paired double quotes", async () => {
+        shell();
+        render(<ArchivePage/>);
+        const field = await screen.findByLabelText(i18n.t("archive_source"));
+        const path = "C:\\大会 01\\Grand Finals.mp4";
+        fireEvent.change(field, {target: {value: '""'}});
+        expect(startButton()).toBeDisabled();
+        fireEvent.change(field, {target: {value: '"' + path}});
+        expect(field).toHaveValue('"' + path);
+        fireEvent.change(field, {target: {value: '  "' + path + '"  '}});
+        expect(field).toHaveValue(path);
+        fireEvent.click(startButton());
+        await waitFor(() => expect(posts).toHaveLength(1));
+        expect(posts[0][1].source).toBe(path);
+    });
+
+    const browse = async (answer) => {
+        const button = await screen.findByRole("button",
+            {name: i18n.t("plugins_pick_file")});
+        await waitFor(() => expect(button).toBeEnabled());
+        const open = jest.spyOn(window, "open").mockReturnValue(null);
+        try {
+            fireEvent.click(button);
+            const query = new URL(open.mock.calls[0][0]).searchParams;
+            expect(query.get("verb")).toBe("pickFile");
+            expect(query.get("extensions").split(",")).toEqual(
+                expect.arrayContaining(["mp4", "mkv", "mov", "webm", "flv", "ts"]));
+            expect(button).toBeDisabled();
+            expect(startButton()).toBeDisabled();
+            await act(async () => {
+                receiveShellResult(query.get("request"), answer);
+            });
+        } finally {
+            open.mockRestore();
+        }
+    };
+    const video = {ok: true, status: "picked", id: "p1", name: "決勝 01.mkv"};
+
+    test("a video pick shows its name and starts by id even after cancel",
+         async () => {
+        shell();
+        render(<ArchivePage/>);
+        await typeSource();
+        await browse({ok: true, status: "cancelled"});
+        const field = screen.getByLabelText(i18n.t("archive_source"));
+        expect(field).toHaveValue("https://youtu.be/x");
+        await browse(video);
+        expect(field).toHaveValue(video.name);
+        await browse({ok: true, status: "cancelled"});
+        expect(field).toHaveValue(video.name);
+        fireEvent.click(startButton());
+        await waitFor(() => expect(posts).toHaveLength(1));
+        expect(posts[0][1].source).toEqual({pick: video.id});
+    });
+
+    test("typing replaces a pick and a refused pick keeps the URL", async () => {
+        shell();
+        render(<ArchivePage/>);
+        await browse(video);
+        await typeSource();
+        await browse({ok: false, error: "not_local"});
+        expect(screen.getByText(i18n.t("plugins_pick_not_local"))).toBeVisible();
+        fireEvent.click(startButton());
+        await waitFor(() => expect(posts).toHaveLength(1));
+        expect(posts[0][1].source).toBe("https://youtu.be/x");
+    });
 
     test("start.gg's sets are fetched, summed up and given to the job",
          async () => {
@@ -866,9 +936,8 @@ describe("the review screen", () => {
         expect(global.fetch.mock.calls[0][0])
             .toMatch(new RegExp(`/jobs/${ID}/video$`));
         expect(global.fetch.mock.calls[0][1].method).toBe("HEAD");
-        // Where it goes, the page only reads.
-        expect(screen.getByTestId("archive-browser-note").textContent)
-            .toBe(i18n.t("archive_browser_read_only"));
+        expect(screen.getByRole("link", {name: i18n.t("archive_browser_edit")}))
+            .toHaveAttribute("href", link.getAttribute("href"));
     });
 
     // [MediaError code, HEAD's answer, H.264 here, what the page says]
@@ -1443,6 +1512,18 @@ describe("the review screen", () => {
         expect(screen.getByTestId("archive-save-state").textContent).toBe("");
     });
 
+    test("confirming keeps analysis' automatic OUT without running a manual scan", async () => {
+        installJob(SETS, {
+            [`/api/v1/archive/jobs/${ID}/review`]: () => Promise.resolve(
+                {data: {review: {format: 1, sets: {1: {end: 206.25}}}}}),
+        });
+        await open(1);
+        expect(screen.getByTestId("archive-detected-range")).toBeTruthy();
+        fireEvent.click(screen.getByTestId("archive-confirm"));
+        await saved();
+        expect(puts()).toEqual([{sets: {1: {end: 206.25, confirmed: true}}}]);
+    });
+
     test("listening to a suggested OUT does not edit the review until applied", async () => {
         const scan = jest.spyOn(audio, "scanTail").mockResolvedValue(211.35);
         try {
@@ -1450,7 +1531,7 @@ describe("the review screen", () => {
             const click = (key) => fireEvent.click(screen.getByRole("button", {name: i18n.t(key)}));
             click("archive_tail_scan");
             await screen.findByText(i18n.t("archive_tail_apply"));
-            expect(scan).toHaveBeenCalledWith(expect.stringContaining("/video"),
+            expect(scan).toHaveBeenCalledWith(ID,
                                                210, 218, expect.anything());
             click("archive_tail_listen");
             expect(screen.getByTestId("archive-video").currentTime).toBeCloseTo(208.35);
@@ -1723,6 +1804,21 @@ describe("the review screen", () => {
         expect(apiPut).toHaveBeenCalledTimes(1);
         expect(apiPut.mock.calls[0][1]).toEqual({sets: {1: {confirmed: true}}});
         expect(apiPut.mock.calls[0][2]).toEqual({keepalive: true});
+    });
+
+    test("returning to the app picks up changes saved in the browser", async () => {
+        let sets = {};
+        installJob(SETS, {
+            [`/api/v1/archive/jobs/${ID}/review`]: () => Promise.resolve(
+                {data: {review: {format: 1, sets}}}),
+        });
+        await open(1);
+        fireEvent.blur(window);
+        sets = {2: {confirmed: true, end: 412}};
+        fireEvent.focus(window);
+        await waitFor(() => expect(screen.getByTestId("archive-set-2")
+            .dataset.confirmed).toBe("true"));
+        expect(puts()).toEqual([]);
     });
 
     test("outside the desktop's window the review is only shown", async () => {

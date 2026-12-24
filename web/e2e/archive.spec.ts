@@ -263,9 +263,6 @@ test("a finished job shows its preview, timeline and details", async ({page, req
         await expect(open).toHaveAttribute("target", "_blank");
         expect(await open.getAttribute("href"))
             .toMatch(new RegExp(`/web/archive\\?job=${JOB_ID}$`));
-        // Where it goes the page only reads (said next to the button).
-        await expect(problem.getByTestId("archive-browser-note"))
-            .toContainText("only reads");
     } else {
         await expect(problem).toContainText("This video cannot be played.");
     }
@@ -280,6 +277,36 @@ test("a finished job shows its preview, timeline and details", async ({page, req
     expect((await request.get(`${base}/video`)).status()).toBe(404);
     expect((await request.get(`${base}/frames/1`)).status()).toBe(404);
     expect((await request.get(`${base}/review`)).status()).toBe(404);
+});
+
+test("a browser opened by Autona searches matches and saves OUT with its archive grant", async ({page}) => {
+    const grant = "a".repeat(43);
+    const puts: any[] = [];
+    const result = {round: "LF", p1: "Delta", p2: "Bravo", s1: 3, s2: 1};
+    await page.route("**/api/v1/archive/status", (route) =>
+        route.fulfill(envelope({available: true, version: "0.4.0",
+            browser_edit: route.request().headers()["x-autona-archive"] === grant})));
+    await stubJobs(page, {
+        posts: [], puts, detail: () => ({job: job("done"),
+            sets: {...REVIEW_SETS, unused_sets: [result]}}),
+    });
+    await page.goto(serverUrl(`/web/archive?job=${JOB_ID}#archive=${grant}`));
+    await expect(page.getByTestId("archive-set-2")).toBeVisible();
+    expect(new URL(page.url()).hash).toBe("");
+    // A reload of this tab keeps the grant on the same history entry.
+    await page.reload();
+    await page.getByTestId("archive-set-2").click();
+    await expect(page.getByTestId("archive-read-only")).toHaveCount(0);
+    const search = page.getByTestId("archive-assign").getByRole("combobox");
+    await search.fill("bravo");
+    await page.getByRole("option", {name: /Delta/}).click();
+    await expect(page.getByRole("button", {name: "Find a pause"})).toBeVisible();
+    const save = page.waitForRequest((r) => r.method() === "PUT"
+        && r.url().endsWith("/review") && r.postDataJSON().sets[2]?.end === 262);
+    await page.getByRole("button", {name: "OUT +2s"}).click();
+    expect((await save).headers()["x-autona-archive"]).toBe(grant);
+    await expect(page.getByTestId("archive-save-state")).toHaveText("Saved");
+    expect(puts.at(-1)).toEqual({sets: {2: {end: 262, set: result}}});
 });
 
 // The review's edits and the export (ADR-006 A4), in the desktop's window
