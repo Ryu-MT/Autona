@@ -863,6 +863,7 @@ class ArchiveJobService:
         # Whether the newest preview is between its claim and its end (its
         # worker may be starting: _titlesProcess is set once it runs).
         self._titlesBusy = False
+        self._previews = 0
         # Whether core/ArchiveWorkerInstaller.py is replacing the worker's
         # folder (ReserveSwap .. ReleaseSwap; set under _lock and
         # _titlesLock, read under either or _probeLock), and how many
@@ -1150,6 +1151,8 @@ class ArchiveJobService:
                 raise ArchiveError(BUSY, SWAPPING)
             if self._run is not None:
                 raise ArchiveError(BUSY, SWAP_BUSY_JOB)
+            if self._previews:
+                raise ArchiveError(BUSY, "動画のプレビューを作っています。", transient=True)
             # Not waited for: a probe takes up to 8 s and _lock must not
             # wait for one (the probe never takes _lock).
             if not self._probeLock.acquire(blocking=False):
@@ -1425,6 +1428,28 @@ class ArchiveJobService:
         if kind is None:
             raise ArchiveError(NOT_PREVIEWABLE, VIDEO_NOT_PREVIEWABLE)
         return path, kind
+
+    def Preview(self, jobId, start, audio):
+        """A short preview for a window without H.264/AAC support."""
+        path, _ = self.VideoFile(jobId)
+        with self._lock:
+            if self._stopping:
+                raise ArchiveError(STOPPING, "Autona の終了中です。")
+            if self._swapping:
+                raise ArchiveError(BUSY, SWAPPING)
+            # One player and a simultaneous audio scan. Don't hold the
+            # service lock while encoding, or let seeks pile up processes.
+            if self._previews >= 2:
+                raise ArchiveError(BUSY, "動画のプレビューを作っています。")
+            self._previews += 1
+        try:
+            data = ArchiveWorker.Preview(path, start, audio)
+            if data is None:
+                raise ArchiveError(UNAVAILABLE, "プレビューを作れませんでした。")
+            return data
+        finally:
+            with self._lock:
+                self._previews -= 1
 
     def FrameFile(self, jobId, number):
         """(path, type) of set `number`'s background frame (out/sets.json's

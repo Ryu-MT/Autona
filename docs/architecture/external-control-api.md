@@ -322,7 +322,9 @@
 
 ### 5.8 アーカイブ切り抜き
 
-ADR-006。ページ（`web/src/ArchivePage/`）だけが呼ぶので API 一覧には載せない。読み取りは `THIS_PC`、書き込みは `SHELL`（ヘッドレス・素のブラウザはジョブを作れない）。動画・フレームは実行中のジョブには返さず（404）、プレビューできない形式は 415（`reason: not_previewable`）。本文の上限は 2 MB。ジョブの状態は state に載せず、ページが 1 秒ごとに読む。
+ADR-006。ページ（`web/src/ArchivePage/`）だけが呼ぶので API 一覧には載せない。通常の読み取りは `THIS_PC`、書き込みと FFmpeg を起動するプレビューは `SHELL`。動画・フレームは解析中のジョブには返さず（404）、プレビューできない形式は 415（`reason: not_previewable`）。本文の上限は 2 MB。ジョブの状態は state に載せず、ページが 1 秒ごとに読む。
+
+デスクトップの「ブラウザで編集」「ブラウザで開く」から起動したタブは、同じ PC・同一オリジンに限り、`X-Autona-Archive` で `WebAccess.ARCHIVE_EDITOR_ROUTES` の操作を実行できる。有効な場合は status と settings の応答に `browser_edit: true` が付く。ワーカーの導入・更新、プラグインやシェルの操作は対象外。URL を直接開いたタブには編集権限がない。
 
 | メソッド | パス | 説明 |
 |---------|------|------|
@@ -331,6 +333,7 @@ ADR-006。ページ（`web/src/ArchivePage/`）だけが呼ぶので API 一覧�
 | GET | `/archive/jobs/{id}` | 進捗と `out/sets.json` |
 | POST | `/archive/jobs/{id}:cancel` / `:resume` / `:reanalyze` | 中止 / 再開 / 結果データを付けた区切り直し |
 | GET | `/archive/jobs/{id}/video` / `/frames/{no}` | プレビュー動画（`Range` 対応）/ セットの背景フレーム |
+| GET | `/archive/jobs/{id}/preview?start=秒&kind=video` | 元動画の指定位置から最大 6 秒の WebM。開始位置は小数点以下 3 桁まで。`kind=audio` は OUT 調整用に最大 10 秒のモノラル音声（16 kHz、float32 little-endian）を返す |
 | GET / PUT | `/archive/jobs/{id}/review` | レビューの編集（確定・IN / OUT・割り当て・削除） |
 | GET | `/archive/jobs/{id}/chapters` | 確定したセットの YouTube チャプター（`chapters` / `text` / `valid` / `problems`。クエリ `opening` は 0:00 の名前。`problems` は `no_confirmed` / `too_few` / `merged` / `too_long`。無い id は 404、解析が完了していないと 409） |
 | POST | `/archive/jobs/{id}:export` | 確定分のクリップを書き出す |

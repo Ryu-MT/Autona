@@ -36,6 +36,7 @@ from .core.Actions import AutonaActions
 from .core import AnalysisService as analysis
 from .core import AppSettings
 from .core import ArchiveJobService as archive
+from .core import WebAccess
 from .core import ArchiveWorkerInstaller as workerInstall
 from .core import AssetPackService as assets
 from .core import HotkeyRules
@@ -2835,8 +2836,8 @@ def reveal_layouts_folder():
 # the state (D6: the page polls GET /archive/jobs/<id>). The reads are
 # WebAccess.THIS_PC and the writes WebAccess.SHELL (D7: they name this PC's
 # paths and files, never for a LAN device, not with the token; a write
-# starts a process or moves the work folder, the shared view's alone -- a
-# same-origin layout/ page passes THIS_PC). Every answer is no-store. A
+# can start a process or move the work folder, so a browser needs the
+# desktop's explicit archive editor grant). Every answer is no-store. A
 # refusal answers core's Japanese message as error.message (the page shows
 # it as it is) and core's code as error.reason. Not in the API catalog (the
 # page alone calls them).
@@ -2887,7 +2888,14 @@ def get_archive_status():
     # web client's 10 s) and with `?refresh=true`; an unavailable one is
     # probed again after 30 s.
     refresh = _truthy(request.args.get("refresh", ""))
-    return ok(data=WebOps.get_archive_status(refresh=refresh))
+    return ok(data=_archive_status(WebOps.get_archive_status(refresh=refresh)))
+
+
+def _archive_status(status):
+    if (request.headers.get("Sec-Fetch-Site") == "same-origin"
+            and WebAccess.ArchiveEditorMatches(request.headers.get(WebAccess.ARCHIVE_HEADER))):
+        return {**status, "browser_edit": True}
+    return status
 
 
 @api_v1.route("/archive/settings", methods=["PATCH"])
@@ -2904,7 +2912,7 @@ def archive_settings_update():
         data = WebOps.update_archive_settings(body)
     except archive.ArchiveError as error:
         raise _archive_refused(error)
-    return ok(data=data)
+    return ok(data=_archive_status(data))
 
 
 @api_v1.route("/archive/jobs")
@@ -3045,6 +3053,25 @@ def get_archive_video(job_id):
                              archive.VIDEO_MISSING)
     except archive.ArchiveError as error:
         raise _archive_refused(error)
+
+
+@api_v1.route("/archive/jobs/<job_id>/preview")
+@_no_store_answers
+@api_handler
+def get_archive_preview(job_id):
+    # Only the position and output kind are caller-controlled. The worker
+    # gets the same local job file as /video and a fixed duration.
+    start = request.args.get("start", "")
+    kind = request.args.get("kind", "video")
+    if not re.fullmatch(r"[0-9]{1,7}(?:\.[0-9]{1,3})?", start) or kind not in ("video", "audio"):
+        raise ApiError(INVALID_ARGUMENT, "invalid preview position or kind", 400)
+    audio = kind == "audio"
+    try:
+        data = WebOps.get_archive_preview(job_id, float(start), audio)
+    except archive.ArchiveError as error:
+        raise _archive_refused(error)
+    return Response(data, mimetype="application/octet-stream" if audio else "video/webm",
+                    headers={"X-Content-Type-Options": "nosniff"})
 
 
 @api_v1.route("/archive/jobs/<job_id>/frames/<no>")

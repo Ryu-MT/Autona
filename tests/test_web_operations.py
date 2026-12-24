@@ -2625,6 +2625,7 @@ _NOT_200 = {
     ("api_v1.get_archive_review", None): 404,
     ("api_v1.get_archive_chapters", None): 404,
     ("api_v1.get_archive_video", None): 404,
+    ("api_v1.get_archive_preview", None): 403,
     ("api_v1.get_archive_frame", None): 404,
     ("api_v1.get_archive_thumb", None): 404,
     # The plugins (ADR-009 D4; on the v1 blueprint since bootstrap_core(),

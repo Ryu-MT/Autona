@@ -2277,6 +2277,94 @@ def _refused(code, call, *args):
     return refused.value.message
 
 
+def test_browser_opened_by_archive_can_save_the_review(
+        page, service, work, tmp_path, monkeypatch):
+    _done(work, tmp_path)
+    monkeypatch.setattr(WebAccess, "_archiveEditor", None)
+    editor = WebAccess.IssueArchiveEditor()
+    headers = {"Sec-Fetch-Site": "same-origin", WebAccess.ARCHIVE_HEADER: editor}
+    assert not WebAccess.ShellSecretMatches(editor)
+    assert not WebAccess.ShellTicketMatches(editor)
+    assert _data(page.client.get(f"{BASE}/status", headers=headers))["browser_edit"]
+    assert "browser_edit" not in _data(page.get(f"{BASE}/status"))
+    url = f"{BASE}/jobs/{DONE_ID}/review"
+    edits = {"sets": {"1": {"end": 722.0}, "2": {"set": UNUSED}}}
+    saved = _data(page.client.put(url, json=edits, headers=headers))["review"]
+    assert saved["sets"] == edits["sets"]
+    assert _data(page.get(url))["review"] == saved
+    for other in ("/api/v1/shell-session", "/api/v1/access-token"):
+        assert page.client.get(other, headers=headers).status_code == 403
+    assert page.client.post(f"{BASE}/worker:install", headers=headers).status_code == 403
+    for invalid in ({**headers, "Sec-Fetch-Site": "none"},
+                    {**headers, "X-Forwarded-For": LAN_PEER},
+                    {**headers, WebAccess.ARCHIVE_HEADER: "x" * 43}):
+        assert page.client.put(url, json=edits, headers=invalid).status_code == 403
+    page.client.environ_base["REMOTE_ADDR"] = LAN_PEER
+    assert page.client.put(url, json=edits, headers=headers).status_code == 403
+
+
+@pytest.mark.parametrize("audio", [False, True])
+def test_preview_limits_the_worker_to_an_excerpt_of_the_local_file(
+        tmp_path, monkeypatch, audio):
+    path = str(tmp_path / "local video.mp4")
+    monkeypatch.setattr(worker, "WorkerDir", lambda: str(tmp_path))
+
+    def run(argv, **kwargs):
+        assert Path(argv[0]) == tmp_path / "ffmpeg" / "ffmpeg.exe"
+        assert argv[argv.index("-protocol_whitelist") + 1] == "file"
+        assert argv.index("-ss") < argv.index("-i")
+        assert argv[argv.index("-ss") + 1] == "601.250"
+        assert argv[argv.index("-i") + 1] == path
+        assert argv[argv.index("-t") + 1] == ("10" if audio else "6")
+        assert argv[-5:] == ["-f", "f32le" if audio else "webm", "-fs", "8388608", "pipe:1"]
+        assert kwargs["timeout"] == 15
+        return worker.subprocess.CompletedProcess(argv, 0, stdout=b"excerpt")
+
+    monkeypatch.setattr(worker.subprocess, "run", run)
+    assert worker.Preview(path, 601.25, audio) == b"excerpt"
+
+    def timeout(argv, **kwargs):
+        raise worker.subprocess.TimeoutExpired(argv, kwargs["timeout"])
+
+    monkeypatch.setattr(worker.subprocess, "run", timeout)
+    assert worker.Preview(path, 601.25, audio) is None
+
+
+def test_preview_uses_the_jobs_checked_video_and_holds_off_worker_swap(
+        page, service, work, tmp_path, monkeypatch):
+    video = _done(work, tmp_path)
+    path = f"{BASE}/jobs/{DONE_ID}/preview"
+    calls = []
+
+    def encode(source, start, audio):
+        calls.append((source, start, audio))
+        with pytest.raises(ArchiveError) as refused:
+            service.ReserveSwap()
+        assert refused.value.transient
+        return b"samples" if audio else b"webm"
+
+    monkeypatch.setattr(worker, "Preview", encode)
+    for query in ("", "start=-1", "start=nan", "start=1e9", "start=1&kind=other"):
+        assert page.client.get(f"{path}?{query}", headers=page.shell).status_code == 400
+    assert calls == []
+    response = page.client.get(f"{path}?start=600", headers=page.shell)
+    assert response.data == b"webm"
+    assert response.mimetype == "video/webm"
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert page.client.get(f"{path}?start=612.345&kind=audio",
+                           headers=page.shell).data == b"samples"
+    assert calls == [(str(video), 600, False), (str(video), 612.345, True)]
+    service.ReserveSwap()
+    try:
+        assert page.client.get(f"{path}?start=1", headers=page.shell).status_code == 409
+    finally:
+        service.ReleaseSwap()
+    video.unlink()
+    assert page.client.get(f"{path}?start=1", headers=page.shell).status_code == 404
+    assert len(calls) == 2
+
+
 def test_a_review_is_saved_whole_and_read_back(fake, work, tmp_path):
     service = ArchiveJobService()
     _done(work, tmp_path)
@@ -3188,6 +3276,7 @@ READS = [
     ("get", f"{BASE}/jobs/20261116-000000-zzzz/thumbs/1", None),
 ]
 WRITES = [
+    ("get", f"{BASE}/jobs/20261116-000000-zzzz/preview?start=0", None),
     ("patch", f"{BASE}/settings", {"work_dir": "C:\\x"}),
     ("post", f"{BASE}/jobs", {"source": SOURCE}),
     ("post", f"{BASE}/jobs/20261116-000000-zzzz:cancel", None),
@@ -3215,6 +3304,7 @@ def test_the_reads_are_this_pcs_and_the_writes_the_shells():
                  "get_archive_jobs": WebAccess.THIS_PC,
                  "get_archive_job": WebAccess.THIS_PC,
                  "get_archive_video": WebAccess.THIS_PC,
+                 "get_archive_preview": WebAccess.SHELL,
                  "get_archive_frame": WebAccess.THIS_PC,
                  "get_archive_review": WebAccess.THIS_PC,
                  "get_archive_chapters": WebAccess.THIS_PC,

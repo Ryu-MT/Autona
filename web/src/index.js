@@ -12,9 +12,11 @@ import PanelShell from "./PanelShell";
 import AppShell from "./AppShell";
 import {installPanelShellApi} from "./PanelShell/hostApi";
 import {captureTokenFromUrl} from "./autonaToken";
+import {captureArchiveEditor} from "./archiveEditor";
 
 // Before the router reads the URL: take the access token off it (ADR-005 S3a).
 captureTokenFromUrl();
+captureArchiveEditor();
 // What the desktop's shared panel view calls (ADR-005 S4a): before the page
 // can be asked to navigate.
 installPanelShellApi();

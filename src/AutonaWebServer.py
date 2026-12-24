@@ -180,7 +180,8 @@ def _build_web_app():
     # the path and why, never the Location or the header.
     @app.after_request
     def shell_redirect(response):
-        if request.headers.get(WebAccess.SHELL_HEADER) is None:
+        if (request.headers.get(WebAccess.SHELL_HEADER) is None
+                and request.headers.get(WebAccess.ARCHIVE_HEADER) is None):
             return response
         because = WebAccess.ShellRedirectRefusal(
             response.status_code, response.headers.getlist("Location"),
@@ -2322,7 +2323,9 @@ class WebServer:
             # The log names what was missing, never the header's value.
             because = WebAccess.ShellRefusalReason(
                 grant, refusal, request.headers.get("Sec-Fetch-Site"),
-                request.headers.get(WebAccess.SHELL_HEADER))
+                request.headers.get(WebAccess.SHELL_HEADER),
+                endpoint=request.endpoint,
+                archiveEditor=request.headers.get(WebAccess.ARCHIVE_HEADER))
             if because is not None:
                 refusal = WebAccess.SHELL_ONLY
         if refusal is None:

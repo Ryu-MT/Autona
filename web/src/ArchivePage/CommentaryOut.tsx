@@ -1,8 +1,6 @@
 import React from "react";
 import {Button, Stack, Typography} from "@mui/material";
 import i18n from "../i18n/config";
-import {BASE_URL} from "../env";
-import {videoPath} from "./archivePreview";
 import {scanTail, tailLimit} from "./archiveAudio";
 import {formatClock, SetRow, SetsJson} from "./archiveSets";
 
@@ -26,7 +24,7 @@ export default function CommentaryOut({jobId, row, sets, onApply, onListen}: {
         scan.current = request;
         setStatus("busy");
         try {
-            const time = await scanTail(BASE_URL + videoPath(jobId), row.end, limit, request.signal);
+            const time = await scanTail(jobId, row.end, limit, request.signal);
             if (!request.signal.aborted) {
                 setStatus(time ?? "none");
             }
