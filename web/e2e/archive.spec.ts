@@ -307,6 +307,10 @@ test("a browser opened by Autona searches matches and saves OUT with its archive
     expect((await save).headers()["x-autona-archive"]).toBe(grant);
     await expect(page.getByTestId("archive-save-state")).toHaveText("Saved");
     expect(puts.at(-1)).toEqual({sets: {2: {end: 262, set: result}}});
+    await page.getByRole("button", {name: "Undo", exact: true}).click();
+    await expect.poll(() => puts.at(-1)).toEqual({sets: {2: {set: result}}});
+    await page.getByRole("button", {name: "Redo", exact: true}).click();
+    await expect.poll(() => puts.at(-1)).toEqual({sets: {2: {end: 262, set: result}}});
 });
 
 // The review's edits and the export (ADR-006 A4), in the desktop's window
@@ -345,6 +349,12 @@ test("a finished job's sets are confirmed, IN dragged, and exported", async ({pa
     await page.mouse.up();
     await expect(page.getByTestId("archive-detected-range")).toContainText("1:00");
     await expect(first).toHaveAttribute("aria-current", "true");
+
+    // One undo reverses all pointer moves in the drag.
+    await page.keyboard.press("Control+z");
+    await expect(page.getByTestId("archive-detected-range")).toHaveCount(0);
+    await page.keyboard.press("Control+y");
+    await expect(page.getByTestId("archive-detected-range")).toContainText("1:00");
 
     // Enter confirms it and moves on.
     await page.keyboard.press("Enter");

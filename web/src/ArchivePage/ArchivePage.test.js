@@ -1132,6 +1132,37 @@ describe("the review screen", () => {
         return review;
     };
 
+    test("undo and redo restore the edited set and save the result, even after removal", async () => {
+        const review = await open(1);
+        const undo = screen.getByRole("button", {name: i18n.t("undo")});
+        const redo = screen.getByRole("button", {name: i18n.t("redo")});
+        expect(undo).toBeDisabled();
+        expect(redo).toBeDisabled();
+        at(screen.getByTestId("archive-video"), 205);
+        fireEvent.keyDown(review, {key: "o"});
+        fireEvent.keyDown(review, {key: "Enter"});
+        await saved();
+        expect(current()).toEqual(["archive-set-2"]);
+        fireEvent.click(undo);
+        expect(current()).toEqual(["archive-set-1"]);
+        expect(screen.getByTestId("archive-detected-range")).toBeTruthy();
+        await saved();
+        expect(puts().pop()).toEqual({sets: {1: {end: 205}}});
+        fireEvent.click(redo);
+        expect(screen.getByTestId("archive-set-1").dataset.confirmed).toBe("true");
+        fireEvent.keyDown(review, {key: "Delete"});
+        expect(screen.queryByTestId("archive-set-1")).toBeNull();
+        fireEvent.keyDown(review, {key: "z", ctrlKey: true});
+        expect(current()).toEqual(["archive-set-1"]);
+        fireEvent.keyDown(review, {key: "y", ctrlKey: true});
+        expect(screen.queryByTestId("archive-set-1")).toBeNull();
+        fireEvent.click(undo);
+        await saved();
+        expect(puts().pop()).toEqual({sets: {1: {confirmed: true, end: 205}}});
+        fireEvent.click(screen.getByRole("button", {name: i18n.t("archive_detail_reset_range")}));
+        expect(redo).toBeDisabled();
+    });
+
     test("an OCR alias is proposed without writing, then saved on confirmation", async () => {
         const result = {p1: "MARCOS/MarcosJP", p2: "Delta", s1: 1, s2: 0};
         installJob({...SETS, unused_sets: [result],
@@ -1786,6 +1817,7 @@ describe("the review screen", () => {
         expect(reviewReads()).toBe(2);
         expect(screen.getByTestId("archive-set-3").dataset.confirmed)
             .toBe("true");
+        expect(screen.getByRole("button", {name: i18n.t("undo")})).toBeDisabled();
         // Not sent again when the view closes.
         await pickJob(/w\.mp4/);
         await act(async () => {
@@ -1812,13 +1844,21 @@ describe("the review screen", () => {
             [`/api/v1/archive/jobs/${ID}/review`]: () => Promise.resolve(
                 {data: {review: {format: 1, sets}}}),
         });
-        await open(1);
+        const review = await open(1);
+        fireEvent.keyDown(review, {key: "Enter"});
+        await saved();
+        sets = puts()[0].sets;
+        fireEvent.blur(window);
+        await act(async () => { fireEvent.focus(window); });
+        const undo = screen.getByRole("button", {name: i18n.t("undo")});
+        expect(undo).toBeEnabled();
         fireEvent.blur(window);
         sets = {2: {confirmed: true, end: 412}};
         fireEvent.focus(window);
         await waitFor(() => expect(screen.getByTestId("archive-set-2")
             .dataset.confirmed).toBe("true"));
-        expect(puts()).toEqual([]);
+        expect(undo).toBeDisabled();
+        expect(puts()).toHaveLength(1);
     });
 
     test("outside the desktop's window the review is only shown", async () => {
@@ -1835,6 +1875,8 @@ describe("the review screen", () => {
         fireEvent.click(screen.getByTestId("archive-set-2"));
         expect(screen.queryByTestId("archive-confirm")).toBeNull();
         expect(screen.queryByTestId("archive-assign")).toBeNull();
+        expect(screen.queryByRole("button", {name: i18n.t("undo")})).toBeNull();
+        expect(screen.queryByRole("button", {name: i18n.t("redo")})).toBeNull();
         expect(screen.getByTestId("archive-key-hints").textContent)
             .not.toMatch(/Enter|\bI\b|\bO\b/);
         expect(screen.getByRole("button", {name: i18n.t("archive_export")}))

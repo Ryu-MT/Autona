@@ -60,7 +60,7 @@ export function jobFromQuery(search: string): string | null {
 }
 
 export type KeyAction = "togglePlay" | "previousSet" | "nextSet" | "nextReview"
-    | "setIn" | "setOut" | "confirm" | "remove";
+    | "setIn" | "setOut" | "confirm" | "remove" | "undo" | "redo";
 
 // What a key's target is to the page's keys: typed into ("text": no key of
 // the page), a control that takes Space itself ("control"), or anything else
@@ -109,14 +109,24 @@ export interface KeyLike {
 // sets, N goes to the next one to review; I / O put the selected set's IN /
 // OUT at the current position, Enter confirms it and moves on and Delete
 // removes it (ADR-006 A4: the page acts on these only where it can edit).
-// Not while typing or composing, not with a modifier, not Space or Enter on
+// Ctrl/Cmd+Z undoes, Shift+Ctrl/Cmd+Z or Ctrl+Y redoes. Not while typing
+// or composing, and not Space or Enter on
 // a button or a link (it presses it). The review's keys not with Shift
 // either, and Enter / Delete not held down (their repeat would confirm or
 // remove set after set).
 export function keyAction(event: KeyLike, target: KeyTarget): KeyAction | null {
-    if (event.defaultPrevented || event.isComposing || event.ctrlKey
-        || event.altKey || event.metaKey || target === "text") {
+    if (event.defaultPrevented || event.isComposing || event.altKey || target === "text") {
         return null;
+    }
+    if (event.ctrlKey || event.metaKey) {
+        if (event.repeat || (event.ctrlKey && event.metaKey)) {
+            return null;
+        }
+        if (event.key.toLowerCase() === "z") {
+            return event.shiftKey ? "redo" : "undo";
+        }
+        return event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === "y"
+            ? "redo" : null;
     }
     const review = ["i", "I", "o", "O", "Enter", "Delete"].includes(event.key);
     const once = event.key === "Enter" || event.key === "Delete";

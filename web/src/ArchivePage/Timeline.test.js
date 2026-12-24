@@ -57,10 +57,16 @@ test("a drag moves the edge with the pointer and ends on the release", () => {
     grab();
     move(150);
     fireEvent.pointerUp(handle(), {clientX: 160, buttons: 0});
-    expect(onEdge.mock.calls).toEqual([["start", 150], ["start", 160]]);
+    const gesture = onEdge.mock.calls[0][2];
+    expect(gesture).toBeDefined();
+    expect(onEdge.mock.calls).toEqual([["start", 150, gesture], ["start", 160, gesture]]);
+    expect(onEdge.mock.calls[1][2]).toBe(gesture);
     // Over: a move is no drag.
     move(170);
     expect(onEdge).toHaveBeenCalledTimes(2);
+    grab();
+    move(180);
+    expect(onEdge.mock.calls[2][2]).not.toBe(gesture);
 });
 
 test("a move without the button ends the drag where it is", () => {
