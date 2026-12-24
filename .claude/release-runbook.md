@@ -102,12 +102,15 @@ Get-Content _internal/assets/versions.json -Raw   # "program" が新バージョ
 更新でフックの集めるものが変わった疑い。`packaging/autona.spec` を直す（zip を手で直さない）。
 **`Compress-Archive` に戻してはならない**: PS 5.1 では `\` 区切りエントリになり、インストール済み
 ヘルパー apply_update.ps1 が 1 ファイルも展開できず自動更新が無音で不発になる（v1.3.0 で実際に発生）。
+**gen_release.ps1 は Windows PowerShell 5.1（`powershell.exe`）で実行する**（Claude Code の PowerShell ツールは PowerShell 7 なので、下のように `powershell.exe -File` で呼ぶ）。
+PowerShell 7 で作ると .NET の Deflate 実装が違うため、中身が同じでも zip が約 2% 大きくなる（v2.8.0 で 228.9 MiB。5.1 で作り直すと 224.2 MiB）。
+展開と差分ダウンロード（CRC で比べる）には影響しないが、下のサイズ目安と比べられなくなり、全量ダウンロードの利用者の転送量も増える。
 
 ```powershell
 cd <プロジェクトルート>
-.\scripts\gen_release.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\gen_release.ps1
 Remove-Item -Recurse -Force ./Autona -ErrorAction SilentlyContinue   # staging 掃除
-"ZIP: {0:N1} MB" -f ((Get-Item release-windows.zip).Length / 1MB)    # 約 217 MiB 前後が正常（ADR-005 S-final SF-9 で Qt の同梱物を削減。2026-11-16 の実測 216.9 MiB。SF-9 より前の実績は v1.5.1 / v1.6.0 とも 282.7 MiB。大きく外れたら同梱物を確認）
+"ZIP: {0:N1} MB" -f ((Get-Item release-windows.zip).Length / 1MB)    # 約 224 MiB 前後が正常（v2.5.1〜v2.8.0 の実績 224.1〜224.2 MiB。ADR-005 S-final SF-9 で Qt の同梱物を削減する前の v1.5.1 / v1.6.0 は 282.7 MiB。大きく外れたら同梱物を確認）
 ```
 
 ### 8. リリースノートを作成して publish

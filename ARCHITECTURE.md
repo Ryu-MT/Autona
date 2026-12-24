@@ -4,7 +4,7 @@ A one-page map of Autona for new contributors. For depth, see [More documentatio
 
 ## What it is
 
-Autona is a streaming workbench for fighting-game community tournaments: scoreboard control, Start.gg integration, stats, thumbnails and results, and OBS browser-source overlays (layouts). It is a Windows desktop app (Python / PySide6) whose entire UI is a React web app rendered in one embedded web view; the same web app is also reachable from a browser over the local network.
+Autona is streaming support software for fighting-game community tournaments: scoreboard control, Start.gg integration, stats, thumbnails and results, and OBS browser-source overlays (layouts). It is a Windows desktop app (Python / PySide6) whose entire UI is a React web app rendered in one embedded web view; the same web app is also reachable from a browser over the local network.
 
 ## Big picture
 

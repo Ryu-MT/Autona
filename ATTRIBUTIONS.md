@@ -35,6 +35,10 @@ Autona は [TournamentStreamHelper](https://github.com/joaorb64/TournamentStream
 利用者は TournamentStreamHelper のアセットダウンローダーから取得する。
 → [user_data/games/README.md](user_data/games/README.md)
 
+例外は、スコアボード設定のプレビュー背景（`layout/videoframe_1659973.png`）の 1 枚だけ。『大乱闘スマッシュブラザーズ SPECIAL』の
+プレイ画面のスクリーンショットで、ゲーム画面の著作権は任天堂ほかの権利者にある。**MIT License の対象外**で、
+オーバーレイとゲーム画面の重なりを確かめる用途にだけ使う。任天堂の協賛・提携を受けたものではない。
+
 ---
 
 ## 国旗・地域旗
