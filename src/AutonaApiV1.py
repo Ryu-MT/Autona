@@ -3132,6 +3132,8 @@ def archive_job_resume(job_id):
 @write_op("archive.job.reanalyze", log_keys_only=True,
           max_body=ARCHIVE_JOB_MAX_BODY)
 def archive_job_reanalyze(job_id):
+    # {"redetect": true} reads the video from scratch without replacing
+    # results. Require the explicit flag on its own for this costly operation.
     # {"results": the tournament's sets, as results:prepare gives them} ->
     # {"job"} (its analysis running again: the page follows it). Any job
     # that is not running, done ones too: its results.json is replaced, what
@@ -3145,7 +3147,13 @@ def archive_job_reanalyze(job_id):
     # start. Logged by key: the results name players.
     body = _json_body()
     try:
-        job = WebOps.reanalyze_archive_job(job_id, body.get("results"))
+        if "redetect" in body:
+            if body["redetect"] is not True or len(body) != 1:
+                raise archive.ArchiveError(archive.INVALID, (
+                    "試合の再検出には redetect に true だけを指定してください。"))
+            job = WebOps.redetect_archive_job(job_id)
+        else:
+            job = WebOps.reanalyze_archive_job(job_id, body.get("results"))
     except archive.ArchiveError as error:
         raise _archive_refused(error)
     return ok(data={"job": job})

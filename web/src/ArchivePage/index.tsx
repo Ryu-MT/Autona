@@ -26,6 +26,7 @@ import {
     Tooltip,
     Typography,
 } from "@mui/material";
+import Refresh from "@mui/icons-material/Refresh";
 import FolderOpen from "@mui/icons-material/FolderOpen";
 import Redo from "@mui/icons-material/Redo";
 import Undo from "@mui/icons-material/Undo";
@@ -35,6 +36,7 @@ import {ReduxState} from "../redux/store";
 import {DARK_TOKENS as tokens} from "../themes";
 import {apiErrorStatus, apiGetJson, apiPatch, apiPost, apiPut, ApiError} from "../api";
 import {FeedbackProvider, showSnackbar} from "../ScoreboardPage/Feedback";
+import {ConfirmDialog} from "../StreamPage/Dialogs";
 import {copyTextOnceMade} from "../PanelShell/clipboard";
 import JobProgressView from "./JobProgressView";
 import {
@@ -997,7 +999,7 @@ function ExportBar({jobId, shell, exported, total, confirmed, canExport, readOnl
                     onUndo, onRedo,
                     save, reviewError, onExport, onChapters, onCancel, templates, event,
                     analysisTemplate, onTemplates, thumbs, onThumbs,
-                    hasResults, cached, onReanalyze}: {
+                    hasResults, cached, onReanalyze, onRedetect}: {
     jobId: string;
     // The page's probe: the desktop's shared view.
     shell: boolean;
@@ -1025,6 +1027,7 @@ function ExportBar({jobId, shell, exported, total, confirmed, canExport, readOnl
     hasResults: boolean;
     cached: boolean;
     onReanalyze: (results: object) => void;
+    onRedetect: () => void;
 }) {
     const [reanalyzing, setReanalyzing] = React.useState(false);
     // The "done" results the user closed: a new run's result shows again.
@@ -1129,6 +1132,9 @@ function ExportBar({jobId, shell, exported, total, confirmed, canExport, readOnl
                         {i18n.t("archive_tpl_analysis",
                                 {name: analysisTemplate})}
                     </Typography>
+                ) : null}
+                {!reanalyzing && !readOnly ? (
+                    <RedetectButton disabled={!canExport || busy} onRun={onRedetect}/>
                 ) : null}
                 {reanalyzing ? null : (
                     <Button size="small" data-testid="archive-reanalyze-open"
@@ -1779,6 +1785,7 @@ function SetsView({job, sets, setNo, onSetNo, readOnly, shell, onAct, templates,
                            onThumbs={() => afterSaving("thumbs")}
                            hasResults={job.has_results === true}
                            cached={job.analysis_cached === true}
+                           onRedetect={() => afterSaving("reanalyze", {redetect: true})}
                            onReanalyze={(results) =>
                                afterSaving("reanalyze", {results})}/>
             ) : null}
@@ -2441,6 +2448,33 @@ function ReanalyzePanel({hasResults, cached, readOnly, busy, onRun, onClose}: {
     );
 }
 
+// Unlike re-splitting with replacement results, this runs detection and
+// OCR again. Only explicit confirmation may discard the analysis cache.
+function RedetectButton({disabled, onRun}: {disabled: boolean; onRun: () => void}) {
+    const [open, setOpen] = React.useState(false);
+    return (
+        <>
+            <Button size="small" variant="outlined" disabled={disabled}
+                    onClick={() => setOpen(true)}>
+                {i18n.t("archive_redetect")}
+            </Button>
+            <ConfirmDialog open={open && !disabled}
+                           title={i18n.t("archive_redetect_title")}
+                           message={[i18n.t("archive_redetect_body"),
+                                     i18n.t("archive_reanalyze_lost"),
+                                     i18n.t("archive_reanalyze_interrupted")].join(" ")}
+                           confirm={i18n.t("archive_redetect_run")}
+                           onClose={() => setOpen(false)}
+                           onConfirm={() => {
+                               setOpen(false);
+                               if (!disabled) {
+                                   onRun();
+                               }
+                           }}/>
+        </>
+    );
+}
+
 function Progress({job, readOnly, onAct}: {
     job: Job;
     readOnly: boolean;
@@ -2460,17 +2494,19 @@ function Progress({job, readOnly, onAct}: {
     );
 }
 
-function Ended({job, readOnly, onAct}: {
+function Ended({job, readOnly, onAct, hasReview}: {
     job: Job;
     readOnly: boolean;
-    onAct: (action: string) => void;
+    hasReview: boolean;
+    onAct: (action: string, body?: object) => void;
 }) {
-    if (job.state === "done") {
+    if (job.state === "done" && hasReview) {
         return null;
     }
     const error = job.error;
     const message = error?.message
-        ?? (job.state === "cancelled" ? "" : i18n.t("archive_failed_unknown"));
+        ?? (job.state === "cancelled" || job.state === "done"
+            ? "" : i18n.t("archive_failed_unknown"));
     return (
         <Stack spacing={1} sx={{p: 2}}>
             {message ? (
@@ -2481,13 +2517,19 @@ function Ended({job, readOnly, onAct}: {
                     ) : null}
                 </Alert>
             ) : null}
-            <Box>
-                <Button variant="outlined" disabled={readOnly}
-                        onClick={() => onAct("resume")}>
-                    {job.state === "error" ? i18n.t("archive_rerun")
-                        : i18n.t("archive_resume")}
-                </Button>
-            </Box>
+            <Stack direction="row" spacing={1}>
+                {job.state !== "done" ? (
+                    <Button variant="outlined" disabled={readOnly}
+                            onClick={() => onAct("resume")}>
+                        {job.state === "error" ? i18n.t("archive_rerun")
+                            : i18n.t("archive_resume")}
+                    </Button>
+                ) : null}
+                {!readOnly ? (
+                    <RedetectButton disabled={isBusy(job)}
+                                    onRun={() => onAct("reanalyze", {redetect: true})}/>
+                ) : null}
+            </Stack>
         </Stack>
     );
 }
@@ -2514,6 +2556,7 @@ function ArchiveContent() {
     const [setNo, setSetNo] = React.useState<number | null>(null);
     const [error, setError] = React.useState("");
     const [pollFailed, setPollFailed] = React.useState(false);
+    const [refreshing, setRefreshing] = React.useState(false);
     // The job screen, or the title templates' (A6).
     const [view, setView] = React.useState<"jobs" | "templates">("jobs");
     const [templates, setTemplates] = React.useState<TemplateEntry[] | null>(null);
@@ -2532,11 +2575,16 @@ function ArchiveContent() {
     // The id the view shows right now: an async result for any other job is
     // stale and dropped.
     const selectedRef = React.useRef<string | "new">(selected);
+    // A slow progress response must not undo a refresh, even for the
+    // same job (including when the operator switches away and back).
+    const detailRead = React.useRef(0);
 
     const select = React.useCallback((id: string | "new") => {
+        ++detailRead.current;
         selectedRef.current = id;
         setError("");
         setPollFailed(false);
+        setRefreshing(false);
         setSelected(id);
     }, []);
 
@@ -2592,15 +2640,49 @@ function ArchiveContent() {
             .then(applyStatus, (e) => setError(messageOf(e)));
     }, [applyStatus]);
 
-    // Null when the answer is for a job that is no longer the selected one.
+    // Ignore superseded errors as well as superseded successful reads.
     const loadDetail = React.useCallback(async (id: string) => {
-        const data = await getData<Detail>(`${BASE}/jobs/${encodeURIComponent(id)}`);
         if (selectedRef.current !== id) {
             return null;
         }
-        setDetail(data);
-        return data;
+        const read = ++detailRead.current;
+        try {
+            const data = await getData<Detail>(`${BASE}/jobs/${encodeURIComponent(id)}`);
+            if (read !== detailRead.current) {
+                return null;
+            }
+            setDetail(data);
+            return data;
+        } catch (e) {
+            if (read !== detailRead.current) {
+                return null;
+            }
+            throw e;
+        }
     }, []);
+
+    // Do not remount a review or start a worker just to read the job.
+    const refreshJob = async () => {
+        if (selected === "new" || selectedRef.current !== selected) {
+            return;
+        }
+        setRefreshing(true);
+        setError("");
+        try {
+            const data = await loadDetail(selected);
+            if (data) {
+                setPollFailed(false);
+                loadJobs().catch(() => undefined);
+            }
+        } catch (e) {
+            setPollFailed(true);
+            setError(messageOf(e));
+        } finally {
+            if (selectedRef.current === selected) {
+                setRefreshing(false);
+            }
+        }
+    };
 
     // Open a job: fetch it once; the poll below takes over while it runs.
     React.useEffect(() => {
@@ -2616,26 +2698,39 @@ function ArchiveContent() {
         };
     }, [selected, loadDetail]);
 
-    const running = !pollFailed && detail && isBusy(detail.job)
+    const running = !pollFailed && !refreshing && detail && isBusy(detail.job)
         ? detail.job.id : null;
     React.useEffect(() => {
         if (running === null) {
             return undefined;
         }
-        const timer = setInterval(() => {
-            loadDetail(running).then((data) => {
-                if (data !== null && !isBusy(data.job)) {
+        // At most one outstanding poll. A slow request must be allowed
+        // to finish before the next poll takes its place.
+        let pending = false;
+        let live = true;
+        const timer = setInterval(async () => {
+            if (pending) {
+                return;
+            }
+            pending = true;
+            try {
+                const data = await loadDetail(running);
+                if (live && data && !isBusy(data.job)) {
                     loadJobs().catch(() => undefined);
                 }
-            }, (e) => {
-                // Stop polling (a 404 will not heal) and say why.
-                if (selectedRef.current === running) {
+            } catch (e) {
+                if (live && selectedRef.current === running) {
                     setPollFailed(true);
                     setError(messageOf(e));
                 }
-            });
+            } finally {
+                pending = false;
+            }
         }, POLL_MS);
-        return () => clearInterval(timer);
+        return () => {
+            live = false;
+            clearInterval(timer);
+        };
     }, [running, loadDetail, loadJobs]);
 
     const act = async (action: string, body: object = {}) => {
@@ -2652,7 +2747,16 @@ function ArchiveContent() {
             const job = await postJob(
                 `${BASE}/jobs/${encodeURIComponent(id)}${path}`, body);
             if (selectedRef.current === id) {
+                if (action === "cancel") {
+                    // The worker may have already stopped or finished.
+                    await refreshJob();
+                    return;
+                }
+                ++detailRead.current;
                 setPollFailed(false);
+                if (job.state === "running") {
+                    setSetNo(null);
+                }
                 // A resumed (or reanalysed) job runs: its sets (and the
                 // preview's video, which the server no longer serves) go
                 // until it ends, as GET says.
@@ -2662,7 +2766,11 @@ function ArchiveContent() {
             await loadJobs();
         } catch (e) {
             if (selectedRef.current === id) {
-                setError(messageOf(e));
+                if (action === "cancel" && (e as ApiError)?.reason === "not_running") {
+                    await refreshJob();
+                } else {
+                    setError(messageOf(e));
+                }
             }
         }
     };
@@ -2701,14 +2809,25 @@ function ArchiveContent() {
                                 {i18n.t("archive_no_jobs")}
                             </MenuItem>
                         ) : null}
-                        {jobs.map((job) => (
-                            <MenuItem key={job.id} value={job.id} title={job.source}>
-                                {jobLabel(job)} ({i18n.t(`archive_state_${job.state}`,
-                                                         {defaultValue: job.state})})
-                            </MenuItem>
-                        ))}
+                        {jobs.map((job) => {
+                            // The list may still be catching up with a refresh.
+                            const state = detail?.job.id === job.id ? detail.job.state : job.state;
+                            return (
+                                <MenuItem key={job.id} value={job.id} title={job.source}>
+                                    {jobLabel(job)} ({i18n.t(`archive_state_${state}`,
+                                                             {defaultValue: state})})
+                                </MenuItem>
+                            );
+                        })}
                     </Select>
                 </FormControl>
+                {view === "jobs" && selected !== "new" ? (
+                    <Button variant="outlined" startIcon={<Refresh/>}
+                            title={i18n.t("archive_refresh_job_hint")}
+                            disabled={refreshing} onClick={refreshJob}>
+                        {i18n.t("archive_refresh_job")}
+                    </Button>
+                ) : null}
                 <Button variant="outlined" onClick={() => {
                     setView("jobs");
                     select("new");
@@ -2790,9 +2909,10 @@ function ArchiveContent() {
                     <Box sx={{flex: 1, minHeight: 0, display: "flex",
                               flexDirection: "column"}}>
                         {detail.job.state === "running"
-                            ? <Progress job={detail.job} readOnly={readOnly}
+                            ? <Progress job={detail.job} readOnly={readOnly || refreshing || pollFailed}
                                         onAct={act}/>
-                            : <Ended job={detail.job} readOnly={readOnly}
+                            : <Ended key={detail.job.id} job={detail.job} readOnly={readOnly}
+                                     hasReview={sets !== null}
                                      onAct={act}/>}
                         {(detail.job.warnings ?? []).length > 0 ? (
                             <Alert severity="warning" sx={{mx: 2}}>
