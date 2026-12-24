@@ -1,5 +1,6 @@
 import {BASE_URL} from "./env";
 import {withToken} from "./autonaToken";
+import {archiveEditorHeaders} from "./archiveEditor";
 
 // Thin fetch wrapper for the desktop app's REST endpoints.
 // Non-2xx responses and timeouts reject, so callers (useApiAction /
@@ -24,6 +25,10 @@ export interface ApiOptions {
 }
 
 async function request(path: string, init?: RequestInit, opts?: ApiOptions): Promise<Response> {
+    const headers = withToken(init?.headers);
+    for (const [name, value] of Object.entries(archiveEditorHeaders(path))) {
+        headers.set(name, value);
+    }
     const resp = await fetch(`${BASE_URL}${path}`, {
         signal: AbortSignal.timeout(opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS),
         ...init,
@@ -31,7 +36,7 @@ async function request(path: string, init?: RequestInit, opts?: ApiOptions): Pro
         // The access token when this page was opened with one (ADR-005 S3a):
         // from another computer, writes need it. None on this PC. Merged
         // through Headers, so the caller's headers survive in any form.
-        headers: withToken(init?.headers),
+        headers,
     });
     if (!resp.ok) {
         // The status rides along (ApiError) for a caller that answers one

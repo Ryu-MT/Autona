@@ -733,6 +733,27 @@ def _IsBrowserScoreboardUrl(url, pageUrl):
             and not url.userInfo())
 
 
+def _BrowserArchiveUrl(url, pageUrl, serverUrl):
+    """Hand the local archive editor to the browser, only from its panel.
+
+    Rebuild the target on the server's loopback origin. The fragment never
+    reaches the HTTP request, its logs or a referrer.
+    """
+    if (pageUrl.path() not in ("/web/app/archive", "/web/archive")
+            or _HttpOrigin(pageUrl) != _HttpOrigin(serverUrl)
+            or _HttpOrigin(url) != _HttpOrigin(serverUrl)
+            or url.path() != "/web/archive" or url.userInfo()
+            or url.hasFragment()
+            or not re.fullmatch(r"(?:job=[0-9]{8}-[0-9]{6}-[a-z0-9]{4})?", url.query())):
+        return None
+    outside = QUrl(serverUrl)
+    outside.setPath("/web/archive")
+    if url.query():
+        outside.setQuery(url.query())
+    outside.setFragment("archive=" + WebAccess.IssueArchiveEditor())
+    return outside
+
+
 def BrowserScoreboardUrl(path):
     """The URL the SCORE page's "ブラウザ版を開く" opens for ``path``
     ("/scoreboard" or "/team"; the shape of the Qt board's button until
@@ -906,8 +927,10 @@ class _PanelPage(QWebEnginePage):
             if not QDesktopServices.openUrl(outside):
                 logger.warning("The system could not open a link of %s",
                                outside.host())
-        elif not QDesktopServices.openUrl(url):
-            logger.warning("The system could not open a link of %s", url.host())
+        else:
+            outside = _BrowserArchiveUrl(url, self.url(), _ServerUrl()) or url
+            if not QDesktopServices.openUrl(outside):
+                logger.warning("The system could not open a link of %s", url.host())
 
     def _TakeShellRequest(self, url, userInitiated):
         # A click only, as every new window here; then the request itself

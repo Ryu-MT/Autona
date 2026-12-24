@@ -341,6 +341,45 @@ def CheckCommand(command, timeout, stop=None):
             + "）。")
 
 
+def Preview(path, start, audio):
+    """Decode just the requested part of an already checked job video.
+
+    Use only the installed worker's FFmpeg. Force a single local container
+    (no playlists or network inputs). Each request has a bounded lifetime
+    and produces either six seconds for MediaSource or mono PCM for OUT.
+    """
+    executable = os.path.join(WorkerDir(), "ffmpeg", "ffmpeg.exe")
+    demuxer = "matroska" if path.lower().endswith((".webm", ".mkv")) else "mov"
+    argv = [executable, "-nostdin", "-loglevel", "error",
+            "-protocol_whitelist", "file", "-f", demuxer, "-threads", "2",
+            "-ss", f"{start:.3f}", "-i", path, "-map_metadata", "-1", "-map_chapters", "-1"]
+    if audio:
+        argv += ["-t", "10", "-map", "0:a:0", "-ac", "1", "-ar", "16000",
+                 "-f", "f32le"]
+    else:
+        # WebEngine rejects out-of-order block timestamps within a WebM
+        # cluster. Align 40 ms frames to Opus's 20 ms packets and offset
+        # audio by 1 ms for FFmpeg's rounding of the Opus codec delay.
+        argv += ["-t", "6", "-map", "0:V:0", "-map", "0:a:0?",
+                 "-vf", "fps=25:start_time=0,scale=w='min(854,iw)':h='min(480,ih)':"
+                        "force_original_aspect_ratio=decrease:force_divisible_by=2",
+                 "-c:v", "libvpx", "-deadline", "realtime", "-cpu-used", "8",
+                 "-threads", "2", "-pix_fmt", "yuv420p", "-b:v", "1200k",
+                 "-g", "50", "-c:a", "libopus", "-ac", "2", "-b:a", "96k",
+                 "-af", "aresample=48000:async=1:first_pts=0,asetpts=PTS-48",
+                 "-f", "webm"]
+    try:
+        done = subprocess.run(
+            [*argv, "-fs", "8388608", "pipe:1"], stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            env=_ChildEnvironment(), creationflags=_CreationFlags(),
+            timeout=15)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        logger.warning(f"Archive: preview unavailable ({type(error).__name__})")
+        return None
+    return done.stdout if done.returncode == 0 and done.stdout else None
+
+
 def RunTitles(command, requestPath, templatePath, timeout=None,
               started=None):
     """The worker's ``titles`` of the export request at `requestPath` with

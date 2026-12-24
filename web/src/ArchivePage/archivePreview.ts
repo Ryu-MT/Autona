@@ -248,7 +248,7 @@ export function youtubeEmbedId(source: string | null | undefined,
 
 // H.264 / AAC: what the worker downloads from YouTube (D7), and what
 // Autona's window (QtWebEngine) cannot decode -- a YouTube job plays in the
-// embedded player, a local H.264 file offers this PC's browser.
+// embedded player, a local H.264 file can use short WebM previews.
 export const H264_TYPE = 'video/mp4; codecs="avc1.42E01E, mp4a.40.2"';
 
 export function canPlayH264(video: {canPlayType(type: string): string} | null):

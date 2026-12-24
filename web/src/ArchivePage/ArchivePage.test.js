@@ -936,9 +936,8 @@ describe("the review screen", () => {
         expect(global.fetch.mock.calls[0][0])
             .toMatch(new RegExp(`/jobs/${ID}/video$`));
         expect(global.fetch.mock.calls[0][1].method).toBe("HEAD");
-        // Where it goes, the page only reads.
-        expect(screen.getByTestId("archive-browser-note").textContent)
-            .toBe(i18n.t("archive_browser_read_only"));
+        expect(screen.getByRole("link", {name: i18n.t("archive_browser_edit")}))
+            .toHaveAttribute("href", link.getAttribute("href"));
     });
 
     // [MediaError code, HEAD's answer, H.264 here, what the page says]
@@ -1520,7 +1519,7 @@ describe("the review screen", () => {
             const click = (key) => fireEvent.click(screen.getByRole("button", {name: i18n.t(key)}));
             click("archive_tail_scan");
             await screen.findByText(i18n.t("archive_tail_apply"));
-            expect(scan).toHaveBeenCalledWith(expect.stringContaining("/video"),
+            expect(scan).toHaveBeenCalledWith(ID,
                                                210, 218, expect.anything());
             click("archive_tail_listen");
             expect(screen.getByTestId("archive-video").currentTime).toBeCloseTo(208.35);
@@ -1793,6 +1792,21 @@ describe("the review screen", () => {
         expect(apiPut).toHaveBeenCalledTimes(1);
         expect(apiPut.mock.calls[0][1]).toEqual({sets: {1: {confirmed: true}}});
         expect(apiPut.mock.calls[0][2]).toEqual({keepalive: true});
+    });
+
+    test("returning to the app picks up changes saved in the browser", async () => {
+        let sets = {};
+        installJob(SETS, {
+            [`/api/v1/archive/jobs/${ID}/review`]: () => Promise.resolve(
+                {data: {review: {format: 1, sets}}}),
+        });
+        await open(1);
+        fireEvent.blur(window);
+        sets = {2: {confirmed: true, end: 412}};
+        fireEvent.focus(window);
+        await waitFor(() => expect(screen.getByTestId("archive-set-2")
+            .dataset.confirmed).toBe("true"));
+        expect(puts()).toEqual([]);
     });
 
     test("outside the desktop's window the review is only shown", async () => {

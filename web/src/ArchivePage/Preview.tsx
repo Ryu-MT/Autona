@@ -1,5 +1,5 @@
 import React from "react";
-import {Box, Button, IconButton, Link, Tooltip, Typography} from "@mui/material";
+import {Box, Button, CircularProgress, IconButton, Link, Tooltip, Typography} from "@mui/material";
 import PauseIcon from "@mui/icons-material/Pause";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import SkipNextIcon from "@mui/icons-material/SkipNext";
@@ -21,6 +21,7 @@ import {
     videoPlayer,
 } from "./archivePreview";
 import {mountYouTube} from "./archiveEmbed";
+import {canStreamPreview, streamPreview} from "./archiveStream";
 
 // The archive page's preview (ADR-006 A3, the mock's centre), the transport
 // and the keys it answers. The page drives it through `playerRef`
@@ -34,9 +35,8 @@ import {mountYouTube} from "./archiveEmbed";
 //   transport links there whenever;
 // - any other job's own video, a plain <video> (GET /archive/jobs/<id>/video,
 //   ranges for seeking). A video it cannot play is told apart (gone /
-//   refused / a format this window cannot decode) and an H.264 one offers
-//   this page in this PC's browser (read-only there: the writes are the
-//   desktop window's). Leaving it lets go of the video's request.
+//   refused / a format this window cannot decode). For H.264, try the
+//   worker's short WebM previews before offering this PC's browser.
 
 const PROBE_TIMEOUT_MS = 10000;
 
@@ -77,22 +77,29 @@ interface SurfaceProps {
 }
 
 // The job's own video.
-function VideoSurface({src, startAt, playerRef, hidden, onTime, onDuration,
+function VideoSurface({jobId, duration, startAt, playerRef, hidden, onTime, onDuration,
                        onPlaying, onProblem}: SurfaceProps & {
-    src: string;
+    jobId: string;
+    duration: number;
     // Where it starts (the page's time when this one took over from YouTube's
     // player); read at mount only.
     startAt: number;
 }) {
+    const src = BASE_URL + videoPath(jobId);
     const videoRef = React.useRef<HTMLVideoElement>(null);
     const live = React.useRef(true);
     const start = React.useRef(startAt);
+    const stop = React.useRef<(() => void) | null>(null);
+    const [buffering, setBuffering] = React.useState(false);
     React.useEffect(() => {
         live.current = true;
         // The element of this mount: React clears the ref before this
         // cleanup runs. The page keys the preview by job, so it is unmounted
         // (not given another src) when the job changes or runs again.
         const video = videoRef.current;
+        if (video && !video.hasAttribute("src")) {
+            video.src = src;
+        }
         const player = video === null ? null : videoPlayer(video);
         if (video !== null && start.current > 0) {
             try {
@@ -104,35 +111,69 @@ function VideoSurface({src, startAt, playerRef, hidden, onTime, onDuration,
         playerRef.current = player;
         return () => {
             live.current = false;
+            stop.current?.();
+            stop.current = null;
             if (playerRef.current === player) {
                 playerRef.current = null;
             }
             releaseVideo(video);
         };
-    }, [playerRef]);
+    }, [playerRef, src]);
 
     const onError = async () => {
-        const errorCode = videoRef.current?.error?.code ?? null;
-        const status = await probeStatus(src);
-        if (live.current) {
-            onProblem(playbackProblem(errorCode, status,
-                                      canPlayH264(videoRef.current)));
+        const video = videoRef.current;
+        const fallback = () => {
+            stop.current?.();
+            if (live.current) {
+                onPlaying(false);
+                onProblem("openInBrowser");
+            }
+        };
+        if (stop.current) {
+            fallback();
+            return;
         }
+        const errorCode = video?.error?.code ?? null;
+        const status = await probeStatus(src);
+        if (!live.current || !video || stop.current) {
+            return;
+        }
+        const problem = playbackProblem(errorCode, status, canPlayH264(video));
+        if (problem === "openInBrowser" && canStreamPreview()) {
+            try {
+                setBuffering(true);
+                stop.current = streamPreview(video, jobId, duration,
+                    video.currentTime || start.current, fallback);
+                return;
+            } catch {
+                fallback();
+                return;
+            }
+        }
+        onProblem(problem);
     };
     return (
-        <video ref={videoRef} src={src} controls preload="metadata"
-               data-testid="archive-video"
-               onTimeUpdate={(e) => onTime(e.currentTarget.currentTime)}
-               onSeeked={(e) => onTime(e.currentTarget.currentTime)}
-               onLoadedMetadata={(e) => {
-                   onProblem(null);
-                   onDuration(e.currentTarget.duration);
-               }}
-               onPlay={() => onPlaying(true)}
-               onPause={() => onPlaying(false)}
-               onError={onError}
-               style={{width: "100%", height: "100%", objectFit: "contain",
-                       display: hidden ? "none" : "block"}}/>
+        <>
+            <video ref={videoRef} src={src} controls preload="metadata"
+                   data-testid="archive-video"
+                   onTimeUpdate={(e) => onTime(e.currentTarget.currentTime)}
+                   onSeeked={(e) => onTime(e.currentTarget.currentTime)}
+                   onLoadedMetadata={(e) => {
+                       onProblem(null);
+                       onDuration(e.currentTarget.duration);
+                   }}
+                   onPlay={() => onPlaying(true)}
+                   onPause={() => onPlaying(false)}
+                   onWaiting={() => setBuffering(true)}
+                   onCanPlay={() => setBuffering(false)}
+                   onError={onError}
+                   style={{width: "100%", height: "100%", objectFit: "contain",
+                           display: hidden ? "none" : "block"}}/>
+            {buffering && !hidden ? (
+                <CircularProgress aria-label={i18n.t("archive_preview")}
+                                  sx={{position: "absolute", pointerEvents: "none"}}/>
+            ) : null}
+        </>
     );
 }
 
@@ -271,7 +312,7 @@ export default function Preview({jobId, extension, row, source, youtubeId,
                                     onEmbedFailed={() => setGaveUp(youtubeId)}
                                     {...surface}/>
                 ) : (
-                    <VideoSurface src={`${BASE_URL}${videoPath(jobId)}`}
+                    <VideoSurface jobId={jobId} duration={duration}
                                   startAt={embedGivenUp ? time : 0}
                                   {...surface}/>
                 )}
@@ -290,19 +331,11 @@ export default function Preview({jobId, extension, row, source, youtubeId,
                             {messages[problem]}
                         </Typography>
                         {problem === "openInBrowser" ? (
-                            <>
-                                <Button variant="contained" component="a"
-                                        href={browserPageUrl(BASE_URL, jobId)}
-                                        target="_blank" rel="noreferrer">
-                                    {i18n.t("archive_video_open_in_browser")}
-                                </Button>
-                                <Typography variant="caption"
-                                            data-testid="archive-browser-note"
-                                            sx={{maxWidth: 520,
-                                                 color: tokens.textSecondary}}>
-                                    {i18n.t("archive_browser_read_only")}
-                                </Typography>
-                            </>
+                            <Button variant="contained" component="a"
+                                    href={browserPageUrl(BASE_URL, jobId)}
+                                    target="_blank" rel="noreferrer">
+                                {i18n.t("archive_video_open_in_browser")}
+                            </Button>
                         ) : null}
                         {embedGivenUp && watchUrl !== null ? (
                             <Button variant="contained" component="a"

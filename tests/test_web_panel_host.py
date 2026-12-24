@@ -3983,6 +3983,32 @@ def test_only_the_designers_exact_url_is_kept_from_the_browser(monkeypatch, url)
     assert opened == [url]
 
 
+def test_only_an_archive_click_hands_the_editor_to_the_local_browser(monkeypatch):
+    opened = _handedOutside(monkeypatch)
+    root = "http://127.0.0.1:5107"
+    target = root + "/web/archive?job=20261116-100000-abcd"
+    panel = _pageAsking(root + "/web/app/archive?desktop=1")
+    monkeypatch.setattr(HostModule, "_ServerUrl", lambda: QUrl(root + "/"))
+    monkeypatch.setattr(WebAccess, "_archiveEditor", None)
+
+    def openUrl(page, url, click=True):
+        HostModule._PanelPage._OpenOutside(
+            page, SimpleNamespace(requestedUrl=lambda: QUrl(url),
+                                  isUserInitiated=lambda: click))
+
+    openUrl(panel, target, False)
+    assert opened == []
+    openUrl(_pageAsking(), target)
+    assert opened == [target]
+    for url in (target.replace("5107", "5108"), target.replace("127.0.0.1", "example.test"),
+                target + "&other=1", target + "#other", target.replace("archive", "other")):
+        openUrl(panel, url)
+        assert opened[-1] == url
+    assert WebAccess._archiveEditor is None
+    openUrl(panel, target)
+    assert opened[-1] == target + "#archive=" + WebAccess._archiveEditor
+
+
 # ── the SCORE page's "ブラウザ版を開く" (ADR-005 S4aa) ───────────────────
 
 # A made-up token: looked for in the URL handed outside, and not in the log.

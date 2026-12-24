@@ -69,6 +69,7 @@ import {
 } from "./archiveSets";
 import {
     PreviewPlayer,
+    browserPageUrl,
     framePath,
     jobFromQuery,
     keyAction,
@@ -149,9 +150,9 @@ import CommentaryOut from "./CommentaryOut";
 // selected set as they were), and the template edits not saved yet are the
 // page's (they outlive the template view), and
 // a finished job's confirmed sets get thumbnails (its thumbs/, shown in the
-// set list and the details). The writes are SHELL routes (D7): outside the
-// desktop's own window (this PC's browser) the page only reads, and says
-// so. With no usable worker the page is the worker's install card (A7:
+// set list and the details). The desktop can open an editable browser
+// tab. Without its grant a browser only reads. With no usable worker
+// the page is the worker's install card (A7:
 // WorkerInstall); the header shows the worker's version and a newer one.
 
 const BASE = "/api/v1/archive";
@@ -1364,6 +1365,38 @@ function SetsView({job, sets, setNo, onSetNo, readOnly, shell, onAct, templates,
             live = false;
         };
     }, [job.id, done]);
+
+    // An operator may switch between the desktop and its browser tab.
+    // Flush on leaving and pick up the other window's saves on return.
+    // Never replace an edit pending locally or made during this read.
+    React.useEffect(() => {
+        if (!editable) {
+            return;
+        }
+        let live = true;
+        const flush = () => { void saver.current?.flush(); };
+        const refresh = async () => {
+            if (!saver.current?.idle()) {
+                return;
+            }
+            try {
+                const data = await getData<{review: unknown}>(
+                    `${BASE}/jobs/${encodeURIComponent(job.id)}/review`);
+                if (live && saver.current?.idle()) {
+                    setReview(readReview(data.review));
+                }
+            } catch {
+                // A background refresh must not discard the visible review.
+            }
+        };
+        window.addEventListener("blur", flush);
+        window.addEventListener("focus", refresh);
+        return () => {
+            live = false;
+            window.removeEventListener("blur", flush);
+            window.removeEventListener("focus", refresh);
+        };
+    }, [job.id, editable, review]);
     // Leaving the page (a reload, the window closing) sends what is waiting,
     // in a request that outlives the page.
     React.useEffect(() => {
@@ -2417,12 +2450,11 @@ function ArchiveContent() {
         React.useState<Record<string, Template>>({});
     // The worker's update card, opened from the header (A7).
     const [updating, setUpdating] = React.useState(false);
-    // Outside the desktop's window the writes (SHELL) are refused: only
-    // reading here. Still checking or a failed probe leaves them on (the
-    // server answers for itself).
+    // Only the server can confirm the browser's archive grant. It never
+    // grants native dialogs, plugin access or worker installation.
     const {access} = useShellAccess({withToken: false});
-    const readOnly = access === "elsewhere";
     const shell = access === "shell";
+    const readOnly = !shell && status?.browser_edit !== true;
     // The id the view shows right now: an async result for any other job is
     // stale and dropped.
     const selectedRef = React.useRef<string | "new">(selected);
@@ -2571,7 +2603,7 @@ function ArchiveContent() {
                     {error}
                 </Alert> : null}
                 <WorkerInstall update={false} reason={status.reason}
-                               readOnly={readOnly} onInstalled={reloadStatus}/>
+                               readOnly={!shell} onInstalled={reloadStatus}/>
             </>
         );
     }
@@ -2625,11 +2657,18 @@ function ArchiveContent() {
                     </Stack>
                 ) : null}
                 <Box sx={{flex: 1}}/>
+                {shell ? (
+                    <Button component="a" target="_blank" rel="noreferrer"
+                            href={selected === "new" ? `${BASE_URL}/web/archive`
+                                : browserPageUrl(BASE_URL, selected)}>
+                        {i18n.t("archive_browser_edit")}
+                    </Button>
+                ) : null}
                 <WorkerChips key={status.version ?? ""} version={status.version}
                              onUpdate={() => setUpdating(true)}/>
             </Stack>
             {updating ? (
-                <WorkerInstall update readOnly={readOnly}
+                <WorkerInstall update readOnly={!shell}
                                onInstalled={reloadStatus}
                                onClose={() => setUpdating(false)}/>
             ) : null}
