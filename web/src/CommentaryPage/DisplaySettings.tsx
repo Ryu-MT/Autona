@@ -4,11 +4,9 @@ import {ExpandLess, ExpandMore, Tune} from "@mui/icons-material";
 import i18n from "../i18n/config";
 import {useShellAccess} from "../PanelShell/useShellAccess";
 import {useStateChoice} from "../PanelShell/useStateChoice";
+import {Field, FIELDS, MutedFields} from "./displayFields";
 import {fromCaster, Profile, profileFields} from "./profiles";
 
-export const FIELDS = ["name", "team", "role", "icon", "note", "twitter"] as const;
-type Field = typeof FIELDS[number];
-export type MutedFields = Partial<Record<Field, boolean>>;
 type NameStyle = "profile" | "single" | Profile["preferred"];
 export interface CommentaryDisplay {
     muted: MutedFields;
@@ -31,21 +29,21 @@ export function forSuggestions(profiles: Profile[], style: NameStyle = "profile"
     });
 }
 
-function MuteOption({field, muted, save, disabled}: {
+function VisibilityOption({field, muted, save, disabled}: {
     field: Field;
     muted: boolean;
     save: Save;
     disabled: boolean;
 }) {
-    const [checked, choose] = useStateChoice(muted,
-        (next: boolean) => save({[field]: next}));
+    const [visible, choose] = useStateChoice(!muted,
+        (next: boolean) => save({[field]: !next}));
     return (
         <FormControlLabel
             sx={{m: 0, minWidth: 0}}
             disabled={disabled}
-            control={<Checkbox checked={checked}
+            control={<Checkbox checked={visible}
                                onChange={(event) => choose(event.target.checked)}/>}
-            label={i18n.t(field === "note" ? "commentary_mute_note"
+            label={i18n.t(field === "note" ? "commentary_note_short"
                 : `commentary_${field}`)}
         />
     );
@@ -82,7 +80,7 @@ export default function DisplaySettings({settings, save, max}: {
                 </Button>
                 <Typography variant="caption" color="text.secondary">
                     {[nameStyle !== "profile" && i18n.t(`commentary_style_${nameStyle}`),
-                      count > 0 && i18n.t("commentary_muted_count", {count})]
+                      count > 0 && i18n.t("commentary_hidden_count", {count})]
                         .filter(Boolean).join(" · ")}
                 </Typography>
             </Stack>
@@ -110,23 +108,23 @@ export default function DisplaySettings({settings, save, max}: {
                     </Stack>
                     <Stack direction="row" alignItems="center" justifyContent="space-between"
                            sx={{minHeight: 32}}>
-                        <Typography variant="subtitle2">{i18n.t("commentary_mute")}</Typography>
+                        <Typography variant="subtitle2">{i18n.t("commentary_visible_fields")}</Typography>
                         {editable && count > 0 && (
                             <Button size="small" onClick={() => {
                                 const reset = Object.fromEntries(FIELDS.map((key) => [key, false]));
                                 save(reset).catch(() => undefined);
                             }}>
-                                {i18n.t("commentary_unmute_all")}
+                                {i18n.t("commentary_show_all_fields")}
                             </Button>
                         )}
                     </Stack>
                     <Typography variant="body2" color="text.secondary">
-                        {i18n.t(editable ? "commentary_mute_hint" : "commentary_mute_desktop")}
+                        {i18n.t(editable ? "commentary_fields_hint" : "commentary_fields_desktop")}
                     </Typography>
                     <Box sx={{display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))"}}>
                         {FIELDS.map((field) => (
-                            <MuteOption key={field} field={field} muted={Boolean(muted[field])}
-                                        disabled={!editable} save={save}/>
+                            <VisibilityOption key={field} field={field} muted={Boolean(muted[field])}
+                                              disabled={!editable} save={save}/>
                         ))}
                     </Box>
                 </Box>

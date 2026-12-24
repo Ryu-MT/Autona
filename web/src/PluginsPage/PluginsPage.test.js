@@ -600,36 +600,75 @@ describe("wiring (I1b)", () => {
             .textContent).toBe("Time limit: 30 s");
     });
 
-    test("the built-in commentary display plugin has settings and a shortcut, no jobs", async () => {
+    async function openCommentary(saved = {}) {
         const api = createMockPluginsApi();
         const id = "taguyan.commentary";
         const detail = {...(await api.detail(WEBHOOK)), id, badge: "builtin",
-                        name: "Commentary display", jobs: [], setting_values: {},
+                        name: "Commentary display", jobs: [], setting_values: saved,
                         settings: [{key: "card_count", label: "Card count", type: "select",
                              default: "12", required: true,
                              options: [{value: "4", label: "4"}, {value: "12", label: "12"}]},
-                            {key: "team", label: "Team", type: "bool", default: false},
+                            ...["name", "team", "role", "icon", "note", "twitter"].map(key => ({
+                                key, label: key, type: "bool", default: false})),
                             {key: "name_style", label: "Name preference", type: "select",
                              default: "profile", required: true,
                              options: [{value: "profile", label: "From profile"},
                                        {value: "en", label: "Prefer Latin letters"}]}]};
         jest.spyOn(api, "list").mockResolvedValue([detail]);
         jest.spyOn(api, "detail").mockResolvedValue(detail);
-        const save = jest.spyOn(api, "saveSettings").mockResolvedValue();
         show(api);
         fireEvent.click(await screen.findByTestId(`plugin-row-${id}`));
-        fireEvent.click(await screen.findByRole("checkbox", {name: "Team"}));
+        const button = await screen.findByTestId("plugin-settings-save");
+        const team = screen.getByTestId("plugin-setting-team");
+        return {id, detail, button, team, save: jest.spyOn(api, "saveSettings")};
+    }
+
+    test("commentary checks all six fields by default and confirms a save only after it finishes", async () => {
+        const {id, detail, button, team, save} = await openCommentary();
+        let finish;
+        save.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+        const fields = within(screen.getByTestId("plugin-detail")).getAllByRole("checkbox");
+        expect(fields).toHaveLength(6);
+        fields.forEach(field => expect(field).toBeChecked());
+        fireEvent.click(team);
         fireEvent.mouseDown(screen.getByRole("combobox", {name: /Card count/}));
         fireEvent.click(await screen.findByRole("option", {name: "4"}));
         fireEvent.mouseDown(screen.getByRole("combobox", {name: /Name preference/}));
         fireEvent.click(await screen.findByRole("option", {name: "Prefer Latin letters"}));
-        fireEvent.click(screen.getByTestId("plugin-settings-save"));
-        await waitFor(() => expect(save).toHaveBeenCalledWith(id, {
-            team: true, name_style: "en", card_count: "4",
-        }));
+        fireEvent.click(button);
+        expect(button).toBeDisabled();
+        expect(within(button).getByRole("progressbar")).toBeInTheDocument();
+        expect(team).toBeDisabled();
+        expect(screen.queryByText(i18n.t("commentary_settings_saved"))).toBeNull();
+        fireEvent.click(button);
+        expect(save).toHaveBeenCalledTimes(1);
+        expect(save).toHaveBeenCalledWith(id, {
+            name: false, team: true, role: false, icon: false, note: false,
+            twitter: false, name_style: "en", card_count: "4",
+        });
+        detail.setting_values = Object.fromEntries(Object.entries(save.mock.calls[0][1])
+            .map(([key, value]) => [key, {kind: "value", value}]));
+        await act(async () => finish());
+        expect(await screen.findByText(i18n.t("commentary_settings_saved"))).toBeVisible();
+        expect(button).toBeEnabled();
+        expect(team).not.toBeChecked();
         expect(screen.queryByText(i18n.t("plugins_jobs"))).toBeNull();
         fireEvent.click(screen.getByRole("button", {name: i18n.t("commentary_open")}));
         expect(window.location.pathname).toMatch(/\/commentary$/);
+    });
+
+    test("a saved mute starts unchecked and a failed save keeps the edit for retry", async () => {
+        const {id, button, team, save} = await openCommentary({team: {kind: "value", value: true}});
+        save.mockRejectedValueOnce(refused(500));
+        expect(team).not.toBeChecked();
+        fireEvent.click(team);
+        fireEvent.click(button);
+        expect(save).toHaveBeenCalledWith(id, expect.objectContaining({team: false}));
+        expect(await screen.findByText(i18n.t("plugins_failed"))).toBeVisible();
+        expect(screen.queryByText(i18n.t("commentary_settings_saved"))).toBeNull();
+        expect(team).toBeChecked();
+        expect(team).toBeEnabled();
+        expect(button).toBeEnabled();
     });
 
     test("only the built-in vodsplit has the archive button", async () => {
@@ -840,6 +879,22 @@ describe("saving settings", () => {
              await waitFor(() => expect(cleared).toHaveBeenCalledWith(
                  WEBHOOK, "webhook_url"));
          });
+
+    test("a Team checkbox in another plugin keeps its normal meaning", async () => {
+        const api = createMockPluginsApi();
+        const detail = await api.detail(WEBHOOK);
+        detail.settings = [{key: "team", type: "bool", default: false, label: "Team"}];
+        jest.spyOn(api, "detail").mockResolvedValue(detail);
+        const save = jest.spyOn(api, "saveSettings").mockResolvedValue();
+        await openWebhook(api);
+        const team = screen.getByTestId("plugin-setting-team");
+        expect(team).not.toBeChecked();
+        fireEvent.click(team);
+        fireEvent.click(screen.getByTestId("plugin-settings-save"));
+        expect(save).toHaveBeenCalledWith(WEBHOOK, {team: true});
+        await waitFor(() => expect(api.detail).toHaveBeenCalledTimes(2));
+        expect(screen.queryByText(i18n.t("commentary_settings_saved"))).toBeNull();
+    });
 
     test("an item this Autona cannot use does not stop the others from saving",
          async () => {

@@ -35,6 +35,8 @@ export interface FieldFormProps {
     // Show each invalid field's reason (after a first try to submit).
     showErrors?: boolean;
     disabled?: boolean;
+    // Stored flags whose checkboxes represent the opposite (e.g. show vs mute).
+    invertedBooleans?: readonly string[];
     // Source keys the trigger fills (an action's context): a note, no choice.
     filled?: string[];
     // The manual choices of a source type.
@@ -117,7 +119,7 @@ function ChoiceSelect({field, value, label, language, disabled, loadChoices,
 
 export default function FieldForm({
     fields, values, onChange, language, showErrors = false, disabled = false,
-    filled = [], loadChoices, pickFile, pickFolder, secretSet = {},
+    filled = [], invertedBooleans = [], loadChoices, pickFile, pickFolder, secretSet = {},
     onClearSecret, onPickError, testIdPrefix = "plugin-field",
 }: FieldFormProps) {
     // The newest values: a pick's dialog stays open while the form changes.
@@ -200,22 +202,24 @@ export default function FieldForm({
                 }
 
                 switch (field.type) {
-                    case "bool":
+                    case "bool": {
+                        const inverted = invertedBooleans.includes(field.key);
                         return (
                             <FormControlLabel
                                 key={field.key} label={label}
                                 control={
-                                    <Checkbox checked={Boolean(value)}
+                                    <Checkbox checked={inverted ? !value : Boolean(value)}
                                               disabled={disabled}
                                               inputProps={{
                                                   "aria-label": label,
                                                   "data-testid": testId,
                                               } as React.InputHTMLAttributes<
                                                   HTMLInputElement>}
-                                              onChange={(e) => set(
-                                                  field.key, e.target.checked)}/>
+                                              onChange={(_, checked) => set(
+                                                  field.key, inverted ? !checked : checked)}/>
                                 }/>
                         );
+                    }
                     case "select":
                         return (
                             <TextField key={field.key} select size="small"
