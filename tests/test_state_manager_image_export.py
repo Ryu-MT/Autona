@@ -29,6 +29,7 @@ put the settings file, with the web server's token, in ./out, which is served.
 """
 import io
 import os
+import sys
 import threading
 import time
 from pathlib import Path
@@ -452,7 +453,8 @@ def _everything(root):
     "game/a:b/evil",
     "C:/evil",
     "/evil",
-    "game/x\\..\\..\\..\\evil",
+    pytest.param("game/x\\..\\..\\..\\evil", marks=pytest.mark.skipif(
+        sys.platform != "win32", reason="a backslash is a separator there")),
 ])
 def test_a_key_out_of_the_export_writes_nothing(tmp_path, path):
     before = _everything(tmp_path)

@@ -561,17 +561,9 @@ def test_the_size_limit_bounds_saves_and_imports_but_not_loads(
     assert json.loads(project_path.read_text(encoding="utf-8")) == project
 
 
-def _unlink_tree(link):
-    # A Windows junction is a directory entry (rmdir); a symlink is unlinked.
-    if link.is_symlink():
-        os.unlink(link)
-    else:
-        os.rmdir(link)
-
-
 def test_rejects_an_assets_folder_linked_outside_the_design(
         designer_service, tmp_path):
-    from tests.conftest import _link_tree
+    from tests.conftest import _link_tree, _unlink_tree
 
     outside = tmp_path / "outside"
     outside.mkdir()
@@ -1730,7 +1722,7 @@ print("<<<BOOTSTRAPPED>>>")
 def test_bootstrap_core_migrates_legacy_designs(tmp_path):
     # A real, fresh boot in a throwaway working directory: bootstrap_core()
     # runs once per process, and the session harness has already used it up.
-    from tests.conftest import _LINKED_TREES, _link_tree
+    from tests.conftest import _LINKED_TREES, _link_tree, _unlink_tree
 
     for relative in _LINKED_TREES:
         link = tmp_path / relative
@@ -1763,10 +1755,7 @@ def test_bootstrap_core_migrates_legacy_designs(tmp_path):
         for relative in reversed(_LINKED_TREES):
             link = tmp_path / relative
             try:
-                if link.is_symlink():
-                    os.unlink(link)
-                else:
-                    os.rmdir(link)
+                _unlink_tree(link)
             except OSError:
                 pass
 

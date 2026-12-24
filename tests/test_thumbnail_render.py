@@ -638,7 +638,9 @@ def test_the_wait_for_the_frame_is_one_for_both(renderer):
     try:
         assert renderer._frame_wait_ms() == 6000
         renderer._watchdog.start(5000)
-        assert 3000 < renderer._frame_wait_ms() <= 3500
+        # Not from 5000: Qt may round a coarse timer up by 5 %.
+        left = renderer._watchdog.remainingTime()
+        assert 3000 < renderer._frame_wait_ms() <= left - 1500
         renderer._watchdog.start(1000)
         assert renderer._frame_wait_ms() == 0
     finally:

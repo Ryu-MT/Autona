@@ -28,6 +28,7 @@ tests/test_thumbnail_service.py; the payloads' goldens there are unchanged.
 import json
 import os
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -348,7 +349,8 @@ def test_a_template_folder_is_told_by_its_manifest(layoutRoot):
     # Whatever else its manifest holds: an unlisted one's files are its own
     # too.
     assert LayoutCatalog.IsTemplateFolder("my_thumbs", layoutRoot)
-    assert LayoutCatalog.IsTemplateFolder("My_Thumbs", layoutRoot)
+    if sys.platform == "win32":     # one folder, whatever the case
+        assert LayoutCatalog.IsTemplateFolder("My_Thumbs", layoutRoot)
     assert LayoutCatalog.IsTemplateFolder("my_results", layoutRoot)
     for name in ("scoreboard_mine", "no_manifest", "gone", "", ".", "..",
                  "my_thumbs/x", "a\\b", None):

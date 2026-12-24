@@ -156,7 +156,7 @@ def test_an_unknown_slot_or_field_writes_nothing():
 @pytest.fixture(scope="module")
 def _catalogDir(tmp_path_factory):
     import shutil
-    from tests.conftest import _link_tree
+    from tests.conftest import _link_tree, _unlink_tree
     from tests.fixtures.player_slots import recording
     directory = tmp_path_factory.mktemp("top8_catalogs")
     link = directory / "assets"
@@ -174,10 +174,7 @@ def _catalogDir(tmp_path_factory):
     finally:
         # Unlinked, never followed (see tests/test_player_service.py).
         try:
-            if link.is_symlink():
-                os.unlink(link)
-            else:
-                os.rmdir(link)
+            _unlink_tree(link)
         except OSError:
             pass
 

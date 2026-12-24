@@ -26,6 +26,7 @@ contract (envelopes, 400 / 404 / 409 / 413 / 503, unknown keys refused, nothing
 written on a refusal), and the access rules.
 """
 import copy
+import sys
 
 import pytest
 
@@ -900,6 +901,8 @@ def test_a_live_preview_payload_without_its_layout_is_404(desktop, client):
     assert str(desktop.dir) not in response.get_data(as_text=True)
 
 
+@pytest.mark.skipif(sys.platform != "win32",
+                    reason="absolute paths as Windows writes them")
 def test_an_image_the_browser_cannot_be_given_is_omitted(desktop, client):
     # An old version's absolute path to an image outside what the preview
     # listener serves: a render would hold it, the preview holds nothing.

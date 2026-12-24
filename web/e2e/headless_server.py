@@ -53,7 +53,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.AutonaDesignerService import AutonaDesignerService  # noqa: E402
 from tests.conftest import (  # noqa: E402
-    _LINKED_TREES, _link_tree, isolated_settings)
+    _LINKED_TREES, _link_tree, _unlink_tree, isolated_settings)
 from tests.test_bootstrap_split import (  # noqa: E402
     SHIPPED_TEMPLATE_LINKS, _free_port, _runtime)
 from tests.test_headless_smoke import (  # noqa: E402
@@ -90,10 +90,7 @@ def _say(kind, payload=""):
 
 def _unlink(link):
     try:
-        if link.is_symlink():
-            os.unlink(link)
-        else:
-            os.rmdir(link)
+        _unlink_tree(link)
     except OSError:
         pass
 

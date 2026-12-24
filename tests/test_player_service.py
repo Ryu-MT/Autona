@@ -40,7 +40,7 @@ from src.core.PlayerService import (
     RepublishTeamMergedNames)
 from src.core.DictHelper import deep_clone
 from src.core.StateManager import StateManager as SM
-from tests.conftest import _link_tree
+from tests.conftest import _link_tree, _unlink_tree
 from tests.fixtures.player_apply import scenarios as applyScenarios
 from tests.fixtures.player_slots import recording
 
@@ -686,13 +686,9 @@ def recordingDir(tmp_path_factory):
         yield directory
     finally:
         # The link is removed, never followed (conftest's _autonaRuntime
-        # teardown, for the same reason): a POSIX symlink is unlinked, a
-        # Windows junction is a directory entry and needs rmdir.
+        # teardown, for the same reason).
         try:
-            if link.is_symlink():
-                os.unlink(link)
-            else:
-                os.rmdir(link)
+            _unlink_tree(link)
         except OSError:
             pass
 

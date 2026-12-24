@@ -21,6 +21,7 @@ Settings are a copy, never saved to disk.
 """
 import copy
 import json
+import sys
 import threading
 from unittest.mock import MagicMock
 
@@ -771,6 +772,8 @@ def test_the_harness_holds_the_hotkeys_off_the_os(autonaApp):
     assert AutonaHotkeys.instance._registered_ids == {}
 
 
+@pytest.mark.skipif(sys.platform != "win32",
+                    reason="hotkeys are registered on Windows only")
 def test_a_save_from_a_request_thread_registers_on_the_gui_thread(
         autonaApp, client, saves, registry):
     from src.core.HotkeyRules import MOD_ALT, MOD_CONTROL, MOD_NOREPEAT
@@ -798,6 +801,8 @@ def test_a_save_from_a_request_thread_registers_on_the_gui_thread(
     assert registry.hotkeys.loaded_keys["load_set"] == "Ctrl+Alt+O"
 
 
+@pytest.mark.skipif(sys.platform != "win32",
+                    reason="hotkeys are registered on Windows only")
 def test_a_save_on_the_gui_thread_registers_at_once(client, saves, registry):
     _ok(client.patch(HOTKEYS, json={"keys": {"swap_teams": "Ctrl+Alt+S"}}))
 
@@ -805,6 +810,8 @@ def test_a_save_on_the_gui_thread_registers_at_once(client, saves, registry):
     assert registry.hotkeys.loaded_keys["swap_teams"] == "Ctrl+Alt+S"
 
 
+@pytest.mark.skipif(sys.platform != "win32",
+                    reason="hotkeys are registered on Windows only")
 def test_turning_the_hotkeys_off_releases_every_grab(client, saves, registry):
     _ok(client.patch(HOTKEYS, json={"keys": {"swap_teams": "Ctrl+Alt+S"}}))
     registered = len(registry.hotkeys._registered_ids)
@@ -835,6 +842,8 @@ def test_a_refused_save_registers_nothing(client, saves, registry):
     assert registry == []
 
 
+@pytest.mark.skipif(sys.platform != "win32",
+                    reason="hotkeys are registered on Windows only")
 @pytest.mark.parametrize("stored, skipped", [
     # A hand-edited settings.json. The old merge passed null / 5 to the
     # parser, which raised inside UiMounted at start-up; a subtree that is
@@ -866,6 +875,8 @@ def test_a_saved_value_that_is_not_a_shortcut_does_not_stop_the_others(
     assert set(hotkeys._registered_ids.values()) == registered
 
 
+@pytest.mark.skipif(sys.platform != "win32",
+                    reason="hotkeys are registered on Windows only")
 def test_mounting_registers_what_is_saved_by_then(autonaApp, saves, registry):
     # When the launch could not read settings.json, a write between the
     # construction (bootstrap_gui()) and the window's mount -- the desktop's

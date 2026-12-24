@@ -99,6 +99,12 @@ _WRITE_EVENTS = {
     "os.truncate": (0,),
     "os.utime": (0,),
 }
+# The argument that is the open folder a relative path is in (-1: the CWD).
+# shutil.rmtree deletes that way where the OS can (not on Windows): taken
+# against the CWD, a throwaway tree's own ./out read as the real one. Linux
+# tells which folder it is; elsewhere it stays taken against the CWD.
+_WRITE_EVENT_FOLDERS = {"os.remove": 1, "os.rmdir": 1} \
+    if os.path.isdir("/proc/self/fd") else {}
 _OPEN_WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND
 
 _realWrites = []
@@ -133,6 +139,11 @@ def _refuseRealWrites(event, args):
         paths = (path,)
     elif event in _WRITE_EVENTS:
         paths = [args[index] for index in _WRITE_EVENTS[event]]
+        folder = args[_WRITE_EVENT_FOLDERS[event]] \
+            if event in _WRITE_EVENT_FOLDERS else -1
+        if folder != -1:
+            paths = [os.path.join(os.readlink(f"/proc/self/fd/{folder}"),
+                                  os.fsdecode(path)) for path in paths]
     else:
         return
     for path in paths:
@@ -604,6 +615,16 @@ def _link_tree(link: Path, target: Path):
         os.symlink(target, link, target_is_directory=True)
 
 
+def _unlink_tree(link: Path):
+    """Remove the link itself (_link_tree's, or a test's own), never what it
+    leads to: a POSIX symlink is unlinked, a Windows junction is a directory
+    entry and needs rmdir."""
+    if os.path.islink(link):
+        os.unlink(link)
+    else:
+        os.rmdir(link)
+
+
 class _AutonaHarness:
     """Handle on the bootstrapped app, handed to tests as `autonaApp`."""
 
@@ -1034,12 +1055,7 @@ def _autonaRuntime(qapp, tmp_path_factory):
         for relative in reversed(_LINKED_TREES):
             link = directory / relative
             try:
-                # POSIX symlinks are unlinked; a Windows junction is a real
-                # directory entry and needs rmdir.
-                if link.is_symlink():
-                    os.unlink(link)
-                else:
-                    os.rmdir(link)
+                _unlink_tree(link)
             except OSError:
                 pass
 

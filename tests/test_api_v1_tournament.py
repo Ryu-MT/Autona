@@ -23,6 +23,7 @@ without the token, another computer with it).
 """
 import base64
 import copy
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -408,6 +409,8 @@ def test_a_url_that_is_no_tournament_s_names_the_hivee_event_url(
     assert tournaments.calls == []
 
 
+@pytest.mark.skipif(sys.platform != "win32",
+                    reason="the key is protected by Windows (DPAPI)")
 def test_the_hivee_api_key_is_saved_for_its_origin_and_never_shown(
         tournaments, client, monkeypatch):
     """PUT /tournament/hivee-key: saved in settings.json for the URL's
@@ -530,6 +533,8 @@ def test_a_hivee_key_write_that_raises_leaves_no_flag_behind(
     v1._heavy.end("tournament")
 
 
+@pytest.mark.skipif(sys.platform != "win32",
+                    reason="the key is protected by Windows (DPAPI)")
 def test_a_key_saved_unencrypted_before_is_encrypted_on_restore(
         tournaments):
     other = {"origin": "https://other.example.com", "key": "hv_" + "f" * 40}

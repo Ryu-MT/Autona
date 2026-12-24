@@ -29,6 +29,7 @@ from src.core.GameAssetCatalog import GameAssetCatalog
 from src.core.Observable import ObserverChannel
 from src.core.StatusService import StatusService
 from src.core.TaskExecutor import NestedSubmitError, TaskExecutor
+from tests.conftest import _unlink_tree
 
 WAIT = 30
 
@@ -567,6 +568,14 @@ _END_CASES = {
 }
 
 
+# zipfile reads these four otherwise before 3.12.8 (the window's edge) and
+# from 3.12.12 on (a ZIP64's records), and a Linux distribution's 3.12 may be
+# an old one with the new fixes. Compared on the app's Python: 3.12.10,
+# the last 3.12 with a Windows installer.
+_END_CASES_BY_VERSION = {"zip64", "zip64-offset-out-of-range",
+                         "zip64-locator-alone", "window-edge"}
+
+
 def _zipfiles_end(path):
     with open(path, "rb") as f:
         try:
@@ -590,7 +599,11 @@ def _our_end(path):
             return "refused"
 
 
-@pytest.mark.parametrize("case", list(_END_CASES))
+@pytest.mark.parametrize("case", [
+    pytest.param(case, marks=pytest.mark.skipif(
+        sys.platform != "win32" and case in _END_CASES_BY_VERSION,
+        reason="zipfile differs between 3.12 releases"))
+    for case in _END_CASES])
 def test_the_end_records_are_found_where_zipfile_finds_them(env, case):
     craft, kind = _END_CASES[case]
     path = _zip(env.root / "aaa.zip", _game_entries("aaa"))
@@ -933,6 +946,8 @@ def test_an_earlier_jobs_copy_is_kept_while_the_game_is_installed(env):
     assert set(env.catalog.GamesView()) == {"aaa", "bbb"}     # not a game
 
 
+@pytest.mark.skipif(sys.platform != "win32",
+                    reason="elsewhere rmtree removes by descriptor")
 def test_a_replaced_copy_that_cannot_be_removed_is_never_put_back(
         env, monkeypatch):
     _game(env.games, "aaa", marker=b"old")
@@ -1533,7 +1548,7 @@ def test_a_picked_link_onto_an_installed_game_is_that_game(env):
         assert (env.games / "aaa" / "full" / "a.png").read_bytes() == b"mine"
         assert _asides(env.games) == []
     finally:
-        os.rmdir(link)
+        _unlink_tree(link)
 
 
 def test_a_picked_link_onto_a_game_holding_the_games_folder_is_not_copied(
@@ -1554,7 +1569,7 @@ def test_a_picked_link_onto_a_game_holding_the_games_folder_is_not_copied(
         assert not (env.games / "work-link").exists()
         assert _staging(env.games) == []
     finally:
-        os.rmdir(link)
+        _unlink_tree(link)
 
 
 def _logs():

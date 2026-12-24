@@ -15,6 +15,7 @@ import datetime
 import json
 import os
 import re
+import sys
 import threading
 import time
 from pathlib import Path
@@ -976,7 +977,10 @@ def test_a_junction_on_the_way_is_rejected(tmp_path):
 def test_an_absolute_or_drive_path_is_outside(tmp_path):
     out = tmp_path / "out"
     out.mkdir()
-    for path in (str(tmp_path / "x.txt"), "C:x.txt", "a/../../x.txt", ""):
+    paths = [str(tmp_path / "x.txt"), "a/../../x.txt", ""]
+    if sys.platform == "win32":
+        paths.append("C:x.txt")
+    for path in paths:
         assert CheckArtifact(str(out), Artifact(
             path=path, kind=ArtifactKind.TEXT))[1] \
             is ArtifactRejection.OUTSIDE_OUT_DIR

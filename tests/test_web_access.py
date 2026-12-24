@@ -16,6 +16,7 @@ tests/test_webserver_routes.py.
 """
 
 import json
+import sys
 import threading
 
 import pytest
@@ -299,9 +300,11 @@ def test_a_template_packages_files_keep_their_page_to_its_origin(server):
     _write(server.root, "layout/scoreboard_simple/index.html")
     _write(server.root, "layout/include/autona.js")
     client = _client(server)
-    for path in ("/layout/my_thumbs/thumbnail.html",
-                 "/layout/my_thumbs/thumbnail.js",
-                 "/Layout/My_Thumbs/thumbnail.html"):
+    paths = ["/layout/my_thumbs/thumbnail.html",
+             "/layout/my_thumbs/thumbnail.js"]
+    if sys.platform == "win32":     # the same file there, whatever the case
+        paths.append("/Layout/My_Thumbs/thumbnail.html")
+    for path in paths:
         response = client.get(path)
         assert response.status_code == 200, path
         assert WebAccess.TEMPLATE_CONTENT_POLICY in _policies(response), path

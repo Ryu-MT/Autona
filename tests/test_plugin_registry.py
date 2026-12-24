@@ -8,6 +8,7 @@ import dataclasses
 import hashlib
 import json
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -619,6 +620,8 @@ def test_the_builtin_points_at_the_archive_workers_folder(tmp_path):
     assert other.Get(BUILTIN_ID).state == T.PluginState.READY
 
 
+@pytest.mark.skipif(sys.platform != "win32",
+                    reason="Windows paths")
 def test_a_dev_folder_is_named_by_its_path():
     path = os.path.abspath("C:/Somewhere/Plugin")
     expected = hashlib.sha256(os.path.normcase(path).encode("utf-8")).hexdigest()[:12]
