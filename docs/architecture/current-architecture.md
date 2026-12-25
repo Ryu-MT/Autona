@@ -84,7 +84,7 @@ out/ files (OBS用)            Web UI (React) / 外部HTTPクライアント
 - ⚠️ **HTTP ルートと WS イベントが二重定義**のため、片方だけ直すと不整合になる — 制御面拡張で要注意 ✅
 - 外部制御 API は **`/api/v1/` として実装済み**。既存 Flask+SocketIO サーバーに Blueprint を登録し、
   既存ルートを壊さず同じ Web 操作（`AutonaWebOperations`）を再利用する ✅
-  - 実装: [src/AutonaApiV1.py](../../src/AutonaApiV1.py)
+  - 実装: [src/AutonaApiV1.py](../../src/AutonaApiV1.py)（組み立て）と [src/ApiV1/](../../src/ApiV1/)（分野ごとのルート）
   - 登録: [src/AutonaWebServer.py](../../src/AutonaWebServer.py)
 - 既存ルート群（抜粋・確認済）:
   - 状態: `GET /program-state`、`socketio 'program_state' / 'program-state-update'`

@@ -333,7 +333,7 @@ export function TournamentCard({url, load, waiting, sent, setTournament,
 
 // The most entrants the field takes: as many as start.gg reports for an
 // event (S4g review L7; the Qt panel's spin box stopped at 9999). Equal to
-// AutonaApiV1.TOURNAMENT_ENTRANTS_MAX (tests/test_api_v1_tournament.py).
+// src/ApiV1/Tournament.py's TOURNAMENT_ENTRANTS_MAX (tests/test_api_v1_tournament.py).
 export const ENTRANTS_MAX = 999999;
 
 // The entrant count as typed: a whole number from 0 to ENTRANTS_MAX. Null:

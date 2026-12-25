@@ -4,6 +4,8 @@ paths:
   - "src/StateManager.py"
   - "src/StateManagerBridge.py"
   - "src/AutonaWebServer.py"
+  - "src/AutonaApiV1.py"
+  - "src/ApiV1/**"
   - "src/AutonaWebOperations.py"
   - "src/headless.py"
   - "src/Helpers/**"
@@ -304,7 +306,7 @@ paths:
   レイアウトのエントリを lock の外で読んでから渡す: `LayoutEntries()` / `entries=`）。読むフォルダは `LayoutCatalog.Root()` の 1 つだけ
   （`bootstrap_core()` が `SetAppDirectory` でアプリのディレクトリ `AutonaDirHelper.current_dir` を渡す）。サービス・レンダラー・ルートで
   別のフォルダを組まない
-- v1 の拒否の `error.reason`（`external-control-api.md` §2.5）: ゲームアセットのルートは `AutonaApiV1._ASSET_REFUSALS` が core のコードを入れ、
+- v1 の拒否の `error.reason`（`external-control-api.md` §2.5）: ゲームアセットのルートは `ApiV1/Assets.py` の `_ASSET_REFUSALS` が core のコードを入れ、
   core の文はログにだけ出す（パスを含みうる）。core にコードを足したら表にも足す（pin: `tests/test_api_v1_assets.py`）
 - 本文を JSON として読まない書き込みは `write_op(..., body="none")`（操作ログが本文を読まない・`upload_id` はログで伏せる）。大きな本文を受ける
   ルートは `request.max_content_length` を要求ごとに設定し、`Content-Length` の無い要求と上限超えを本文を読まずに断る（アプリ全体の

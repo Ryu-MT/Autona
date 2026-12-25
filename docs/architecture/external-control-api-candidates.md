@@ -39,7 +39,7 @@
 | バインド先 | `host = "0.0.0.0"` — **localhost 限定ではなく全 NIC で待ち受け** | [AutonaWebServer.py:70](../../src/AutonaWebServer.py) |
 | 認証 | 調査時点は**なし**（CORS 全許可）。**2026-10-25 ADR-005 S3a で改定**: LAN の他端末からの書き込みと選手 DB はアクセストークン必須、この PC（ループバック・この PC の LAN IP）と読み取りは免除。トークンなしの書き込みは、このサーバーの名前宛て（DNS rebinding 対策）・自分のページから（CSRF 対策）・転送ヘッダなしのときだけ。CORS 全許可は残る（詳細は spec §2.2） | [src/core/WebAccess.py](../../src/core/WebAccess.py) |
 | Web UI ルート | `/`・`/scoreboard`・`/team`・`/web` が React UI（`web/build/index.html`）を配信。CLAUDE.md の記述と一致 | [AutonaWebServer.py:717-723](../../src/AutonaWebServer.py) |
-| スコアボード番号 | ルートは `<scoreboardNumber>` を取る。現行は board1=1v1、board2=team、board3=crew を常時生成し、表示形式で切替。`/api/v1/` は board1/2 用操作を board3 へ投げる場合は拒否 | [src/AutonaScoreboardManager.py](../../src/AutonaScoreboardManager.py) / [src/AutonaApiV1.py](../../src/AutonaApiV1.py) |
+| スコアボード番号 | ルートは `<scoreboardNumber>` を取る。現行は board1=1v1、board2=team、board3=crew を常時生成し、表示形式で切替。`/api/v1/` は board1/2 用操作を board3 へ投げる場合は拒否 | [src/AutonaScoreboardManager.py](../../src/AutonaScoreboardManager.py) / [src/ApiV1/Base.py](../../src/ApiV1/Base.py)（`require_board_12`） |
 | X / Bluesky 投稿 | **UI ボタン専用**。`PostToX` / `PostToBsky` はスコアボードウィジェット内。**HTTP/WS にもホットキーにも露出していない** | [AutonaScoreboardWidget.py:1114-1243](../../src/AutonaScoreboardWidget.py) |
 | ホットキー | 9 アクション（後述）。Web ルートと操作が**重複**。Windows 専用（Win32 RegisterHotKey） | [src/AutonaHotkeys.py](../../src/AutonaHotkeys.py) |
 | OBS 連携 | OBS-websocket 不使用。`out/` ファイル + ブラウザソース + WS デルタ配信。**Autona は OBS に接続しない**（OBS 未接続でも Autona 側操作は成立） | [docs/architecture/current-architecture.md](current-architecture.md) |

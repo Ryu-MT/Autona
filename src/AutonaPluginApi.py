@@ -105,8 +105,8 @@ from flask import Response, jsonify, request
 from loguru import logger
 from werkzeug.exceptions import HTTPException
 
-from .AutonaApiV1 import (BODY_NONE, CONFLICT, INVALID_ARGUMENT, NOT_FOUND,
-                          UNAVAILABLE, ApiError, api_handler, write_op)
+from .ApiV1.Base import (BODY_NONE, CONFLICT, INVALID_ARGUMENT, NOT_FOUND,
+                         UNAVAILABLE, ApiError, api_handler, write_op)
 from .core import CommentaryDisplay
 from .core.PluginInputs import ARCHIVE_JOB_ID_PATTERN
 from .core.PluginInstalls import PluginInstallsError

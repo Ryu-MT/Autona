@@ -628,7 +628,7 @@ OBS の標準ホットキーと被ると配信中に意図しない操作が走�
 2. `src/core/WebAccess.py` の `WEB_PANELS` に名前を足す（サーバーが `/web/<名前>` と `/web/app/<名前>` で返す名前）。
 3. サイドバーの項目なら `web/src/AppShell/navSections.json` に `{panel, icon, label}`（アイコンは `assets/icons/`、文言は `app_*` キーで en / ja）。`tests/test_app_shell.py` の `NAVIGATION`（ナビの凍結した写し）との照合を、今のナビの表に書き直すかを判断する。
 4. Help & Settings から開くメニューのページなら `web/src/AppShell/navTable.ts` と `src/AutonaWindowState.py` の `MENU_PAGES` の両方に足す（`tests/test_app_shell.py` が一致を pin）。
-5. 任意: 文言（`web/src/i18n/locales/{en,ja}.json`）、core のサービスと v1 のルート（`src/AutonaApiV1.py`・`src/core/WebAccess.py` の `ROUTE_ACCESS`。書き込みは core に置き、ページは v1 で依頼する）、state を持つなら `StateSchema` のシードと `KEY_CATALOG`。
+5. 任意: 文言（`web/src/i18n/locales/{en,ja}.json`）、core のサービスと v1 のルート（`src/ApiV1/` の該当する分野・`src/core/WebAccess.py` の `ROUTE_ACCESS`。書き込みは core に置き、ページは v1 で依頼する）、state を持つなら `StateSchema` のシードと `KEY_CATALOG`。
 6. 本書 §4.1.1 のページ一覧に追加する。`src/Autona.py` は触らない。ページを開いていなくても成立させるべき初期化はページに置かない（§4.1.2）。ブラウザ向けの独立ルートが要るなら `web/src/index.js` に追加する。
 
 ### 7.6 新 state キー

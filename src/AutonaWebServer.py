@@ -2137,7 +2137,7 @@ class WebServer:
         just past LEGACY_MAX_BODY, so no more than that is held. The body
         read here is cached: the handler's get_data / get_json read it
         again as before."""
-        from .AutonaApiV1 import _over_limit
+        from .ApiV1.Base import _over_limit
         if not _over_limit(LEGACY_MAX_BODY):
             request.max_content_length = LEGACY_MAX_BODY + 1
             try:
@@ -2145,7 +2145,7 @@ class WebServer:
                     return None
             except RequestEntityTooLarge:
                 pass
-        from .AutonaApiV1 import payload_too_large
+        from .ApiV1.Base import payload_too_large
         return payload_too_large(LEGACY_MAX_BODY)
 
     @staticmethod

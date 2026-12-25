@@ -30,7 +30,7 @@ import sys
 
 import pytest
 
-from src import AutonaApiV1
+from src.ApiV1 import Result
 from src import AutonaWebOperations as WebOps
 from src.AutonaTournamentDataProvider import AutonaTournamentDataProvider
 from src.AutonaWebOperations import NotAvailable, SHUTTING_DOWN_MESSAGE
@@ -452,7 +452,7 @@ def test_a_character_of_another_game_is_a_conflict(desktop, client):
 def test_a_players_body_is_limited(desktop, client):
     response = client.patch(
         "/api/v1/result/players/1",
-        data=b"x" * (AutonaApiV1._RESULT_MAX_BODY + 1),
+        data=b"x" * (Result._RESULT_MAX_BODY + 1),
         content_type="application/json")
 
     _assertRejected(response, "PAYLOAD_TOO_LARGE", 413)
@@ -551,7 +551,7 @@ def test_a_members_character_of_another_game_is_a_conflict(desktop, client):
 def test_a_teams_body_is_limited(desktop, client):
     response = client.patch(
         "/api/v1/result/teams/1",
-        data=b"x" * (AutonaApiV1._RESULT_MAX_BODY + 1),
+        data=b"x" * (Result._RESULT_MAX_BODY + 1),
         content_type="application/json")
 
     _assertRejected(response, "PAYLOAD_TOO_LARGE", 413)
@@ -1026,7 +1026,7 @@ def test_a_chunked_body_over_the_limit_is_413(webApp, monkeypatch):
     calls = []
     monkeypatch.setattr(WebOps, "reorder_result",
                         lambda *a: calls.append(a) or True)
-    limit = AutonaApiV1._RESULT_MAX_BODY
+    limit = Result._RESULT_MAX_BODY
 
     # Exactly the limit: let through, the handler called.
     response = _chunked_post(webApp, _valid_body_of(limit))

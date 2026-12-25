@@ -165,11 +165,11 @@ def test_a_bad_update_is_rejected_without_writing(desktop, client, body):
 
 
 def test_an_oversized_update_is_refused_unread(desktop, client):
-    from src import AutonaApiV1
+    from src.ApiV1 import Thumbnail
 
     response = client.patch(
         "/api/v1/thumbnail",
-        data=b" " * (AutonaApiV1._THUMBNAIL_SETTINGS_MAX_BODY + 1),
+        data=b" " * (Thumbnail._THUMBNAIL_SETTINGS_MAX_BODY + 1),
         content_type="application/json")
 
     _assertRejected(response, "PAYLOAD_TOO_LARGE", 413)
@@ -274,11 +274,11 @@ def test_a_background_that_cannot_be_saved_is_an_internal_error(
 
 
 def test_an_oversized_upload_is_refused_unread(desktop, client):
-    from src import AutonaApiV1
+    from src.ApiV1 import Images
 
     response = client.post(
         "/api/v1/thumbnail/background",
-        data=b"x" * (AutonaApiV1._ORG_IMAGE_MAX_BODY + 1),
+        data=b"x" * (Images._ORG_IMAGE_MAX_BODY + 1),
         content_type="application/json")
 
     _assertRejected(response, "PAYLOAD_TOO_LARGE", 413)

@@ -30,7 +30,8 @@ from urllib.parse import quote
 import pytest
 from loguru import logger
 
-from src import AutonaApiV1 as v1
+from src.ApiV1 import Assets
+from src.ApiV1 import Base as v1
 from src.core import AssetPackService as assets
 from src.core import WebAccess
 from src.core.AssetPackService import AssetPackError
@@ -44,7 +45,7 @@ INSTALL = "/api/v1/assets/packs:install"
 CANCEL = "/api/v1/assets/job:cancel"
 REVEAL = "/api/v1/assets/games-folder:reveal"
 JOB = "/api/v1/assets/job"
-FILE_NAME = v1.ASSET_FILE_NAME_HEADER
+FILE_NAME = Assets.ASSET_FILE_NAME_HEADER
 SRC = Path(__file__).resolve().parents[1] / "src"
 
 
@@ -309,7 +310,7 @@ def test_a_zip_that_is_refused_is_removed_and_answered_in_fixed_words(
         shell):
     response = _upload(shell, b"not a zip at all", "C:/Users/me/x.zip")
     error = _error(response, 400, v1.INVALID_ARGUMENT, assets.NOT_A_ZIP)
-    assert error["message"] == v1._ASSET_REFUSALS[assets.NOT_A_ZIP][1]
+    assert error["message"] == Assets._ASSET_REFUSALS[assets.NOT_A_ZIP][1]
     assert _files(shell) == []
 
 
@@ -357,7 +358,7 @@ def test_an_upload_still_arriving_is_replaced_too(env, monkeypatch, chunk):
     with pytest.raises(AssetPackError) as refused:
         env.service.ReceiveUpload(Slow(data), len(data))
     assert refused.value.code == assets.SUPERSEDED
-    assert v1._ASSET_REFUSALS[assets.SUPERSEDED][::2] == (v1.CONFLICT, 409)
+    assert Assets._ASSET_REFUSALS[assets.SUPERSEDED][::2] == (v1.CONFLICT, 409)
     if chunk is not None:
         assert held["read"] == chunk < len(data)
     uploadId, games, _conflicts = held["newer"]
@@ -928,10 +929,10 @@ def test_every_refusal_core_raises_has_fixed_words():
               and call.args and isinstance(call.args[0], ast.Name)}
     assert {assets.NOT_A_ZIP, assets.UNKNOWN_UPLOAD, assets.INCOMPLETE,
             assets.SUPERSEDED, assets.DISK_FULL} <= raised
-    assert raised | {assets.BUSY} <= set(v1._ASSET_REFUSALS)
-    for code, (apiCode, words, status) in v1._ASSET_REFUSALS.items():
+    assert raised | {assets.BUSY} <= set(Assets._ASSET_REFUSALS)
+    for code, (apiCode, words, status) in Assets._ASSET_REFUSALS.items():
         assert isinstance(words, str) and words and "{" not in words
-        refusal = v1._asset_refused("x", code, "C:\\Users\\me\\secret")
+        refusal = Assets._asset_refused("x", code, "C:\\Users\\me\\secret")
         assert (refusal.code, refusal.message, refusal.status,
                 refusal.reason) == (apiCode, words, status, code)
 

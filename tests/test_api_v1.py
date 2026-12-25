@@ -826,10 +826,10 @@ def test_the_game_asset_reads_return_the_recorded_payloads(
 @pytest.fixture
 def gameFlag():
     """The v1 "game" in-progress flag, released whatever the test did."""
-    from src import AutonaApiV1
+    from src.ApiV1 import Base
 
-    yield AutonaApiV1._heavy
-    AutonaApiV1._heavy.end("game")
+    yield Base._heavy
+    Base._heavy.end("game")
 
 
 def _aGameIsAddedAfterTheFirstRead(m):
@@ -1005,26 +1005,26 @@ def test_reloading_the_loaded_tournament_releases_the_in_progress_flag(
     409 for two minutes after a reload. It is released when the GUI-thread
     task that runs load_tournament finishes, whichever way it went.
     """
-    from src import AutonaApiV1
+    from src.ApiV1 import Base
 
     for _ in range(2):
         response = client.post("/api/v1/tournament", json={"url": _EVENT_URL})
         assert response.status_code == 202, response.get_data(as_text=True)
-        assert not AutonaApiV1._heavy._inflight
+        assert not Base._heavy._inflight
 
     assert SettingsManager.Get("TOURNAMENT_URL") == _EVENT_URL
 
 
 def test_a_tournament_load_in_flight_still_answers_409(client, loadedTournament):
-    from src import AutonaApiV1
+    from src.ApiV1 import Base
 
-    assert AutonaApiV1._heavy.try_begin("tournament")
+    assert Base._heavy.try_begin("tournament")
     try:
         _assertRejected(
             client.post("/api/v1/tournament", json={"url": _EVENT_URL}),
             "CONFLICT", 409)
     finally:
-        AutonaApiV1._heavy.end("tournament")
+        Base._heavy.end("tournament")
 
 
 def test_match_names_and_sets_return_the_legacy_payload(autonaApp, client):
@@ -1107,7 +1107,7 @@ def test_set_patch_nests_under_the_board_lock_off_thread(
 
 def test_tournament_reload_releases_the_flag_asynchronously_off_thread(
         client, loadedTournament):
-    from src import AutonaApiV1
+    from src.ApiV1 import Base
 
     def post():
         return [client.post("/api/v1/tournament", json={"url": _EVENT_URL})]
@@ -1118,7 +1118,7 @@ def test_tournament_reload_releases_the_flag_asynchronously_off_thread(
         statuses.append(response.status_code)
         # The flag is released by the queued GUI task, not before the 202 is
         # returned, so it clears only while this thread spins the event loop.
-        _waitUntil(lambda: not AutonaApiV1._heavy._inflight)
+        _waitUntil(lambda: not Base._heavy._inflight)
 
     # A 409 on the second POST would mean the first one never released it.
     assert statuses == [202, 202]

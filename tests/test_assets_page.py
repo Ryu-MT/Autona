@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from src import AutonaApiV1 as v1
+from src.ApiV1 import Assets
 from src import AutonaWindowState
 from src.core import AssetPackService as assets
 from src.core import WebAccess
@@ -37,7 +37,7 @@ def _page_source(name):
 # The codes the page says in words: every refusal core can answer (the
 # v1 table, which test_api_v1_assets pins against core's raises), and the
 # job's own failures that are not refusals.
-ERROR_CODES = sorted(set(v1._ASSET_REFUSALS) | {
+ERROR_CODES = sorted(set(Assets._ASSET_REFUSALS) | {
     assets.DOWNLOAD_FAILED, assets.EXTRACT_FAILED, assets.COPY_FAILED})
 STAGES = [assets.DOWNLOAD, assets.EXTRACT, assets.COPY, assets.SCAN]
 INDEX_ERRORS = [assets.INDEX_FETCH_FAILED, assets.BAD_INDEX]
@@ -110,7 +110,7 @@ def test_the_page_calls_the_routes_core_serves():
         "REVEAL_PATH": "/api/v1/assets/games-folder:reveal",
     }
     assert 'FILE_NAME_HEADER = "X-Autona-File-Name"' in source
-    assert v1.ASSET_FILE_NAME_HEADER == "X-Autona-File-Name"
+    assert Assets.ASSET_FILE_NAME_HEADER == "X-Autona-File-Name"
 
 
 def test_the_page_is_a_web_panel_and_a_menu_page():

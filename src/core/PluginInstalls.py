@@ -7,7 +7,7 @@ PluginInstaller.
   ``.upload-<16 hex>.part``, which its launch sweep removes), exactly the
   Content-Length, the free space asked first. One is held at a time, for
   UPLOAD_EXPIRY_SECS; a new upload replaces it (one still arriving fails).
-  Its id is a secret token (the op log cuts it: AutonaApiV1).
+  Its id is a secret token (the op log cuts it: ApiV1/Base.py).
 - **An install** (``StartInstall`` -> ``Consent`` / ``Cancel``): one at a
   time. PREPARING is a TaskExecutor job (``PrepareFromZip``: the zip copied,
   checked, unpacked to ``<id>.new``, its manifest checked; the upload's file
