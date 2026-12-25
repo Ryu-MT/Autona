@@ -73,9 +73,11 @@ autonaApp (session)
 
 ## L6: ブラウザ E2E
 
-`cd web && npm run build && npm run test:e2e`。Windows 専用で、Python の依存（`requirements.txt` + pytest）が要る。初回は `npx playwright install chromium`。
+`cd web && npm run build && npm run test:e2e`。Python の依存（`requirements.txt` + pytest）が要る。初回は `npx playwright install chromium`。
 
-- global setup（`web/e2e/global-setup.ts`）がヘルパー `web/e2e/headless_server.py` を起動する。ヘルパーは L4 のスモークと同じ隔離（tmp の作業ディレクトリ・空きポート・`AUTONA_INSTANCE_TAG`）でヘッドレスを起動するので、開発者の `user_data/` `out/` `logs/` と起動中の Autona には触れない。停止は Ctrl+Break（起動した PID だけ）
+CI は配布先と同じ Windows で回す。Linux でも動く（クラウドの作業環境など）。環境変数で、使う Python（`AUTONA_E2E_PYTHON`）と、ダウンロードできない環境の Chromium（`AUTONA_E2E_CHROMIUM` に実行ファイルのパス）を指定できる。固定している Playwright の Chromium と版が離れていると、`preview-origin.spec.ts` の「a preview frame sent to the app's own port」が枠の URL の報告の違いで落ちる（Chromium 159 で確認）。spec ファイルを分けて複数の `npx playwright test <spec...> --output <別のフォルダ>` を同時に走らせてもよい（サーバーは実行ごとに別）。ただし `test-results/headless-console.txt` は共通で、後から起動した実行が上書きする。HTML レポートも共通なので、`--reporter=list` にするか `PLAYWRIGHT_HTML_OUTPUT_DIR` で分ける。
+
+- global setup（`web/e2e/global-setup.ts`）がヘルパー `web/e2e/headless_server.py` を起動する。ヘルパーは L4 のスモークと同じ隔離（tmp の作業ディレクトリ・空きポート・`AUTONA_INSTANCE_TAG`）でヘッドレスを起動するので、開発者の `user_data/` `out/` `logs/` と起動中の Autona には触れない。停止は Ctrl+Break、Windows 以外は SIGTERM（起動した PID だけ）
 - jest（`src/` だけ）と pytest（`tests/test_*.py` だけ）には拾われない
 - CI は `ci.yml` の `e2e` ジョブ（windows-latest）。失敗時は HTML レポートと trace・ヘッドレスのコンソールログを artifact に上げる
 

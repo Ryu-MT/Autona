@@ -245,9 +245,8 @@ jobs:
         needs: changes
         if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
         # The Web UI and an OBS overlay in Chromium, against the real
-        # `python main.py --headless` (web/e2e, ADR-005 S3d). Windows, like
-        # the shipped app: the helper stops the app with Ctrl+Break, which
-        # only Windows consoles have.
+        # `python main.py --headless` (web/e2e, ADR-005 S3d). On Windows
+        # because the shipped app is; it runs on Linux too.
         runs-on: windows-latest
         timeout-minutes: 20
         env:

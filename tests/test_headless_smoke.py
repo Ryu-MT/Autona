@@ -13,10 +13,10 @@ directory on a free port (ADR-005 S3c; the first of S3d's smoke checks):
   import, core's, is refused only for want of a tournament;
 - a write relayed from elsewhere (a forwarded request) needs the token, over
   HTTP and Socket.IO alike, and goes in with it;
-- a second launch is refused (exit 1, a message on stderr) instead of
-  starting a second server;
-- Ctrl+Break stops it cleanly (exit 0), with user_data/state.json and
-  out/program_state.json written.
+- a second launch is refused (exit 1) instead of starting a second server:
+  by the single-instance guard on Windows, by the port in use elsewhere;
+- Ctrl+Break (SIGTERM off Windows) stops it cleanly (exit 0), with
+  user_data/state.json and out/program_state.json written.
 
 AUTONA_INSTANCE_TAG gives the process its own single-instance names, so an
 Autona the developer has open is neither a "second launch" for it nor
@@ -44,9 +44,10 @@ from tests.test_bootstrap_split import _free_port, _runtime
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
-pytestmark = pytest.mark.skipif(
-    sys.platform != "win32",
-    reason="stops the process with CTRL_BREAK_EVENT (Windows consoles)")
+# What stops the process as an operator does: Ctrl+Break on a Windows console,
+# SIGTERM elsewhere (src/headless.py handles both alike).
+STOP_SIGNAL = (signal.CTRL_BREAK_EVENT if sys.platform == "win32"
+               else signal.SIGTERM)
 
 
 def _env(tag):
@@ -66,7 +67,8 @@ def _launch(cwd, tag, console):
         [sys.executable, "-B", str(PROJECT_ROOT / "main.py"), "--headless"],
         cwd=str(cwd), env=_env(tag), stdout=console,
         stderr=subprocess.STDOUT,
-        creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
+        # A process group of its own, which Ctrl+Break is sent to.
+        creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
 
 
 def _request(port, path, method="GET", body=None, headers=None):
@@ -131,7 +133,12 @@ def test_main_headless_serves_refuses_a_second_launch_and_stops(tmp_path):
                 cwd=str(cwd), env=_env(tag), capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=60)
             assert second.returncode == 1, second
-            assert "already running" in second.stderr
+            # The single-instance guard is Windows' alone (main.py).
+            if sys.platform == "win32":
+                assert "already running" in second.stderr
+            else:
+                assert "The web server could not start" in (
+                    second.stdout + second.stderr)
 
             # The state over Socket.IO (polling: no websocket client
             # installed), and a core write's delta on it.
@@ -257,11 +264,11 @@ def test_main_headless_serves_refuses_a_second_launch_and_stops(tmp_path):
             assert body["data"]["score"]["1"]["team"]["1"]["score"] == 3
 
             # Ctrl+Break: a clean stop that writes everything first.
-            os.kill(process.pid, signal.CTRL_BREAK_EVENT)
+            os.kill(process.pid, STOP_SIGNAL)
             try:
                 process.wait(timeout=60)
             except subprocess.TimeoutExpired:
-                pytest.fail("the headless process did not stop on Ctrl+Break")
+                pytest.fail("the headless process did not stop when told to")
             assert process.returncode == 0, _output(process, console_path)
         finally:
             if process.poll() is None:

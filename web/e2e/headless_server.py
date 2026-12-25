@@ -33,7 +33,8 @@ Protocol with the caller, one line each on stdout:
 
 After READY it waits for "stop" or the end of stdin -- so a caller that dies
 without saying stop still stops the server -- then stops the headless process
-with Ctrl+Break (the clean stop, as an operator's), by its PID only, and
+with Ctrl+Break, or SIGTERM where there is none (the clean stop, as an
+operator's: tests/test_headless_smoke.py's STOP_SIGNAL), by its PID only, and
 removes the working directory. The helper exits 0 only for a clean stop
 (exit code 0, not killed); the caller fails the run otherwise.
 """
@@ -41,7 +42,6 @@ import argparse
 import json
 import os
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
@@ -57,7 +57,7 @@ from tests.conftest import (  # noqa: E402
 from tests.test_bootstrap_split import (  # noqa: E402
     SHIPPED_TEMPLATE_LINKS, _free_port, _runtime)
 from tests.test_headless_smoke import (  # noqa: E402
-    _launch, _wait_until_serving)
+    STOP_SIGNAL, _launch, _wait_until_serving)
 
 # The overlay the E2E opens: the plain 1v1 scoreboard.
 OVERLAY = "scoreboard_simple"
@@ -103,18 +103,19 @@ def _kill(process):
 
 
 def _stop(process):
-    """Stop the headless process with Ctrl+Break; kill it only if that does
-    not work. Returns (exit code, whether it had to be killed)."""
+    """Stop the headless process as an operator does (STOP_SIGNAL); kill it
+    only if that does not work. Returns (exit code, whether it had to be
+    killed)."""
     if process.poll() is not None:
         return process.returncode, False
     try:
-        os.kill(process.pid, signal.CTRL_BREAK_EVENT)
+        os.kill(process.pid, STOP_SIGNAL)
     except OSError:
         # It can end between poll() and the signal, leaving no process
         # group to signal: that is a stop like any other.
         if process.poll() is not None:
             return process.returncode, False
-        print("could not send Ctrl+Break to the headless process; killing it",
+        print("could not signal the headless process to stop; killing it",
               file=sys.stderr, flush=True)
         return _kill(process)
     try:
@@ -218,10 +219,6 @@ def serve(console_copy=None, games=()):
 
 
 def main():
-    if sys.platform != "win32":
-        _say("FAILED", "the headless E2E stops the server with Ctrl+Break"
-                       " (Windows consoles only)")
-        return 2
     parser = argparse.ArgumentParser()
     parser.add_argument("--console-copy",
                         help="copy the headless console log here at the end")
