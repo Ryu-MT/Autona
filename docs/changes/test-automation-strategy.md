@@ -16,7 +16,7 @@
 | シナリオ（手動・受け入れ） | `scenario-run` skill（隔離ヘッドレス + 内蔵ブラウザ。CI には入れない） | 配信オペの通し。リリース前に回す → [docs/qa/scenarios/README.md](../qa/scenarios/README.md) |
 
 - L1〜L5 は `pytest` と `npm test` の 2 コマンドで自走できる。L6 は先に `npm run build` が要る
-- 全量は並列ランナー `scripts/run_tests_parallel.py`（test ファイルを前回の実測時間で 4 つ前後に分け、各々を普通の pytest プロセスで走らせる。pytest-xdist は Qt が壊れるので使わない）。CI は PR で同じ並列ランナー、直列の `Python tests (serial)` は main 上の週次 schedule と手動実行で走る（main への push では CI を回さない）
+- 全量は並列ランナー `scripts/run_tests_parallel.py`（test ファイルを前回の実測時間で 4 つ前後に分け、各々を普通の pytest プロセスで走らせる。pytest-xdist は Qt が壊れるので使わない）。CI は PR で同じ並列ランナー（6 プロセス）、直列の `Python tests (serial)` は main 上の週次 schedule と手動実行で走る（main への push では CI を回さない）
 - 手元では影響範囲のテストだけを回し、全量は PR の CI に任せる（[orchestration.md](../../.claude/orchestration.md)「テストの範囲」）。`QT_QPA_PLATFORM=offscreen python -m pytest tests/test_xxx.py`
 
 ## L2: `autonaApp` fixture（`tests/conftest.py`）
@@ -75,9 +75,11 @@ autonaApp (session)
 
 `cd web && npm run build && npm run test:e2e`。Python の依存（`requirements.txt` + pytest）が要る。初回は `npx playwright install chromium`。
 
-CI は配布先と同じ Windows で回す。Linux でも動く（クラウドの作業環境など）。環境変数で、使う Python（`AUTONA_E2E_PYTHON`）と、ダウンロードできない環境の Chromium（`AUTONA_E2E_CHROMIUM` に実行ファイルのパス）を指定できる。固定している Playwright の Chromium と版が離れていると、`preview-origin.spec.ts` の「a preview frame sent to the app's own port」が枠の URL の報告の違いで落ちる（Chromium 159 で確認）。spec ファイルを分けて複数の `npx playwright test <spec...> --output <別のフォルダ>` を同時に走らせてもよい（サーバーは実行ごとに別）。ただし `test-results/headless-console.txt` は共通で、後から起動した実行が上書きする。HTML レポートも共通なので、`--reporter=list` にするか `PLAYWRIGHT_HTML_OUTPUT_DIR` で分ける。
+CI は配布先と同じ Windows で回す。Linux でも動く（クラウドの作業環境など）。環境変数で、使う Python（`AUTONA_E2E_PYTHON`）と、ダウンロードできない環境の Chromium（`AUTONA_E2E_CHROMIUM` に実行ファイルのパス）を指定できる。固定している Playwright の Chromium と版が離れていると、`preview-origin.spec.ts` の「a preview frame sent to the app's own port」が枠の URL の報告の違いで落ちる（Chromium 159 で確認）。
 
-- global setup（`web/e2e/global-setup.ts`）がヘルパー `web/e2e/headless_server.py` を起動する。ヘルパーは L4 のスモークと同じ隔離（tmp の作業ディレクトリ・空きポート・`AUTONA_INSTANCE_TAG`）でヘッドレスを起動するので、開発者の `user_data/` `out/` `logs/` と起動中の Autona には触れない。停止は Ctrl+Break、Windows 以外は SIGTERM（起動した PID だけ）
+spec ファイルを 3 つのワーカーで分担する。**ヘッドレスはワーカーごとに 1 つ**で、state も別。同じファイルのテストは書いた順に同じワーカーで走る（失敗した後の残りは、別のワーカーに移ることがある）。どのファイルと同じサーバーになるかは実行ごとに変わる。ほかのファイルが残した状態を当てにせず、テストの初めに必要な状態へ戻す。1 ファイルだけ走らせるときは `--workers 1` を付けると、サーバーの起動が 1 つで済む。`npx playwright test` 自体を同時に 2 つ以上走らせると、コンソールログと HTML レポートを上書きし合う。
+
+- global setup（`web/e2e/global-setup.ts`）がヘルパー `web/e2e/headless_server.py` を起動する。ヘルパーは L4 のスモークと同じ隔離（tmp の作業ディレクトリ・空きポート・`AUTONA_INSTANCE_TAG`）でヘッドレスを起動するので、開発者の `user_data/` `out/` `logs/` と起動中の Autona には触れない。ワーカーの分だけ順に起動し、コンソールログは `web/test-results/headless-console-<ワーカー番号>.txt` に残す。停止は Ctrl+Break、Windows 以外は SIGTERM（起動した PID だけ）
 - jest（`src/` だけ）と pytest（`tests/test_*.py` だけ）には拾われない
 - CI は `ci.yml` の `e2e` ジョブ（windows-latest）。失敗時は HTML レポートと trace・ヘッドレスのコンソールログを artifact に上げる
 

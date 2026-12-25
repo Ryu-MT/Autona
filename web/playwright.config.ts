@@ -2,17 +2,19 @@ import {defineConfig, devices} from "@playwright/test";
 
 // Browser E2E against the real headless app (ADR-005 S3d). The global setup
 // starts `python main.py --headless` in a throwaway working directory
-// (e2e/headless_server.py) and stops it afterwards; the tests reach it
-// through e2e/server.ts. Needs web/build (`npm run build`) and the Python
-// dependencies of the app. CI runs it on Windows, the shipped OS.
+// (e2e/headless_server.py), one for each worker, and stops them afterwards;
+// the tests reach their worker's through e2e/server.ts. Needs web/build
+// (`npm run build`) and the Python dependencies of the app. CI runs it on
+// Windows, the shipped OS.
 //
 // The specs live in e2e/, outside src/: react-scripts' jest only collects
 // src/**, and pytest only tests/test_*.py.
 export default defineConfig({
     testDir: "./e2e",
-    // One server and one state for every test: run them one at a time.
+    // A worker's tests share its server and that server's state: a file's run
+    // in order, and the files are what the workers divide.
     fullyParallel: false,
-    workers: 1,
+    workers: 3,
     forbidOnly: !!process.env.CI,
     retries: 0,
     timeout: 60_000,
