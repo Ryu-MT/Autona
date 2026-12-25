@@ -3,15 +3,19 @@ import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
 
-// Starts the headless app for the whole run and returns the teardown that
-// stops it (ADR-005 S3d). The server is e2e/headless_server.py: it builds
-// the throwaway working directory the headless smoke test uses, launches
-// `python main.py --headless` there and reports the URL on stdout.
+import type {FullConfig} from "@playwright/test";
+
+import type {Server} from "./server";
+
+// Starts a headless app for each worker, for the whole run, and returns the
+// teardown that stops them (ADR-005 S3d). Each is e2e/headless_server.py: it
+// builds the throwaway working directory the headless smoke test uses,
+// launches `python main.py --headless` there and reports the URL on stdout.
 //
 // Stopping is by this run's own processes only: "stop" on the helper's
 // stdin (it then sends Ctrl+Break, or SIGTERM where there is none, to the
-// headless process it started), and
-// only if the helper does not exit, a kill of the two PIDs it reported.
+// headless process it started), and only if the helper does not exit, a kill
+// of the two PIDs it reported.
 // Anything but a clean stop fails the run: the helper's
 // `AUTONA_E2E_STOPPED {"exit": 0, "killed": false}` and its own exit 0.
 
@@ -118,25 +122,17 @@ function waitForReady(helper: Helper): Promise<Ready> {
     });
 }
 
-export default async function globalSetup() {
-    if (!fs.existsSync(path.join(WEB_ROOT, "build", "index.html"))) {
-        throw new Error(
-            "web/build/index.html is missing: run `npm run build` in web/ "
-            + "before `npm run test:e2e` (the headless app serves the built UI).");
-    }
-
-    // The archive clipper's worker (ADR-006): a fake one, so the Archive page
-    // is available (the helper's headless process inherits this environment).
-    process.env.AUTONA_VODSPLIT_CMD =
-        `"${python()}" "${path.join(__dirname, "fake_worker.py")}"`;
-
+// One headless app, and the function that stops it.
+async function startServer(index: number) {
+    const consoleCopy = path.join(
+        WEB_ROOT, "test-results", `headless-console-${index}.txt`);
     const helper = new Helper(spawn(
         python(),
         [
             "-B",
             path.join(__dirname, "headless_server.py"),
             "--console-copy",
-            path.join(WEB_ROOT, "test-results", "headless-console.txt"),
+            consoleCopy,
         ],
         {cwd: PROJECT_ROOT, stdio: ["pipe", "pipe", "pipe"], windowsHide: true},
     ));
@@ -152,11 +148,8 @@ export default async function globalSetup() {
         }
         throw error;
     }
-    process.env.AUTONA_E2E_BASE_URL = ready.url;
-    // Its throwaway working directory: a spec may put a layout folder there.
-    process.env.AUTONA_E2E_DIR = ready.dir;
 
-    return async () => {
+    const stop = async () => {
         child.stdin.end("stop\n");
         if (!await helper.ended(STOP_TIMEOUT_MS)) {
             killPid(child.pid);
@@ -170,7 +163,52 @@ export default async function globalSetup() {
             throw new Error(
                 "the headless server did not stop cleanly (helper exit "
                 + `${child.exitCode}, headless ${JSON.stringify(stopped ?? null)}); `
-                + "see test-results/headless-console.txt\n" + helper.output());
+                + `see ${path.relative(WEB_ROOT, consoleCopy)}\n` + helper.output());
         }
     };
+    return {ready, stop};
+}
+
+// Every one is stopped, whatever becomes of the others; any failure is the
+// run's.
+async function stopAll(stops: (() => Promise<void>)[]) {
+    const results = await Promise.allSettled(stops.map((stop) => stop()));
+    const failures = results.flatMap(
+        (result) => result.status === "rejected" ? [String(result.reason)] : []);
+    if (failures.length > 0) {
+        throw new Error(failures.join("\n"));
+    }
+}
+
+export default async function globalSetup(config: FullConfig) {
+    if (!fs.existsSync(path.join(WEB_ROOT, "build", "index.html"))) {
+        throw new Error(
+            "web/build/index.html is missing: run `npm run build` in web/ "
+            + "before `npm run test:e2e` (the headless app serves the built UI).");
+    }
+
+    // The archive clipper's worker (ADR-006): a fake one, so the Archive page
+    // is available (the helper's headless process inherits this environment).
+    process.env.AUTONA_VODSPLIT_CMD =
+        `"${python()}" "${path.join(__dirname, "fake_worker.py")}"`;
+
+    // One after the other: each picks a free port before it binds it, and two
+    // starting together could pick the same.
+    const servers: Server[] = [];
+    const stops: (() => Promise<void>)[] = [];
+    try {
+        for (let index = 0; index < config.workers; index += 1) {
+            const {ready, stop} = await startServer(index);
+            servers.push({url: ready.url, dir: ready.dir});
+            stops.push(stop);
+        }
+    } catch (error) {
+        await stopAll(stops).catch((stopError) => console.error(stopError));
+        throw error;
+    }
+    // Read by e2e/server.ts, in the workers. `dir` is the throwaway working
+    // directory: a spec may put a layout folder there.
+    process.env.AUTONA_E2E_SERVERS = JSON.stringify(servers);
+
+    return () => stopAll(stops);
 }

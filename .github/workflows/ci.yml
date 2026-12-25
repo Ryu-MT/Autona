@@ -297,7 +297,7 @@ jobs:
               run: npm run test:e2e
 
             # The HTML report, the traces of failed tests and the headless
-            # app's console log (test-results/headless-console.txt).
+            # apps' console logs (test-results/headless-console-<worker>.txt).
             - name: Upload Playwright report
               if: failure()
               uses: actions/upload-artifact@v4
