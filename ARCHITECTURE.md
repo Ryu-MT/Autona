@@ -41,7 +41,7 @@ Autona is streaming support software for fighting-game community tournaments: sc
 | `src/bootstrap.py` | Composition root and the authoritative singleton creation order (`bootstrap_core()` for every shell, `bootstrap_gui()` for the desktop). |
 | `src/core/StateManager.py` | Global state, delta computation, persistence hooks. |
 | `src/core/StateSchema.py` | Key definitions (`KEY_CATALOG`) and seed values. |
-| `src/AutonaWebServer.py`, `src/AutonaWebOperations.py` | HTTP / WebSocket surface and where each route lands. |
+| `src/AutonaWebServer.py`, `src/WebRoutes/`, `src/ApiV1/`, `src/AutonaWebOperations.py` | HTTP / WebSocket surface (the server, its own routes, `/api/v1`) and where each route lands. |
 | `web/src/AppShell/` | The React shell: navigation, header, footer; pages live in sibling `web/src/*Page/` folders. |
 | `layout/` | OBS overlay templates (HTML/CSS/JS reading the exported state); see `layout/README.md`. |
 

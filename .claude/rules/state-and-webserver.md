@@ -3,7 +3,8 @@ paths:
   - "src/core/**"
   - "src/StateManager.py"
   - "src/StateManagerBridge.py"
-  - "src/AutonaWebServer.py"
+  - "src/AutonaWebServer*.py"
+  - "src/WebRoutes/**"
   - "src/AutonaApiV1.py"
   - "src/ApiV1/**"
   - "src/AutonaWebOperations.py"
@@ -252,7 +253,7 @@ paths:
 ## Web サーバー（Flask + SocketIO）
 
 - `AutonaWebServer.WebServer` は素の Python クラス。`start()` が daemon スレッドで werkzeug の threaded サーバーを回し、`stop(timeout)` が
-  `shutdown()` で止める。起動失敗は `on_start_failed(error)` をサーバースレッドから呼ぶ。`check_webserver_port()` はデスクトップ専用
+  `shutdown()` で止める。起動失敗は `on_start_failed(error)` をサーバースレッドから呼ぶ。`check_webserver_port()`（`AutonaWebServerPort.py`）はデスクトップ専用
 - **werkzeug のサーバーは `WebServer._MakeListener` だけが作る**（`make_server` を直接呼ばない。`WebSocketHandover` と `WebServerRequestHandler`
   が WebSocket の終わりを切断として扱う。素の werkzeug は close フレームの後ろに 500 を書いていた）。pin: `tests/test_web_access.py` の
   `test_a_websocket_ends_with_nothing_after_its_close_frame`
