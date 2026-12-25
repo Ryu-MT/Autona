@@ -6652,7 +6652,7 @@ def test_the_sf1_dead_code_is_gone():
 # modules that ask for it.
 TS_CONTEXTS = {
     "app": ("src/AutonaShellOperations.py", "src/AutonaUpdater.py"),
-    "portguard": ("src/Autona.py", "src/AutonaWebServer.py"),
+    "portguard": ("src/Autona.py", "src/AutonaWebServerPort.py"),
     "updater": ("src/AutonaUpdater.py",),
     "webpanel": ("src/AutonaWebPanelHost.py",),
 }

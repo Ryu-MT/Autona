@@ -45,7 +45,7 @@ out/ files (OBS用)            Web UI (React) / 外部HTTPクライアント
 
 | 経路 | 入口 | 設計上の含意 |
 |------|------|-------------|
-| HTTP / WebSocket | [AutonaWebServer.py](../../src/AutonaWebServer.py)（threading.Thread 上の werkzeug サーバー。ADR-005 S3c までは QThread。Flask+SocketIO） | 既存の制御面（下記）。新 API はここに同居させるのが自然 |
+| HTTP / WebSocket | [AutonaWebServer.py](../../src/AutonaWebServer.py)（threading.Thread 上の werkzeug サーバー。ADR-005 S3c までは QThread。Flask+SocketIO。`/api/v1` 以外のルートは [src/WebRoutes/](../../src/WebRoutes/)） | 既存の制御面（下記）。新 API はここに同居させるのが自然 |
 | 状態書き込み | [StateManager.py](../../src/StateManager.py) `Set(keypath, value)` | **状態変更の単一経路。外部からの書き込みも必ずここを通す（バイパス禁止）** |
 | 配信出力 | `out/` ファイル群 + WS デルタ配信 | OBS ブラウザソース／既存クライアントが直接依存。出力契約を壊さない |
 
@@ -103,7 +103,7 @@ out/ files (OBS用)            Web UI (React) / 外部HTTPクライアント
 | 完全な HTTP/WS ルート一覧 | HTTP 約 45 + 対応 Socket.IO を棚卸し済み ✅ | [external-control-api-candidates.md](external-control-api-candidates.md) §3 |
 | 外部制御 API | `/api/v1/` 実装済み ✅ | [../../src/AutonaApiV1.py](../../src/AutonaApiV1.py) |
 | 既定 Web サーバーポート | `SettingsManager.Get("general.webserver_port", DEFAULT_WEBSERVER_PORT)` = **5107**（2026-09-19 に 5000 から変更。ADR-001 Addendum 参照）。設定で変更可 ✅ | [../../src/AutonaWebServer.py](../../src/AutonaWebServer.py) |
-| Web UI ルート | `/`・`/web`・`/scoreboard`（board1）・`/team`（board2）✅ | [../../src/AutonaWebServer.py](../../src/AutonaWebServer.py) |
+| Web UI ルート | `/`・`/web`・`/scoreboard`（board1）・`/team`（board2）✅ | [../../src/WebRoutes/Files.py](../../src/WebRoutes/Files.py) |
 | 残課題 | LAN 外運用時の認証/認可、配信中判定による危険操作ガード、`set_team_data` の API 化要否 | ADR-001 Revisit 条件 / API spec Open items |
 
 ## OBS 連携の方針（変更時の制約）

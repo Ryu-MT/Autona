@@ -165,6 +165,8 @@ Autona/
 │   ├── AutonaTournamentDataProvider.py  # トーナメントデータ取得
 │   ├── AutonaPlayerDB.py             # ローカル選手データベース
 │   ├── AutonaWebServer.py            # Flask Web サーバー
+│   ├── WebRoutes/                 # Web サーバーのルート（ページ・ファイル・Designer・旧ルート）
+│   ├── ApiV1/                     # 外部制御 API（/api/v1）のルート
 │   ├── AutonaHotkeys.py              # グローバルホットキー
 │   ├── ui_constants.py            # デザイントークン定義
 │   ├── Helpers/                   # ユーティリティモジュール

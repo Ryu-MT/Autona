@@ -376,7 +376,8 @@ def Assemble(app, shell=None):
 
     from .core.PlayerDB import PlayerDB
     from .AutonaTournamentDataProvider import AutonaTournamentDataProvider
-    from .AutonaWebServer import WebServer, log_webserver_port
+    from .AutonaWebServer import WebServer
+    from .AutonaWebServerPort import log_webserver_port
     from .Helpers.AutonaLocaleHelper import AutonaLocaleHelper
     from .core.CountryCatalog import CountryCatalog
     from .core.GameLoader import GameLoader
