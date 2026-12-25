@@ -16,6 +16,7 @@ tests/test_webserver_routes.py.
 """
 
 import json
+import sys
 import threading
 
 import pytest
@@ -301,9 +302,11 @@ def test_a_template_packages_files_keep_their_page_to_its_origin(server):
     _write(server.root, "layout/scoreboard_simple/index.html")
     _write(server.root, "layout/include/autona.js")
     client = _client(server)
-    for path in ("/layout/my_thumbs/thumbnail.html",
-                 "/layout/my_thumbs/thumbnail.js",
-                 "/Layout/My_Thumbs/thumbnail.html"):
+    paths = ["/layout/my_thumbs/thumbnail.html",
+             "/layout/my_thumbs/thumbnail.js"]
+    if sys.platform == "win32":     # the same file there, whatever the case
+        paths.append("/Layout/My_Thumbs/thumbnail.html")
+    for path in paths:
         response = client.get(path)
         assert response.status_code == 200, path
         assert WebAccess.TEMPLATE_CONTENT_POLICY in _policies(response), path
@@ -1384,18 +1387,21 @@ def test_every_guarded_event_is_refused_on_a_read_only_connection(server, event)
 
 
 def test_socketio_handlers_are_registered_only_through_ws_on():
-    # Structural half of the pin above: in the web server module, the one
-    # place that calls socketio.on is ws_on's register().
+    # Structural half of the pin above: in the web server module and the
+    # routes it registers (src/WebRoutes), the one place that calls
+    # socketio.on is ws_on's register().
     import ast
-    import inspect
+    from pathlib import Path
 
-    from src import AutonaWebServer
-
-    tree = ast.parse(inspect.getsource(AutonaWebServer))
-    parents = {}
-    for node in ast.walk(tree):
-        for child in ast.iter_child_nodes(node):
-            parents[child] = node
+    src = Path(__file__).resolve().parents[1] / "src"
+    paths = [src / "AutonaWebServer.py", *sorted((src / "WebRoutes").rglob("*.py"))]
+    assert src / "WebRoutes" / "Legacy.py" in paths, "the legacy events moved?"
+    parents, files = {}, {}
+    for path in paths:
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            files[node] = path.name
+            for child in ast.iter_child_nodes(node):
+                parents[child] = node
 
     def enclosing_functions(node):
         names = []
@@ -1405,7 +1411,7 @@ def test_socketio_handlers_are_registered_only_through_ws_on():
                 names.append(node.name)
         return names
 
-    calls = [node for node in ast.walk(tree)
+    calls = [node for node in files
              if isinstance(node, ast.Call)
              and isinstance(node.func, ast.Attribute)
              and node.func.attr in ("on", "on_event", "event")
@@ -1415,7 +1421,8 @@ def test_socketio_handlers_are_registered_only_through_ws_on():
     assert calls, "socketio.on is no longer called at all?"
     for call in calls:
         assert enclosing_functions(call)[:2] == ["register", "ws_on"], (
-            f"line {call.lineno}: socketio.{call.func.attr}() outside ws_on")
+            f"{files[call]}:{call.lineno}: socketio.{call.func.attr}() "
+            "outside ws_on")
 
 
 def test_the_player_db_notice_reaches_only_trusted_connections(server):

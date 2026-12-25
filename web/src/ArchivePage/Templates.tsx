@@ -21,9 +21,10 @@ import {
 } from "@mui/material";
 import i18n from "../i18n/config";
 import {DARK_TOKENS as tokens} from "../themes";
-import {apiDelete, apiPatch, apiPost, apiPut, ApiError} from "../api";
+import {apiDelete, apiPatch, apiPost, apiPut} from "../api";
 import {navigateToPanel} from "../PanelShell/hostApi";
 import {ConfirmDialog} from "../StreamPage/Dialogs";
+import {BASE, messageOf} from "./archiveApi";
 import {ArchiveStatus, SetsJson} from "./archiveSets";
 import {
     AliasRow,
@@ -68,7 +69,6 @@ import {
 // of the job's thumbnails. Outside the desktop's window it only reads (the
 // writes and the preview are SHELL routes).
 
-const BASE = "/api/v1/archive";
 // The preview is asked this long after the last edit.
 const PREVIEW_DELAY_MS = 600;
 // The server answers within 12 s (TITLES_DEADLINE_SECS: the worker's probe
@@ -76,11 +76,6 @@ const PREVIEW_DELAY_MS = 600;
 const PREVIEW_TIMEOUT_MS = 15000;
 
 type TabName = "title" | "description" | "rules" | "thumbnail";
-
-function messageOf(error: unknown): string {
-    return (error as ApiError | null)?.detail
-        ?? i18n.t("archive_request_failed");
-}
 
 async function entryOf(text: Promise<string>): Promise<TemplateEntry | null> {
     return (JSON.parse(await text) as {data: {template: TemplateEntry | null}})

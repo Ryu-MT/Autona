@@ -1204,7 +1204,7 @@ def OwnOrigins(port, extraHosts=()):
 # ── The decision ────────────────────────────────────────────────────────
 UNAUTHENTICATED = "UNAUTHENTICATED"   # 401
 FORBIDDEN = "FORBIDDEN"               # 403
-INTERNAL = "INTERNAL"                 # 500 (src/AutonaApiV1.py's)
+INTERNAL = "INTERNAL"                 # 500 (src/ApiV1/Base.py's)
 
 # How a request was let in (Authorize's first value).
 GRANT_TOKEN = "token"       # it carried the token

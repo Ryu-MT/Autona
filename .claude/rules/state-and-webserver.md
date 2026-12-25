@@ -3,7 +3,10 @@ paths:
   - "src/core/**"
   - "src/StateManager.py"
   - "src/StateManagerBridge.py"
-  - "src/AutonaWebServer.py"
+  - "src/AutonaWebServer*.py"
+  - "src/WebRoutes/**"
+  - "src/AutonaApiV1.py"
+  - "src/ApiV1/**"
   - "src/AutonaWebOperations.py"
   - "src/headless.py"
   - "src/Helpers/**"
@@ -252,7 +255,7 @@ paths:
 ## Web サーバー（Flask + SocketIO）
 
 - `AutonaWebServer.WebServer` は素の Python クラス。`start()` が daemon スレッドで werkzeug の threaded サーバーを回し、`stop(timeout)` が
-  `shutdown()` で止める。起動失敗は `on_start_failed(error)` をサーバースレッドから呼ぶ。`check_webserver_port()` はデスクトップ専用
+  `shutdown()` で止める。起動失敗は `on_start_failed(error)` をサーバースレッドから呼ぶ。`check_webserver_port()`（`AutonaWebServerPort.py`）はデスクトップ専用
 - **werkzeug のサーバーは `WebServer._MakeListener` だけが作る**（`make_server` を直接呼ばない。`WebSocketHandover` と `WebServerRequestHandler`
   が WebSocket の終わりを切断として扱う。素の werkzeug は close フレームの後ろに 500 を書いていた）。pin: `tests/test_web_access.py` の
   `test_a_websocket_ends_with_nothing_after_its_close_frame`
@@ -306,7 +309,7 @@ paths:
   レイアウトのエントリを lock の外で読んでから渡す: `LayoutEntries()` / `entries=`）。読むフォルダは `LayoutCatalog.Root()` の 1 つだけ
   （`bootstrap_core()` が `SetAppDirectory` でアプリのディレクトリ `AutonaDirHelper.current_dir` を渡す）。サービス・レンダラー・ルートで
   別のフォルダを組まない
-- v1 の拒否の `error.reason`（`external-control-api.md` §2.5）: ゲームアセットのルートは `AutonaApiV1._ASSET_REFUSALS` が core のコードを入れ、
+- v1 の拒否の `error.reason`（`external-control-api.md` §2.5）: ゲームアセットのルートは `ApiV1/Assets.py` の `_ASSET_REFUSALS` が core のコードを入れ、
   core の文はログにだけ出す（パスを含みうる）。core にコードを足したら表にも足す（pin: `tests/test_api_v1_assets.py`）
 - 本文を JSON として読まない書き込みは `write_op(..., body="none")`（操作ログが本文を読まない・`upload_id` はログで伏せる）。大きな本文を受ける
   ルートは `request.max_content_length` を要求ごとに設定し、`Content-Length` の無い要求と上限超えを本文を読まずに断る（アプリ全体の

@@ -570,19 +570,19 @@ def test_the_web_operations_log_the_url_without_its_token(logs,
 def test_the_op_log_masks_an_old_url_s_token_before_the_cut():
     from flask import Flask
 
-    from src import AutonaApiV1 as v1
+    from src.ApiV1 import Base
 
     app = Flask(__name__)
     body = {"url": OVERLAY_URL, "force": False, "fetchMedia": True}
     with app.test_request_context("/api/v1/tournament", method="POST",
                                   json=body):
-        params = v1._safe_params()
+        params = Base._safe_params()
     assert TOKEN not in params
     assert "token=***" in params
     long = {"pad": "x" * 280, "url": OVERLAY_URL}
     with app.test_request_context("/api/v1/tournament", method="POST",
                                   json=long):
-        params = v1._safe_params()
+        params = Base._safe_params()
     assert TOKEN[:8] not in params
 
 

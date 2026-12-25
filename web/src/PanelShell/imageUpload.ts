@@ -4,7 +4,7 @@
 // it (core/ImageImport.py); the page only refuses what the server would
 // refuse for its size, before reading it.
 
-// The largest image the server takes (src/AutonaApiV1.py
+// The largest image the server takes (src/ApiV1/Images.py
 // ORG_IMAGE_MAX_BYTES; tests/test_api_v1_stream.py holds the two equal): a
 // larger one is refused here before it is sent.
 export const IMAGE_UPLOAD_MAX_BYTES = 20 * 1024 * 1024;

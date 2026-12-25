@@ -20,10 +20,10 @@
 
 ---
 
-## S-13: AutonaWebServer.py のルート肥大化 [P3/D2/S1]
+## S-19: 使われていないステージストライクの解析 [P3/D1/S1]
 
-`src/AutonaWebServer.py`（約 2,550 行）に `@app.route` 47 本と `@socketio.on` 5 本が集約されている。Flask Blueprint によるドメイン別の分割（scoreboard・commentary・bracket 等）は未実施。
+ステージストライクの機能は削除済みだが、`StartGGDataProvider._parse_stage_strike()`（`src/TournamentDataProvider/StartGGDataProvider.py`）と、その下請けの 2 つの関数が残っている。結果の `stage_strike`・`ruleset`・`strikedBy`・`currPlayer` を読む箇所は `src/`・`web/src/`・`layout/` に無い。
 
-**影響範囲**: `AutonaWebServer.py`、`AutonaWebOperations.py`。ルートの台帳は `tests/test_webserver_routes.py` が pin している。
+**影響範囲**: `StartGGDataProvider.py` と `tests/test_startgg_parse.py`。
 
-**付記**: ステージストライクの機能は削除済みだが、`StartGGDataProvider._parse_stage_strike()`（`src/TournamentDataProvider/StartGGDataProvider.py`）にパーサーが残っている。棚卸しの候補。
+**リスク**: 結果は旧ルート `/get-match-<setId>` の応答にそのまま入る。旧ルートは凍結中なので、消すのは旧ルートを廃止する v2.0 と同時にする。

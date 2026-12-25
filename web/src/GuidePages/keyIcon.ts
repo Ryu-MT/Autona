@@ -15,6 +15,10 @@ export interface KeyIcon {
 }
 
 const FONT = "Roboto, Helvetica, Arial, sans-serif";
+// Its bold, from Google Fonts. Asked for by the page that draws with it, not
+// in index.html: a stylesheet there holds back every page until it answers.
+export const FONT_CSS =
+    "https://fonts.googleapis.com/css?family=Roboto:700&display=swap";
 const LINE_HEIGHT = 1.2;
 const MAIN_START = 72;
 const MAIN_MIN = 12;
@@ -43,6 +47,28 @@ function mainSize(context: CanvasRenderingContext2D, lines: string[],
         size -= MAIN_STEP;
     }
     return size;
+}
+
+let font: Promise<unknown> | null = null;
+
+// Resolved once the icons' font is there to draw with; rejected when it
+// cannot be had (no internet), and asked for again the next time.
+export function loadKeyIconFont(): Promise<unknown> {
+    font ??= new Promise((resolve, reject) => {
+        const link = document.createElement("link");
+        link.rel = "stylesheet";
+        link.href = FONT_CSS;
+        link.onload = resolve;
+        link.onerror = () => {
+            link.remove();
+            reject(new Error("the key icons' font did not load"));
+        };
+        document.head.appendChild(link);
+    }).then(() => document.fonts.load("bold 40px Roboto")).catch((error) => {
+        font = null;
+        throw error;
+    });
+    return font;
 }
 
 // The icon as a PNG data: URL; null where the page has no 2d canvas.

@@ -470,7 +470,7 @@ EXPECTED_CLASS_HANDLERS = {
     "_authorize_designer_request",
     "_authorize_designer_import_request",
     # The ADR-005 S3a guard, reached from guard_request / ws_on / ws_connect
-    # / file_request inside the factory.
+    # inside the factory and from file_request (src/WebRoutes/Files.py).
     "_guard_http_request",
     "_authorize_ws_connection",
     "_ws_guard",

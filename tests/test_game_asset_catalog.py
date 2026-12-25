@@ -604,6 +604,30 @@ def test_ten_or_more_skins_keep_every_skin(_isolated):
             "asset"].endswith(f"/kid_{skin}.png")
 
 
+def test_the_order_is_by_name_whatever_order_the_disk_lists(
+        _isolated, monkeypatch):
+    # NTFS lists by name, other file systems in any order: the games' order,
+    # and the file kept of two for one skin, must not follow the disk's.
+    for name in ("b_game", "A_game", "c_game"):
+        _kidGame(_isolated, name, (0,))
+    icons = _isolated / "user_data" / "games" / "b_game" / "base_files" / "icon"
+    (icons / "kid_0.webp").write_bytes(b"")
+
+    def read():
+        catalog = _catalog()
+        catalog.SelectGame("b_game")
+        return (list(catalog.GameCodenames()),
+                catalog.CharacterAssets("kid", 0)["base_files/icon"]["asset"])
+
+    real = os.listdir
+    monkeypatch.setattr(os, "listdir", lambda *args: sorted(real(*args)))
+    forward = read()
+    monkeypatch.setattr(os, "listdir",
+                        lambda *args: sorted(real(*args), reverse=True))
+    assert read() == forward
+    assert forward[0] == ["A_game", "b_game", "c_game", "game2", "tgame"]
+
+
 def test_a_gap_in_the_skin_numbers_still_loads(_isolated):
     """...and with a gap (skins 0 and 2) the same write raised IndexError,
     aborting the load after the selection had already switched."""

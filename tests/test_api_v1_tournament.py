@@ -23,14 +23,15 @@ without the token, another computer with it).
 """
 import base64
 import copy
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from PIL import Image
 
-from src import AutonaApiV1
 from src import AutonaWebOperations as WebOps
+from src.ApiV1 import Base, Images, Tournament
 from src.core import ColorService
 from src.core import ImageImport
 from src.core import StateSchema as schema
@@ -120,7 +121,7 @@ def test_the_entrant_and_date_limits(info, client):
     # The entrants: any count start.gg reports (S4g review L7; the Qt tab
     # stopped at 9999). The days: the Qt tab's date edit's.
     _ok(client.patch("/api/v1/tournament/info", json={
-        "numEntrants": AutonaApiV1.TOURNAMENT_ENTRANTS_MAX,
+        "numEntrants": Tournament.TOURNAMENT_ENTRANTS_MAX,
         "startAtDate": "2000-01-01"}))
     _ok(client.patch("/api/v1/tournament/info", json={
         "startAtDate": "2999-12-31"}))
@@ -132,7 +133,7 @@ def test_the_entrant_limit_is_the_pages():
     page = (Path(__file__).resolve().parents[1] / "web" / "src"
             / "EventPage" / "Cards.tsx").read_text(encoding="utf-8")
     assert (f"export const ENTRANTS_MAX = "
-            f"{AutonaApiV1.TOURNAMENT_ENTRANTS_MAX};") in page
+            f"{Tournament.TOURNAMENT_ENTRANTS_MAX};") in page
 
 
 def test_a_day_this_pc_cannot_convert_is_rejected_without_writing(
@@ -360,7 +361,7 @@ def test_a_bad_load_is_rejected_and_changes_nothing(tournaments, client,
                                                     body):
     _assertRejected(client.post("/api/v1/tournament", json=body))
     assert tournaments.calls == []
-    assert not AutonaApiV1._heavy._inflight
+    assert not Base._heavy._inflight
 
 
 def test_a_hivee_url_is_saved_and_shown_as_its_event_page(tournaments,
@@ -408,6 +409,8 @@ def test_a_url_that_is_no_tournament_s_names_the_hivee_event_url(
     assert tournaments.calls == []
 
 
+@pytest.mark.skipif(sys.platform != "win32",
+                    reason="the key is protected by Windows (DPAPI)")
 def test_the_hivee_api_key_is_saved_for_its_origin_and_never_shown(
         tournaments, client, monkeypatch):
     """PUT /tournament/hivee-key: saved in settings.json for the URL's
@@ -494,10 +497,9 @@ def test_a_hivee_key_waits_for_a_load_being_handed_over(
         tournaments, client, monkeypatch):
     """POST /tournament's in-progress flag: a key saved or removed while
     a load is being handed over is a 409 CONFLICT, nothing saved."""
-    from src import AutonaApiV1 as v1
 
     _ok(client.post("/api/v1/tournament", json={"url": HIVEE_PAGE}), 202)
-    assert v1._heavy.try_begin("tournament")
+    assert Base._heavy.try_begin("tournament")
     try:
         for response in (
                 client.put("/api/v1/tournament/hivee-key",
@@ -506,7 +508,7 @@ def test_a_hivee_key_waits_for_a_load_being_handed_over(
             assert response.status_code == 409
             assert response.get_json()["error"]["code"] == "CONFLICT"
     finally:
-        v1._heavy.end("tournament")
+        Base._heavy.end("tournament")
     assert SettingsManager.Get(tournament.HIVEE_KEYS_SETTING, []) == []
 
 
@@ -514,7 +516,6 @@ def test_a_hivee_key_write_that_raises_leaves_no_flag_behind(
         tournaments, client, monkeypatch):
     """tournament_load's shape: a raise from the release's own hand-off
     still releases the in-progress flag."""
-    from src import AutonaApiV1 as v1
     from src.Helpers import AutonaQtHelper
 
     _ok(client.post("/api/v1/tournament", json={"url": HIVEE_PAGE}), 202)
@@ -526,10 +527,12 @@ def test_a_hivee_key_write_that_raises_leaves_no_flag_behind(
     response = client.put("/api/v1/tournament/hivee-key",
                           json={"key": HIVEE_KEY})
     assert response.status_code == 500
-    assert v1._heavy.try_begin("tournament")
-    v1._heavy.end("tournament")
+    assert Base._heavy.try_begin("tournament")
+    Base._heavy.end("tournament")
 
 
+@pytest.mark.skipif(sys.platform != "win32",
+                    reason="the key is protected by Windows (DPAPI)")
 def test_a_key_saved_unencrypted_before_is_encrypted_on_restore(
         tournaments):
     other = {"origin": "https://other.example.com", "key": "hv_" + "f" * 40}
@@ -665,7 +668,7 @@ def test_the_upload_limit_is_the_stream_orgs(env, client):
         "/api/v1/tournament/media/banner", data=b'{"image": ""}',
         content_type="application/json",
         environ_overrides={
-            "CONTENT_LENGTH": str(AutonaApiV1._ORG_IMAGE_MAX_BODY + 1)})
+            "CONTENT_LENGTH": str(Images._ORG_IMAGE_MAX_BODY + 1)})
 
     _assertRejected(response, "PAYLOAD_TOO_LARGE", 413)
     assert not Path(BANNER_PATH).exists()

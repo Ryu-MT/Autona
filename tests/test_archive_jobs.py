@@ -1833,7 +1833,7 @@ def test_a_file_that_cannot_be_opened_is_refused(page, service, work,
     # Gone between core's look and send_file's open (deleted, moved), or
     # there but not to be opened (another app holds it, no permission):
     # core's words, never the path, never a 500.
-    from src import AutonaApiV1
+    from src.ApiV1 import Archive
 
     video = tmp_path / "v.mp4"
     video.write_bytes(b"v")
@@ -1845,7 +1845,7 @@ def test_a_file_that_cannot_be_opened_is_refused(page, service, work,
     def refuse(*_args, **_kwargs):
         raise error
 
-    monkeypatch.setattr(AutonaApiV1, "send_file", refuse)
+    monkeypatch.setattr(Archive, "send_file", refuse)
     gone = status == 404
     assert _refusal(page.get(f"{BASE}/jobs/{jobId}/video"), status, code,
                     reason) == (archive.VIDEO_MISSING if gone
@@ -3150,6 +3150,101 @@ def test_a_done_job_is_analysed_again_with_results(service, work, fake,
     assert service.Review(jobId)["sets"] == {"1": {"confirmed": True}}
     assert done["thumbs"]["state"] is None
     assert service.Jobs()[0]["state"] == "done"
+
+
+@pytest.mark.parametrize("results", [None, RESULTS])
+def test_redetect_keeps_the_job_and_results_but_drops_old_detection(
+        page, service, work, fake, results):
+    jobId = service.Create(SOURCE, results, "Local Cup")["id"]
+    assert _ended(service, jobId)["state"] == "done"
+    jobDir = work / jobId
+    cache = jobDir / "out" / ".cache"
+    cache.mkdir(exist_ok=True)
+    for name in ("p1.npy", "meta.json", "scoreboard.jpg", "ocr_1920x1080_330_12_1254_138.json"):
+        (cache / name).write_bytes(b"old")
+    clips = jobDir / "clips"
+    clips.mkdir(exist_ok=True)
+    (clips / "old.mp4").write_bytes(b"clip")
+    service.SaveReview(jobId, {"sets": {"1": {"confirmed": True, "end": 701}}})
+    original = (jobDir / "results.json").read_bytes() if results else None
+    url = f"{BASE}/jobs/{jobId}:reanalyze"
+    for body in ({"redetect": 1}, {"redetect": False},
+                 {"redetect": True, "results": RESULTS}):
+        _refusal(page.post(url, json=body), 400, "INVALID_ARGUMENT", archive.INVALID)
+    assert (cache / "p1.npy").exists()
+    _mode(fake, "slow")
+    job = _data(page.post(url, json={"redetect": True}))["job"]
+    assert job["id"] == jobId and job["state"] == "running"
+    assert not (cache / "p1.npy").exists()
+    assert not list((jobDir / "out").glob(".old-*"))
+    _refusal(page.post(url, json={"redetect": True}), 409, "CONFLICT", archive.BUSY)
+    service.Cancel(jobId)
+    assert _ended(service, jobId)["state"] == "cancelled"
+
+    # A fresh retry after interruption, and an ordinary resume after that.
+    cache.mkdir(exist_ok=True)
+    (cache / "meta.json").write_bytes(b"interrupted")
+    service.Redetect(jobId)
+    assert not (cache / "meta.json").exists()
+    service.Cancel(jobId)
+    assert _ended(service, jobId)["state"] == "cancelled"
+    cache.mkdir(exist_ok=True)
+    (cache / "meta.json").write_bytes(b"new")
+    _mode(fake, "ok")
+    service.Resume(jobId)
+    done = _ended(service, jobId)
+    assert done["state"] == "done" and done["has_results"] is bool(results)
+    assert (cache / "meta.json").read_bytes() == b"new"
+    assert len(service.Jobs()) == 1
+    assert (jobDir / "results.json").exists() is bool(results)
+    if results:
+        assert (jobDir / "results.json").read_bytes() == original
+    assert service.Job(jobId)[1]["event"] == "Local Cup"
+    assert service.Review(jobId)["sets"]["1"] == {"confirmed": True, "end": 701}
+    assert (clips / "old.mp4").read_bytes() == b"clip"
+
+
+def test_redetect_restores_the_cache_on_write_failure(service, work, fake, monkeypatch):
+    jobId = service.Create(SOURCE)["id"]
+    _ended(service, jobId)
+    _derived(work, jobId)
+    cache = work / jobId / "out" / ".cache"
+
+    def broken(*args):
+        assert not cache.exists()
+        raise OSError("disk full")
+
+    monkeypatch.setattr(service, "_WriteRecord", broken)
+    _refused(archive.WORK_DIR_UNUSABLE, service.Redetect, jobId)
+    assert (cache / "p1.npy").read_bytes() == b"x"
+    assert _there(work, jobId, DERIVED) == DERIVED
+    assert service.Job(jobId)[0]["state"] == "done"
+
+
+def test_redetect_rejects_a_redirected_cache(service, work, fake, tmp_path):
+    jobId = service.Create(SOURCE)["id"]
+    _ended(service, jobId)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "meta.json").write_bytes(b"other")
+    _link(outside, work / jobId / "out" / ".cache")
+    _refused(archive.WORK_DIR_UNUSABLE, service.Redetect, jobId)
+    assert (outside / "meta.json").read_bytes() == b"other"
+    assert service.Job(jobId)[0]["state"] == "done"
+
+
+@pytest.mark.parametrize("missing", [True, False])
+def test_redetect_refuses_bad_results_before_touching_cache(service, work, fake, missing):
+    jobId = service.Create(SOURCE, RESULTS)["id"]
+    _ended(service, jobId)
+    _derived(work, jobId)
+    results = work / jobId / "results.json"
+    if missing:
+        results.unlink()
+    else:
+        results.write_text('{"sets": []}', encoding="utf-8")
+    _refused(archive.INVALID, service.Redetect, jobId)
+    assert _there(work, jobId, KEPT) == KEPT
 
 
 def test_a_reanalysis_stopped_midway_resumes_with_its_results(

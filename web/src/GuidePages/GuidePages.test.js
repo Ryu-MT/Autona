@@ -21,6 +21,7 @@ import AboutPage from "./AboutPage";
 import {PAGE_API_URL} from "./ConnectionCard";
 import {browserUrl} from "./OpenInBrowserButton";
 import {examplesOf} from "./examples";
+import {FONT_CSS} from "./keyIcon";
 import {
     buildCurl,
     carriesToken,
@@ -204,12 +205,13 @@ async function settle() {
 }
 
 async function renderPage(Page, panel, {desktop = true} = {}) {
-    render(
+    const page = render(
         <PanelShellContext.Provider value={{panel, desktop, language: "en"}}>
             <Page/>
         </PanelShellContext.Provider>,
     );
     await settle();
+    return page;
 }
 
 function card(key) {
@@ -1028,24 +1030,34 @@ test("a Companion key icon is copied as an image", async () => {
         .toBeInTheDocument();
 });
 
-test("the Companion icons are drawn again once the fonts are loaded",
+test("the Companion icons are drawn again once their font is loaded",
      async () => {
     // A canvas draws with the font there when it draws.
-    let loaded;
-    const ready = new Promise((resolve) => {
-        loaded = resolve;
-    });
+    const load = jest.fn(async () => []);
     Object.defineProperty(document, "fonts", {configurable: true,
-                                              value: {ready}});
+                                              value: {load}});
+    const sheet = () => document.head.querySelector(
+        `link[href="${FONT_CSS}"]`);
     try {
+        // No internet: the icons stay as drawn, and the next visit asks again.
+        const {unmount} = await renderPage(CompanionPage, "companion");
+        await act(async () => {
+            fireEvent.error(sheet());
+        });
+        expect(sheet()).toBeNull();
+        expect(HTMLCanvasElement.prototype.toDataURL.mock.calls.length)
+            .toBe(examplesOf("companion").length);
+        unmount();
+        HTMLCanvasElement.prototype.toDataURL.mockClear();
+
         await renderPage(CompanionPage, "companion");
         const drawn = HTMLCanvasElement.prototype.toDataURL.mock.calls.length;
         expect(drawn).toBe(examplesOf("companion").length);
 
         await act(async () => {
-            loaded();
-            await ready;
+            fireEvent.load(sheet());
         });
+        expect(load).toHaveBeenCalledWith("bold 40px Roboto");
 
         expect(HTMLCanvasElement.prototype.toDataURL.mock.calls.length)
             .toBe(2 * drawn);

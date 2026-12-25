@@ -1,13 +1,13 @@
 # External Control API (`/api/v1/`) I/F 仕様
 
-> 実装 [../../src/AutonaApiV1.py](../../src/AutonaApiV1.py) の外部契約をまとめた文書。実装と本書が食い違ったら**実装が正**で、本書を直す。
+> 実装 [../../src/AutonaApiV1.py](../../src/AutonaApiV1.py)（ルートは分野ごとに [../../src/ApiV1/](../../src/ApiV1/)）の外部契約をまとめた文書。実装と本書が食い違ったら**実装が正**で、本書を直す。
 > 旧ルート（`/score`・`/scoreboard<N>-...` など）は deprecated で挙動は変えない。本 API は別名前空間として追加したものである。
 > アプリ内の導線: 「Help & Settings」→「API 設定」のリファレンス・テスター（React の `/web/api`、[../../web/src/GuidePages/ApiPage.tsx](../../web/src/GuidePages/ApiPage.tsx)）。
 
 - 決定根拠: [ADR-001](../decisions/ADR-001-external-control-api-boundary.md)
 - 操作の棚卸し: [external-control-api-candidates.md](external-control-api-candidates.md)
 - 同期・revision の規約: [Design.md §3.2](Design.md)
-- **エンドポイント一覧の正本**: [../../src/core/ApiCatalog.py](../../src/core/ApiCatalog.py)（人が手で叩く行の厳選表）、実行時は `GET /api/v1/api-catalog`。全ルートは `src/AutonaApiV1.py` の `@api_v1.route` と、台帳 `tests/test_webserver_routes.py` の `EXPECTED_API_V1_ROUTES`
+- **エンドポイント一覧の正本**: [../../src/core/ApiCatalog.py](../../src/core/ApiCatalog.py)（人が手で叩く行の厳選表）、実行時は `GET /api/v1/api-catalog`。全ルートは `src/ApiV1/` の `@api_v1.route` と、台帳 `tests/test_webserver_routes.py` の `EXPECTED_API_V1_ROUTES`
 - アクセス区分の正本: [../../src/core/WebAccess.py](../../src/core/WebAccess.py)（`ROUTE_ACCESS`）
 
 ---
@@ -73,7 +73,7 @@
 ```
 
 - HTTP ステータスと `error.code` を両方返す。`message` は人間向け（i18n しない）。
-- `error.reason`（任意）: `code` より細かいスネークケースの理由。ゲームアセットのルート・新しいデザインの作成（`/layouts:create`・`/layouts/kit/{kind}/ai-prompt`）と、アーカイブ切り抜きの一部（`not_previewable` / `unreadable` など）が付ける。core の文はパスを含みうるのでログにだけ出す（`AutonaApiV1._ASSET_REFUSALS` と、新しいデザインの `AutonaApiV1._KIT_REFUSALS` が表）。クライアントは無いことを想定して読む。
+- `error.reason`（任意）: `code` より細かいスネークケースの理由。ゲームアセットのルート・新しいデザインの作成（`/layouts:create`・`/layouts/kit/{kind}/ai-prompt`）と、アーカイブ切り抜きの一部（`not_previewable` / `unreadable` など）が付ける。core の文はパスを含みうるのでログにだけ出す（`ApiV1/Assets.py` の `_ASSET_REFUSALS` と、新しいデザインの `ApiV1/Layouts.py` の `_KIT_REFUSALS` が表）。クライアントは無いことを想定して読む。
 
 ### 2.6 エラーコード
 
@@ -162,7 +162,7 @@
 
 ## 5. エンドポイント一覧
 
-以下は分類ごとの索引。引数の詳細・本文の例は `GET /api/v1/api-catalog`（`ApiCatalog.py`）と `src/AutonaApiV1.py` の各ハンドラの docstring。「区分」欄は既定（読み取り = `READ`、書き込み = `WRITE`）以外だけ書く。パスは `/api/v1` の後ろ。
+以下は分類ごとの索引。引数の詳細・本文の例は `GET /api/v1/api-catalog`（`ApiCatalog.py`）と `src/ApiV1/` の各ハンドラのコメント。「区分」欄は既定（読み取り = `READ`、書き込み = `WRITE`）以外だけ書く。パスは `/api/v1` の後ろ。
 
 ### 5.1 状態・接続
 

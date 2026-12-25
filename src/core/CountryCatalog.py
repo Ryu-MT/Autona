@@ -388,7 +388,7 @@ class CountryCatalog:
 
     @staticmethod
     def _ReadCustomFlags():
-        """The custom flag rows, in directory listing order.
+        """The custom flag rows, by file name (how NTFS lists them).
 
         An optional add-on on top of the standard data: isolated so a
         missing or unreadable directory -- e.g. a user who cleaned out
@@ -397,7 +397,8 @@ class CountryCatalog:
         rows = []
         try:
             os.makedirs(CUSTOM_FLAG_DIR, exist_ok=True)
-            for flag in os.listdir(CUSTOM_FLAG_DIR):
+            for flag in sorted(os.listdir(CUSTOM_FLAG_DIR),
+                               key=lambda name: (name.upper(), name)):
                 filename = os.path.basename(flag)
                 ext = filename.split(".")[-1]
                 # Flags whose name is shorter than 3 characters are skipped.

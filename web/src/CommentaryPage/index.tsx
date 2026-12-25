@@ -27,6 +27,7 @@ import CasterCard, {
     CasterFields,
     CommentaryOptions,
     EMPTY_CASTER,
+    NameSuggestions,
 } from "./CasterCard";
 import DesignPane from "./DesignPane";
 import DisplaySettings, {CommentaryDisplay, DisplayChanges, forSuggestions} from "./DisplaySettings";
@@ -104,6 +105,8 @@ function CommentaryContent() {
     const [profiles, setProfiles] = React.useState<Profile[]>([]);
     const suggestions = React.useMemo(() => forSuggestions(profiles, display?.nameStyle),
         [profiles, display?.nameStyle]);
+    const nameSuggestions = React.useMemo(
+        () => ({players, profiles: suggestions}), [players, suggestions]);
     const singleName = display?.nameStyle === "single";
     const [showAll, setShowAll] = React.useState(false);
     React.useEffect(() => setShowAll(false), [display?.cardCount]);
@@ -389,24 +392,24 @@ function CommentaryContent() {
                                         })}
                                     </Alert>
                                 )}
-                                {visibleSlots.map((slot, index) => (
-                                    <React.Fragment key={slot}>
-                                        {dropAt === index && <DropLine/>}
-                                        <CasterCard
-                                            slot={slot}
-                                            index={index}
-                                            caster={commentary?.[slot] ?? EMPTY_CASTER}
-                                            muted={display?.muted}
-                                            options={options}
-                                            players={players}
-                                            profiles={suggestions}
-                                            displayLocked={shownCount >= maxDisplay}
-                                            sendFields={sendFields}
-                                            pickPlayer={pickPlayer}
-                                            drag={drag}
-                                        />
-                                    </React.Fragment>
-                                ))}
+                                <NameSuggestions.Provider value={nameSuggestions}>
+                                    {visibleSlots.map((slot, index) => (
+                                        <React.Fragment key={slot}>
+                                            {dropAt === index && <DropLine/>}
+                                            <CasterCard
+                                                slot={slot}
+                                                index={index}
+                                                caster={commentary?.[slot] ?? EMPTY_CASTER}
+                                                muted={display?.muted}
+                                                options={options}
+                                                displayLocked={shownCount >= maxDisplay}
+                                                sendFields={sendFields}
+                                                pickPlayer={pickPlayer}
+                                                drag={drag}
+                                            />
+                                        </React.Fragment>
+                                    ))}
+                                </NameSuggestions.Provider>
                                 {dropAt === visibleSlots.length && <DropLine/>}
                             </Stack>
                         </CardContent>

@@ -171,6 +171,27 @@ def test_a_relative_write_is_judged_by_the_cwd_it_resolves_against(
     assert conftest._realWrites == []
 
 
+@pytest.mark.skipif(not conftest._WRITE_EVENT_FOLDERS,
+                    reason="rmtree does not delete by descriptor here, or "
+                           "the OS does not tell which folder it is")
+def test_a_delete_in_an_open_folder_is_judged_by_that_folder(
+        realTree, monkeypatch):
+    # shutil.rmtree on Linux: the names it removes are relative to a
+    # descriptor, not to the CWD.
+    throwaway = realTree.parent / "throwaway"
+    (throwaway / "real").mkdir(parents=True)
+    (throwaway / "real" / "kept.txt").write_text("its own", encoding="utf-8")
+    monkeypatch.chdir(realTree.parent)
+    shutil.rmtree(throwaway)
+    assert conftest._realWrites == []
+    assert not throwaway.exists()
+
+    monkeypatch.chdir(realTree.parent.parent)
+    with pytest.raises(conftest.RealInstallationWrite):
+        shutil.rmtree(realTree)
+    assert (realTree / "kept.txt").exists()
+
+
 def test_a_write_on_another_thread_is_refused_and_fails_the_running_test(
         realTree):
     """The export writer's case: nothing raises in the test itself."""

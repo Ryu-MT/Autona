@@ -1116,6 +1116,11 @@ def reanalyze_archive_job(jobId, results):
     return ArchiveJobService.instance.Reanalyze(jobId, results)
 
 
+def redetect_archive_job(jobId):
+    """Repeat video detection on this job, keeping its results."""
+    return ArchiveJobService.instance.Redetect(jobId)
+
+
 def get_archive_video(jobId):
     """(path, type) of the video the job was run on (ADR-006 A3)."""
     return ArchiveJobService.instance.VideoFile(jobId)

@@ -1,6 +1,7 @@
 import ctypes
 import ctypes.wintypes
 import platform
+import sys
 from qtpy.QtCore import *
 from qtpy.QtWidgets import *
 from loguru import logger
@@ -15,7 +16,10 @@ from .core import Top8Service
 # ADR-005 S4ae): the settings page validates against what this registers.
 WM_HOTKEY = 0x0312
 
-user32 = ctypes.windll.user32
+# None elsewhere: the module is imported on any OS (bootstrap_gui() makes the
+# object, the tests run on Linux too), and SetupHotkeys() registers only on
+# Windows, so nothing asks it there.
+user32 = ctypes.windll.user32 if sys.platform == "win32" else None
 
 
 class _HotkeyFilter(QAbstractNativeEventFilter):

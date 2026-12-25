@@ -201,6 +201,29 @@ const REVIEW_SETS = {
     ],
 };
 
+test("Ctrl+wheel zooms just the timeline and wheel pans it", async ({page}) => {
+    await stubJobs(page, {posts: [], detail: () => ({job: job("done"), sets: REVIEW_SETS})});
+    await page.goto(serverUrl(`/web/archive?job=${JOB_ID}`));
+    const lane = page.getByTestId("archive-timeline-sets");
+    const clip = lane.locator('[data-timeline-set="1"]');
+    await expect(clip).toBeVisible();
+    const initial = (await clip.boundingBox())!;
+    const at = await lane.boundingBox();
+    await page.mouse.move(initial.x + initial.width / 2, initial.y + 5);
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, -100);
+    await page.keyboard.up("Control");
+    await expect.poll(async () => (await clip.boundingBox())!.width).toBeGreaterThan(initial.width);
+    const larger = (await clip.boundingBox())!;
+    expect(Math.abs(larger.x + larger.width / 2 - initial.x - initial.width / 2)).toBeLessThan(2);
+    await page.mouse.wheel(0, 50);
+    await expect.poll(async () => (await clip.boundingBox())!.x).toBeLessThan(larger.x);
+    expect((await lane.boundingBox())!.width).toBe(at!.width);
+    await page.getByRole("button", {name: "Whole video", exact: true}).click();
+    await expect.poll(async () => (await clip.boundingBox())!.width).toBe(initial.width);
+    await expect(page.locator('[data-archive-set][aria-current="true"]')).toHaveCount(0);
+});
+
 test("a finished job shows its preview, timeline and details", async ({page, request}) => {
     await stubJobs(page, {posts: [],
                           detail: () => ({job: job("done"), sets: REVIEW_SETS})});
@@ -239,11 +262,13 @@ test("a finished job shows its preview, timeline and details", async ({page, req
     await expect(page.getByTestId("archive-set-2")).toHaveAttribute("aria-current", "true");
     await expect(details).toContainText("name mismatch");
 
-    // A click on the timeline picks the set under it and seeks there.
+    // A different set snaps to IN. In the selected set a click seeks.
     const lane = page.getByTestId("archive-timeline-sets");
     const box = (await lane.boundingBox())!;
     await page.mouse.click(box.x + box.width * 0.2, box.y + box.height / 2);
     await expect(page.getByTestId("archive-set-1")).toHaveAttribute("aria-current", "true");
+    await expect(page.getByTestId("archive-timecode")).toHaveText(/^0:01:00/);
+    await page.mouse.click(box.x + box.width * 0.2, box.y + box.height / 2);
     // 20% of 10:00, give or take a pixel.
     await expect(page.getByTestId("archive-timecode")).toHaveText(/^0:0(1:5\d|2:0\d)/);
     // The set view zooms the timeline to the selected set.
@@ -307,6 +332,10 @@ test("a browser opened by Autona searches matches and saves OUT with its archive
     expect((await save).headers()["x-autona-archive"]).toBe(grant);
     await expect(page.getByTestId("archive-save-state")).toHaveText("Saved");
     expect(puts.at(-1)).toEqual({sets: {2: {end: 262, set: result}}});
+    await page.getByRole("button", {name: "Undo", exact: true}).click();
+    await expect.poll(() => puts.at(-1)).toEqual({sets: {2: {set: result}}});
+    await page.getByRole("button", {name: "Redo", exact: true}).click();
+    await expect.poll(() => puts.at(-1)).toEqual({sets: {2: {end: 262, set: result}}});
 });
 
 // The review's edits and the export (ADR-006 A4), in the desktop's window
@@ -345,6 +374,12 @@ test("a finished job's sets are confirmed, IN dragged, and exported", async ({pa
     await page.mouse.up();
     await expect(page.getByTestId("archive-detected-range")).toContainText("1:00");
     await expect(first).toHaveAttribute("aria-current", "true");
+
+    // One undo reverses all pointer moves in the drag.
+    await page.keyboard.press("Control+z");
+    await expect(page.getByTestId("archive-detected-range")).toHaveCount(0);
+    await page.keyboard.press("Control+y");
+    await expect(page.getByTestId("archive-detected-range")).toContainText("1:00");
 
     // Enter confirms it and moves on.
     await page.keyboard.press("Enter");
@@ -411,6 +446,42 @@ test("the chapters of the confirmed sets are copied to the clipboard", async ({p
     // (The Windows clipboard keeps line breaks as CR LF.)
     expect((await page.evaluate(() => navigator.clipboard.readText()))
         .replace(/\r\n/g, "\n")).toBe(text);
+});
+
+test("a stale running job refreshes in place and can detect matches again", async ({page}) => {
+    let state = "running";
+    const posts: string[] = [];
+    const bodies: any[] = [];
+    await stubShell(page);
+    await stubJobs(page, {
+        posts, bodies,
+        detail: () => ({job: job(state), sets: state === "done" ? REVIEW_SETS : null}),
+        afterPost: () => { state = "running"; },
+    });
+    await page.route("**/api/v1/archive/jobs/*:cancel", route => {
+        state = "cancelled";
+        return route.fulfill({status: 409, contentType: "application/json",
+            body: JSON.stringify({ok: false, error: {code: "CONFLICT",
+                reason: "not_running", message: "Already ended"}})});
+    });
+    await page.goto(serverUrl(`/web/archive?job=${JOB_ID}`));
+    const stop = page.getByRole("button", {name: "Stop", exact: true});
+    await stop.click();
+    await expect(page.getByRole("button", {name: "Resume", exact: true})).toBeVisible();
+    await expect(page.getByText("Already ended")).toHaveCount(0);
+    await expect(stop).toHaveCount(0);
+    state = "done";
+    await page.getByRole("button", {name: "Refresh job"}).click();
+    await expect(page.getByTestId("archive-set-1")).toBeVisible();
+    await page.getByRole("button", {name: "Detect matches again"}).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("any saved tournament results");
+    expect(posts).toEqual([]);
+    await dialog.getByRole("button", {name: "Start detection"}).click();
+    await expect(stop).toBeVisible();
+    expect(posts).toEqual(["reanalyze"]);
+    expect(bodies).toEqual([{redetect: true}]);
+    expect(new URL(page.url()).searchParams.get("job")).toBe(JOB_ID);
 });
 
 test("a running job can be stopped and then resumed", async ({page}) => {

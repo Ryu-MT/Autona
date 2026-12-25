@@ -60,7 +60,7 @@ README の「更新の流れ」に従う。各シナリオの `baseline` から 
 起動したプロセスだけを止める。
 
 ```bash
-echo stop >> "$S/in"        # ヘッドレスが Ctrl+Break で止まり、作業ディレクトリを消す
+echo stop >> "$S/in"        # ヘッドレスが止まり（Windows は Ctrl+Break、ほかは SIGTERM）、作業ディレクトリを消す
 ```
 
 `$S/out.log` に `AUTONA_E2E_STOPPED {"exit": 0, "killed": false}` が出るのを待つ。出なければ控えた python の PID だけを止める。その後、控えた `tail` の PID を止める。Hivee のスタブを起動したなら `echo stop >> "$S/stub_in"` を書き、`$S/stub.log` に `HIVEE_STUB_STOPPED {}` が出るのを待つ（出なければ控えたスタブの python の PID だけを止める）。その後、スタブ用に控えた `tail` の PID を止める。内蔵ブラウザのタブを閉じる。ほかの Autona・Node・Python のプロセスには触れない。

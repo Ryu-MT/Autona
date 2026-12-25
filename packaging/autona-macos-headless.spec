@@ -95,7 +95,7 @@ a = Analysis(
         # QtNetwork; qdarktheme QtSvg). QtNetwork stays: main.py's single-
         # instance IPC server is a QLocalServer.
         # Kept: QtCore, and QtGui / QtWidgets, which modules every headless
-        # run imports do import (src/AutonaWebServer.py,
+        # run imports do import (src/AutonaWebServerPort.py,
         # src/AutonaTournamentDataProvider.py, src/Helpers/
         # AutonaLocaleHelper.py: `from qtpy.QtGui import *` and the like)
         # -- the run makes no GUI application and no widget, but the

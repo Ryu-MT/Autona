@@ -49,7 +49,7 @@ frontmatter の `paths:`/`globs:` で対象ファイル編集時のみ自動ロ�
 | `rules/python-widgets.md` | `src/**/*.py` | Qt (PySide6) ウィジェットの作法 |
 | `rules/react-web-ui.md` | `web/src/**` | React/Redux の規約 |
 | `rules/build-and-release.md` | `packaging/**`, `requirements.txt`, `*.spec`, `scripts/**` | ビルド・リリース手順（onedir/WebEngine/翻訳/配布） |
-| `rules/state-and-webserver.md` | `src/core/**`, `src/StateManager*.py`, `src/AutonaWebServer*.py`, `src/Helpers/**` | 状態管理（正本は `src/core/StateManager.py`）・observer/Bridge 通知・Web サーバー・ヘルパーの作法 |
+| `rules/state-and-webserver.md` | `src/core/**`, `src/StateManager*.py`, `src/AutonaWebServer*.py`, `src/WebRoutes/**`, `src/AutonaApiV1.py`, `src/ApiV1/**`, `src/Helpers/**` | 状態管理（正本は `src/core/StateManager.py`）・observer/Bridge 通知・Web サーバー・ヘルパーの作法 |
 | `rules/agent-pitfalls.md` | `src/**/*.py`, `tests/**/*.py` | スタブ。編集前に読む地雷集の正本 [docs/development/pitfalls.md](../docs/development/pitfalls.md) を `@` import で自動ロードする |
 
 ## Hooks（自動検証）
@@ -88,7 +88,7 @@ frontmatter の `paths:`/`globs:` で対象ファイル編集時のみ自動ロ�
 | ファイル | 内容 |
 |---------|------|
 | [docs/architecture/Design.md](../docs/architecture/Design.md) | UI 実装方式・データモデル・画面仕様・デザインシステム・ホットキー仕様の正本 |
-| [docs/architecture/external-control-api.md](../docs/architecture/external-control-api.md) | External Control API（`/api/v1/`）の I/F 仕様正本（実装済み: `src/AutonaApiV1.py`。ADR-001 準拠） |
+| [docs/architecture/external-control-api.md](../docs/architecture/external-control-api.md) | External Control API（`/api/v1/`）の I/F 仕様正本（実装済み: `src/AutonaApiV1.py`、ルートは `src/ApiV1/`。ADR-001 準拠） |
 | [docs/development/pitfalls.md](../docs/development/pitfalls.md) | `src/` `tests/` を触る人向けの地雷集（実クラッシュを出したもの） |
 
 ## その他

@@ -719,14 +719,14 @@ def test_the_display_name_goes_through_v1(api):
 
 
 def test_every_refusal_of_core_has_its_answer():
-    from src import AutonaApiV1 as v1
+    from src.ApiV1 import Layouts
     # The codes LayoutKit raises are CODES, and v1 has words for each.
     source = (PROJECT_ROOT / "src" / "core" / "LayoutKit.py").read_text(
         encoding="utf-8")
     raised = {getattr(LayoutKit, name) for name in
               re.findall(r"LayoutKitError\(\s*([A-Z_]+)\s*,", source)}
     assert raised == set(LayoutKit.CODES)
-    assert set(v1._KIT_REFUSALS) == set(LayoutKit.CODES)
+    assert set(Layouts._KIT_REFUSALS) == set(LayoutKit.CODES)
 
 
 def test_a_broken_kit_and_a_failed_write_answer_their_reasons(

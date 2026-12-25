@@ -61,14 +61,25 @@ export interface CardDrag {
     onDrop: (index: number, event: React.DragEvent<HTMLElement>) => void;
 }
 
+// What the name fields suggest. A context, not a prop of the cards: it comes
+// in after the page is shown (the roster, then the player database), and only
+// a name field whose list is open reads it, so no card renders again.
+export interface NameSuggestionLists {
+    players: AutonaPlayerDbEntry[];
+    profiles: Profile[];
+}
+
+const NO_SUGGESTIONS: NameSuggestionLists = {players: [], profiles: []};
+
+export const NameSuggestions =
+    React.createContext<NameSuggestionLists>(NO_SUGGESTIONS);
+
 interface CasterCardProps {
     slot: string;
     index: number;
     caster: Caster;
     muted?: MutedFields;
     options: CommentaryOptions;
-    players: AutonaPlayerDbEntry[];
-    profiles: Profile[];
     // MAX_DISPLAY casters are shown: an unshown one cannot be.
     displayLocked: boolean;
     sendFields: (slot: string, fields: CasterFields) => Promise<unknown>;
@@ -125,11 +136,9 @@ export function ProfileLabel({profile}: {profile: Profile}) {
     );
 }
 
-function NameField({value, send, players, profiles, onPick, onProfile}: {
+function NameField({value, send, onPick, onProfile}: {
     value: string;
     send: (value: string) => unknown;
-    players: AutonaPlayerDbEntry[];
-    profiles: Profile[];
     onPick: (player: AutonaPlayerDbEntry) => Promise<unknown>;
     onProfile: (profile: Profile) => Promise<unknown>;
 }) {
@@ -137,6 +146,8 @@ function NameField({value, send, players, profiles, onPick, onProfile}: {
     const [focused, setFocused] = React.useState(false);
     useFreshPlayers(focused);
     const [open, setOpen] = React.useState(false);
+    const {players, profiles} = open
+        ? React.use(NameSuggestions) : NO_SUGGESTIONS;
     // Avoid copying the whole player database for all twelve cards.
     const suggestions = React.useMemo<Suggestion[]>(() => {
         if (!open) {
@@ -283,6 +294,11 @@ export function IconField({icons, value, choose}: {
     value: string;
     choose: (value: string) => void;
 }) {
+    // Until it is first opened the select has the chosen icon's row alone
+    // (what it shows closed): the forty or so of each of twelve cards were
+    // made at every render of the page and never drawn.
+    const [listed, setListed] = React.useState(false);
+    const rows = listed ? icons : icons.filter(({id}) => id === value);
     return (
         <TextField
             select
@@ -290,11 +306,14 @@ export function IconField({icons, value, choose}: {
             label={i18n.t("commentary_icon")}
             value={value}
             onChange={(event) => choose(event.target.value)}
-            slotProps={{select: {MenuProps: {slotProps: {paper: {sx: {maxHeight: 400}}}}}}}
+            slotProps={{select: {
+                onOpen: () => setListed(true),
+                MenuProps: {slotProps: {paper: {sx: {maxHeight: 400}}}},
+            }}}
             sx={{minWidth: 0}}
         >
             <MenuItem value="">{i18n.t("commentary_icon_none")}</MenuItem>
-            {icons.map((option) => (
+            {rows.map((option) => (
                 <MenuItem key={option.id} value={option.id}>
                     <ListItemIcon sx={{minWidth: 24}}>
                         <img
@@ -310,8 +329,8 @@ export function IconField({icons, value, choose}: {
 }
 
 function CasterCard({
-    slot, index, caster, options, players, profiles, displayLocked, sendFields,
-    pickPlayer, drag, muted = {},
+    slot, index, caster, options, displayLocked, sendFields, pickPlayer, drag,
+    muted = {},
 }: CasterCardProps) {
     // The shell's language: a memoized card still re-renders its labels
     // when it changes.
@@ -405,8 +424,6 @@ function CasterCard({
                     <NameField
                         value={caster.name || ""}
                         send={sendName}
-                        players={players}
-                        profiles={profiles}
                         onPick={onPick}
                         onProfile={(profile) => sendFields(slot, profileFields(profile))}
                     />

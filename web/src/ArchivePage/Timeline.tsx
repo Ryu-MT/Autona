@@ -17,6 +17,8 @@ import {
     ticks,
     toPercent,
     toTime,
+    videoLength,
+    wheelRange,
 } from "./archiveTimeline";
 import {pointerTime} from "./archiveReview";
 
@@ -105,13 +107,51 @@ export default function Timeline({sets, rows, selected, view, onView, time,
     onPick: (no: number, t: number) => void;
     // Move the selected set's IN ("start") / OUT to a time; absent where the
     // review cannot be edited (no handles).
-    onEdge?: (edge: Edge, t: number) => void;
+    onEdge?: (edge: Edge, t: number, gesture: object) => void;
     range: Range;
 }) {
     const [playersOpen, setPlayersOpen] = React.useState(false);
     const [drag, setDrag] = React.useState<Drag | null>(null);
     const dragRef = React.useRef<Drag | null>(null);
-    const range = drag?.range ?? given;
+    const timeline = React.useRef<HTMLElement>(null);
+    const [viewport, setViewport] = React.useState<Range | null>(null);
+    const range = drag?.range ?? viewport ?? given;
+    const duration = videoLength(sets);
+    const selectedNo = selected?.no;
+    // A new set uses its own framing. Editing an edge keeps the zoom.
+    React.useEffect(() => {
+        setViewport(null);
+    }, [selectedNo, view, duration]);
+    const {start, end} = given;
+    React.useEffect(() => {
+        const element = timeline.current;
+        if (!element) {
+            return;
+        }
+        // React's passive wheel listener cannot stop the browser zoom.
+        const wheel = (event: WheelEvent) => {
+            const box = element.querySelector("[data-timeline-lane]")?.getBoundingClientRect();
+            if (!box?.width) {
+                return;
+            }
+            event.preventDefault();
+            if (dragRef.current) {
+                return;
+            }
+            const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? box.width : 1;
+            const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY)
+                ? event.deltaX : event.deltaY;
+            const fraction = (event.clientX - box.left) / box.width;
+            setViewport((old) => {
+                const next = wheelRange(old ?? {start, end}, duration, fraction,
+                                        delta * unit, event.ctrlKey);
+                return Math.abs(next.start - start) < 1e-6 && Math.abs(next.end - end) < 1e-6
+                    ? null : next;
+            });
+        };
+        element.addEventListener("wheel", wheel, {passive: false});
+        return () => element.removeEventListener("wheel", wheel);
+    }, [start, end, duration]);
     const listed = new Set(rows.map((row) => row.no));
     const marks = gameMarks(sets);
     const lanes = playerLanes(sets);
@@ -157,7 +197,7 @@ export default function Timeline({sets, rows, selected, view, onView, time,
         const current = dragRef.current;
         if (current && onEdge) {
             onEdge(current.edge, pointerTime(event.clientX, current.left,
-                                             current.width, current.range));
+                                             current.width, current.range), current);
         }
     };
     // A drag ends without moving the edge where its end was not heard: the
@@ -184,7 +224,6 @@ export default function Timeline({sets, rows, selected, view, onView, time,
             drop();
         }
     };
-    const selectedNo = selected?.no;
     React.useEffect(() => {
         dragRef.current = null;
         setDrag(null);
@@ -197,7 +236,7 @@ export default function Timeline({sets, rows, selected, view, onView, time,
         [TIMELINE_COLORS.corrected, "archive_legend_corrected"],
     ];
     return (
-        <Box component="section" aria-label={i18n.t("archive_timeline")}
+        <Box component="section" ref={timeline} aria-label={i18n.t("archive_timeline")}
              sx={{borderTop: "1px solid", borderColor: "divider",
                   bgcolor: tokens.bgPrimary}}>
             <Box sx={{display: "flex", alignItems: "center", gap: 1,
@@ -206,8 +245,13 @@ export default function Timeline({sets, rows, selected, view, onView, time,
                 <Typography variant="subtitle2">
                     {i18n.t("archive_timeline")}
                 </Typography>
-                <ToggleButtonGroup exclusive size="small" value={view}
-                                   onChange={(_e, next) => next && onView(next)}>
+                <ToggleButtonGroup exclusive size="small" value={viewport ? null : view}
+                                   onChange={(_e, next) => {
+                                       setViewport(null);
+                                       if (next) {
+                                           onView(next);
+                                       }
+                                   }}>
                     <ToggleButton value="all" sx={{py: 0.25}}>
                         {i18n.t("archive_timeline_all")}
                     </ToggleButton>
@@ -216,7 +260,10 @@ export default function Timeline({sets, rows, selected, view, onView, time,
                         {i18n.t("archive_timeline_set")}
                     </ToggleButton>
                 </ToggleButtonGroup>
-                <Box sx={{flex: 1}}/>
+                <Typography variant="caption" noWrap sx={{flex: 1, minWidth: 0,
+                                                           color: tokens.textMuted}}>
+                    {i18n.t("archive_timeline_wheel")}
+                </Typography>
                 {legend.map(([color, key]) => (
                     <Box key={key} component="span"
                          sx={{display: "inline-flex", alignItems: "center",

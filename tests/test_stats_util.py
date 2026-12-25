@@ -155,9 +155,9 @@ def test_socketio_stats_handlers_pass_only_the_board_number():
     import inspect
     import re
 
-    from src import AutonaWebServer
+    from src.WebRoutes import Legacy
 
-    source = inspect.getsource(AutonaWebServer)
+    source = inspect.getsource(Legacy)
     for handler in ("stats_recent_sets", "stats_upset_factor"):
         # The web operations since ADR-005 S3e-5 (WebServerActions, reached
         # through _board_actions(), until then).

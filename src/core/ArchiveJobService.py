@@ -114,6 +114,10 @@ the review stays and keeps what still fits the new sets
 (ArchiveReview.Normalize: a set whose range moved loses its edits), the
 clips of an export stay.
 
+``Redetect`` keeps the existing results and repeats detection and OCR in
+the same job. The old analysis cache is moved aside before the job is
+marked running. A later resume uses the new run's cache as usual.
+
 The export (ADR-006 A4)
 -----------------------
 A done job's confirmed sets are cut by the worker's ``export``: the same
@@ -368,7 +372,7 @@ STALE_NOTE = ("前回の Autona の終了時に実行中だったため、中断
 STALE_EXPORT_NOTE = ("前回の Autona の終了時に書き出し中だったため、中断として扱いました。"
                      "もう一度「確定分を書き出し」で続きから書き出せます。")
 
-# ArchiveError codes (the v1 routes answer them: AutonaApiV1).
+# ArchiveError codes (the v1 routes answer them: ApiV1/Archive.py).
 INVALID = "invalid"
 BUSY = "busy"
 UNAVAILABLE = "unavailable"
@@ -381,7 +385,7 @@ WORK_DIR_UNUSABLE = "work_dir"
 # hand, the video moved or deleted since).
 SOURCE_UNUSABLE = "source"
 # A preview file that is there but cannot be opened (another app holds it,
-# no permission): v1 raises it when send_file's open fails (AutonaApiV1).
+# no permission): v1 raises it when send_file's open fails (ApiV1/Archive.py).
 UNREADABLE = "unreadable"
 # A job's video that is there but of a format the preview cannot play (a
 # video of _VIDEO_SUFFIXES not in _VIDEO_TYPES): the sets and the timeline
@@ -2359,12 +2363,16 @@ class ArchiveJobService:
             raise ArchiveError(INVALID, "区切り直しに使う結果データを指定してください。")
         return self._RunAgain(jobId, results)
 
-    def _RunAgain(self, jobId, results=None):
+    def Redetect(self, jobId):
+        """Repeat detection and OCR using this job's source and results."""
+        return self._RunAgain(jobId, redetect=True)
+
+    def _RunAgain(self, jobId, results=None, *, redetect=False):
         """Run job `jobId`'s analysis again with the command _Arguments
-        makes -> its Job: a resume (`results` None) or a reanalysis (its
-        results.json replaced by `results`, and _ClearDerived, once nothing
-        refuses it). Its job.json's source passes a start's checks again."""
-        reanalysis = results is not None
+        makes -> its Job. A resume keeps the cache. A new split replaces
+        results.json, while a fresh detection keeps results.json and retires
+        the cache. Both rebuild derived files. Check the source as at start."""
+        reanalysis = results is not None or redetect
         workDir = self.WorkDir()
         jobDir = self._JobDir(jobId, workDir)
         with self._lock:
@@ -2386,23 +2394,28 @@ class ArchiveJobService:
                     record = self._Rerunnable(jobDir, jobId, reanalysis)
                     record["source"] = self._ResumableSource(record,
                                                              reanalysis)
+                    if redetect and record["has_results"]:
+                        if CheckResults(self._ReadResults(jobDir)) is None:
+                            raise ArchiveError(INVALID, (
+                                "保存済みの結果データが読めません。結果データを差し替えてください。"))
                     lanes = self._ClaimLane()
                     record.update(state="running", finished_at=None,
                                   exit_code=None, sets=None,
                                   needs_review=None, error=None, warnings=[],
                                   logs=[], progress=None,
                                   worker_version=probe.version)
-                    if reanalysis:
+                    if results is not None:
                         record["has_results"] = True
                     run = _Run(record, jobDir, workDir)
                     pending = os.path.join(jobDir, RESULTS_FILE + ".new")
                     final = os.path.join(jobDir, RESULTS_FILE)
                     previous = None
                     swapped = False
+                    retired = None
                     try:
                         os.makedirs(os.path.join(jobDir, OUT_DIR),
                                     exist_ok=True)
-                        if reanalysis:
+                        if results is not None:
                             # Written aside: results.json is replaced only once
                             # what can fail before job.json is written has not.
                             self._WriteFile(jobDir, RESULTS_FILE + ".new",
@@ -2410,7 +2423,7 @@ class ArchiveJobService:
                         # Before job.json says it runs: what fails here
                         # leaves no job that runs without a worker.
                         templateFiles = self._WriteTemplates(jobDir, templates)
-                        if reanalysis:
+                        if results is not None:
                             try:
                                 with open(final, "rb") as file:
                                     previous = file.read()
@@ -2421,17 +2434,29 @@ class ArchiveJobService:
                         # After the replace: --results names the file.
                         arguments = self._Arguments(run, templateFiles,
                                                     probe.features)
+                        if redetect:
+                            retired = self._RetireAnalysisCache(jobDir)
                         self._WriteRecord(jobDir, record)
                     except OSError as error:
-                        self._DiscardResultsSwap(jobDir, pending, final,
-                                                 previous, swapped)
+                        if results is not None:
+                            self._DiscardResultsSwap(jobDir, pending, final,
+                                                     previous, swapped)
+                        if retired:
+                            try:
+                                os.rename(retired, os.path.join(jobDir, OUT_DIR, CACHE_DIR))
+                            except OSError:
+                                logger.exception(f"Archive: job {jobId}: could not restore cache")
                         raise ArchiveError(WORK_DIR_UNUSABLE,
                                            f"作業フォルダに書けません: {error}")
                     if reanalysis:
                         # job.json says it runs: what the new sets replace
                         # goes.
                         self._ClearDerived(jobDir, jobId)
-                    if reanalysis:
+                    if retired:
+                        self._DiscardAnalysisCache(jobId, retired)
+                    if redetect:
+                        logger.info(f"Archive: job {jobId} detecting again from video")
+                    elif results is not None:
                         logger.info(f"Archive: job {jobId} analysed again "
                                     f"with results ({len(results['sets'])} "
                                     f"sets)")
@@ -2442,6 +2467,41 @@ class ArchiveJobService:
             except BaseException:
                 self._GiveLaneBack(lanes, run)
                 raise
+
+    @staticmethod
+    def _RetireAnalysisCache(jobDir):
+        """Give the worker an empty default cache, also used on resume.
+
+        Move the old cache aside before committing the running state, so a
+        failed write can put it back. Never follow redirected cache paths.
+        """
+        out = os.path.join(jobDir, OUT_DIR)
+        cache = os.path.join(out, CACHE_DIR)
+        expected = os.path.join(os.path.realpath(jobDir), OUT_DIR, CACHE_DIR)
+        if os.path.realpath(cache) != expected:
+            raise OSError("解析キャッシュの場所を確認できません。")
+        try:
+            os.stat(cache, follow_symlinks=False)
+        except FileNotFoundError:
+            return None
+        if not os.path.isdir(cache):
+            raise OSError("解析キャッシュがフォルダではありません。")
+        # Keep the temporary name short for Windows paths near MAX_PATH.
+        retired = os.path.join(out, f".old-{secrets.token_hex(4)}")
+        os.rename(cache, retired)
+        return retired
+
+    def _DiscardAnalysisCache(self, jobId, retired):
+        # Only the worker's own files. Leave anything else in the retired
+        # directory, including unknown subfolders. Never recurse.
+        try:
+            for name in os.listdir(retired):
+                if (name in {"meta.json", "p1.npy", "scoreboard.jpg"}
+                        or re.fullmatch(r"ocr_[0-9x_]+\.json", name)):
+                    self._RemoveDerived(jobId, os.path.join(retired, name))
+            os.rmdir(retired)
+        except OSError:
+            logger.warning(f"Archive: job {jobId}: previous cache retained")
 
     def _DiscardResultsSwap(self, jobDir, pending, final, previous, swapped):
         """A reanalysis that failed before job.json was written: remove the

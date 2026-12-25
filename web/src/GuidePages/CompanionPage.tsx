@@ -20,7 +20,7 @@ import ConnectionCard, {LanState, guideBaseUrl, shownUrl} from "./ConnectionCard
 import {useConnection} from "./useConnection";
 import {Example, examplesOf} from "./examples";
 import {spacedJson} from "./format";
-import {ICON_SIZE, drawKeyIcon} from "./keyIcon";
+import {ICON_SIZE, drawKeyIcon, loadKeyIconFont} from "./keyIcon";
 import {CardFrame, Code, CopyIconButton, GuideFrame, Steps} from "./parts";
 
 // The Companion guide (ADR-005 S-final SF-4a-2), /web/companion: the Qt
@@ -104,14 +104,13 @@ function drawAll(rows: Example[]) {
 }
 
 function KeyIcons({rows}: {rows: Example[]}) {
-    // Drawn at once, and again once the page's fonts are loaded: a canvas
+    // Drawn at once, and again once the icons' font is loaded: a canvas
     // draws with whatever font is there when it draws (the labels in the
     // icons are not translated, so nothing else redraws them).
     const [icons, setIcons] = React.useState(() => drawAll(rows));
     React.useEffect(() => {
         let live = true;
-        const fonts = (document as {fonts?: FontFaceSet}).fonts;
-        fonts?.ready.then(() => {
+        loadKeyIconFont().then(() => {
             if (live) {
                 setIcons(drawAll(rows));
             }

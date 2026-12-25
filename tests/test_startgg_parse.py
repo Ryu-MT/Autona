@@ -47,7 +47,7 @@ from src.core.DictHelper import deep_get
 from src.core.GameAssetCatalog import GameAssetCatalog, GameAssetSnapshot
 from src.core.StatusService import StatusService
 from src.core.TaskExecutor import FANOUT_THREAD_PREFIX, TaskExecutor
-from tests.conftest import _link_tree
+from tests.conftest import _link_tree, _unlink_tree
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 GAME_ASSETS = PROJECT_ROOT / "tests" / "fixtures" / "game_assets"
@@ -368,7 +368,7 @@ def _fixtureCountries(tmp_path_factory):
     finally:
         os.chdir(previousDir)
         # The junction is removed by hand, never followed (see conftest).
-        os.rmdir(work / "assets")
+        _unlink_tree(work / "assets")
     return catalog
 
 

@@ -207,7 +207,8 @@ def _LoadWebServer():
     (engineio, aiohttp), flask_cors and werkzeug, which would otherwise hold
     the window back before core-shown. A failed import raises here, where
     _StartWebServer shows it as a start failure."""
-    from src.AutonaWebServer import WebServer, check_webserver_port
+    from src.AutonaWebServer import WebServer
+    from src.AutonaWebServerPort import check_webserver_port
     return WebServer, check_webserver_port
 
 

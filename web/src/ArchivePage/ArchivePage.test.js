@@ -210,6 +210,10 @@ test("a failing poll stops polling and shows the error", async () => {
                 {data: {jobs: [job("A", "running")]}}),
             "/api/v1/archive/jobs/A": () => {
                 n += 1;
+                if (n > 2) {
+                    return Promise.resolve({data: {job: job("A", n === 3 ? "running" : "cancelled"),
+                                                   sets: null}});
+                }
                 return n === 1
                     ? Promise.resolve({data: {job: job("A", "running"),
                                               sets: null}})
@@ -224,6 +228,58 @@ test("a failing poll stops polling and shows the error", async () => {
         await sleep(1500);
     });
     expect(n).toBe(settled);
+    fireEvent.click(screen.getByRole("button", {name: i18n.t("archive_refresh_job")}));
+    expect(await screen.findByText(i18n.t("archive_resume"), {}, {timeout: 3000})).toBeTruthy();
+    expect(screen.queryByText(i18n.t("archive_request_failed"))).toBeNull();
+    expect(screen.queryByText(i18n.t("archive_abort"))).toBeNull();
+    expect(apiPost).not.toHaveBeenCalled();
+});
+
+test("Stop on an already finished job reloads it without picking another job", async () => {
+    const running = job("A", "running");
+    let finished = false;
+    install({statusExtra: {running_job: "A"}, handlers: {
+        "/api/v1/archive/jobs": () => Promise.resolve({data: {jobs: [running]}}),
+        "/api/v1/archive/jobs/A": () => Promise.resolve({data: finished
+            ? {job: job("A", "done"), sets: SETS_B} : {job: running, sets: null}}),
+    }});
+    apiPost.mockImplementationOnce(() => {
+        finished = true;
+        return Promise.reject(Object.assign(new Error("conflict"), {
+            status: 409, reason: "not_running", detail: "Already ended"}));
+    });
+    render(<ArchivePage/>);
+    fireEvent.click(await screen.findByText(i18n.t("archive_abort")));
+    expect(await screen.findByTestId("archive-set-7")).toBeTruthy();
+    expect(screen.queryByText("Already ended")).toBeNull();
+    expect(screen.queryByText(i18n.t("archive_abort"))).toBeNull();
+    expect(screen.getByRole("combobox").textContent).toContain(i18n.t("archive_state_done"));
+    expect(apiPost.mock.calls.map(([path]) => path)).toEqual(["/api/v1/archive/jobs/A:cancel"]);
+    apiPost.mockReset();
+});
+
+test("a late progress response cannot overwrite manual refresh of the same job", async () => {
+    let late;
+    let n = 0;
+    install({statusExtra: {running_job: "A"}, handlers: {
+        "/api/v1/archive/jobs": () => Promise.resolve({data: {jobs: [job("A", "running")]}}),
+        "/api/v1/archive/jobs/A": () => {
+            if (++n === 2) {
+                return new Promise((resolve) => { late = resolve; });
+            }
+            return Promise.resolve({data: {job: job("A", n === 1 ? "running" : "cancelled"),
+                                           sets: null}});
+        },
+    }});
+    render(<ArchivePage/>);
+    await waitFor(() => expect(late).toBeDefined(), {timeout: 3000});
+    fireEvent.click(screen.getByRole("button", {name: i18n.t("archive_refresh_job")}));
+    await screen.findByText(i18n.t("archive_resume"));
+    await act(async () => { late({data: {job: job("A", "running"), sets: null}}); });
+    expect(screen.getByText(i18n.t("archive_resume"))).toBeTruthy();
+    expect(screen.getByText(i18n.t("archive_redetect"))).toBeEnabled();
+    expect(screen.queryByText(i18n.t("archive_abort"))).toBeNull();
+    expect(apiPost).not.toHaveBeenCalled();
 });
 
 test("outside the desktop's window the page only reads", async () => {
@@ -1059,7 +1115,7 @@ describe("the review screen", () => {
         fireEvent.click(screen.getByRole("button", {
             name: i18n.t("archive_timeline_set")}));
         expect(heads()).toBeGreaterThan(0);
-        // The video plays on past the set (1000 s; the set is 90-210 s).
+        // A paused seek outside the set is allowed while adjusting the cut.
         Object.defineProperty(video, "currentTime", {configurable: true,
                                                      writable: true,
                                                      value: 1000});
@@ -1131,6 +1187,37 @@ describe("the review screen", () => {
         await screen.findByTestId("archive-confirm");
         return review;
     };
+
+    test("undo and redo restore the edited set and save the result, even after removal", async () => {
+        const review = await open(1);
+        const undo = screen.getByRole("button", {name: i18n.t("undo")});
+        const redo = screen.getByRole("button", {name: i18n.t("redo")});
+        expect(undo).toBeDisabled();
+        expect(redo).toBeDisabled();
+        at(screen.getByTestId("archive-video"), 205);
+        fireEvent.keyDown(review, {key: "o"});
+        fireEvent.keyDown(review, {key: "Enter"});
+        await saved();
+        expect(current()).toEqual(["archive-set-2"]);
+        fireEvent.click(undo);
+        expect(current()).toEqual(["archive-set-1"]);
+        expect(screen.getByTestId("archive-detected-range")).toBeTruthy();
+        await saved();
+        expect(puts().pop()).toEqual({sets: {1: {end: 205}}});
+        fireEvent.click(redo);
+        expect(screen.getByTestId("archive-set-1").dataset.confirmed).toBe("true");
+        fireEvent.keyDown(review, {key: "Delete"});
+        expect(screen.queryByTestId("archive-set-1")).toBeNull();
+        fireEvent.keyDown(review, {key: "z", ctrlKey: true});
+        expect(current()).toEqual(["archive-set-1"]);
+        fireEvent.keyDown(review, {key: "y", ctrlKey: true});
+        expect(screen.queryByTestId("archive-set-1")).toBeNull();
+        fireEvent.click(undo);
+        await saved();
+        expect(puts().pop()).toEqual({sets: {1: {confirmed: true, end: 205}}});
+        fireEvent.click(screen.getByRole("button", {name: i18n.t("archive_detail_reset_range")}));
+        expect(redo).toBeDisabled();
+    });
 
     test("an OCR alias is proposed without writing, then saved on confirmation", async () => {
         const result = {p1: "MARCOS/MarcosJP", p2: "Delta", s1: 1, s2: 0};
@@ -1237,6 +1324,37 @@ describe("the review screen", () => {
         fireEvent.keyDown(input, {key: "Enter"});
         await saved();
         expect(puts()).toEqual([{sets: {2: {set: result}}}]);
+    });
+
+    test("refresh keeps the selection and detecting again confirms and saves first", async () => {
+        const review = await open(1);
+        at(screen.getByTestId("archive-video"), 205);
+        fireEvent.keyDown(review, {key: "o"});
+        fireEvent.click(screen.getByRole("button", {name: i18n.t("archive_refresh_job")}));
+        await waitFor(() => expect(count(`/api/v1/archive/jobs/${ID}`)).toBe(2));
+        expect(current()).toEqual(["archive-set-1"]);
+        expect(screen.getByTestId("archive-detected-range")).toBeTruthy();
+        const button = screen.getByRole("button", {name: i18n.t("archive_redetect")});
+        fireEvent.click(button);
+        const dialog = await screen.findByRole("dialog");
+        expect(dialog.textContent).toContain(i18n.t("archive_reanalyze_lost"));
+        fireEvent.click(within(dialog).getByText(i18n.t("stream_cancel")));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(apiPost).not.toHaveBeenCalled();
+        apiPost.mockImplementationOnce(() => {
+            expect(puts()).toEqual([{sets: {1: {end: 205}}}]);
+            return Promise.resolve(JSON.stringify({data: {job: {...JOB, state: "running"}}}));
+        });
+        try {
+            fireEvent.click(button);
+            fireEvent.click(await screen.findByText(i18n.t("archive_redetect_run")));
+            await screen.findByText(i18n.t("archive_abort"));
+            expect(apiPost.mock.calls).toEqual([[`/api/v1/archive/jobs/${ID}:reanalyze`,
+                                                 {redetect: true}]]);
+            expect(screen.queryByTestId("archive-review")).toBeNull();
+        } finally {
+            apiPost.mockReset();
+        }
     });
 
     test("the details give another result and put IN / OUT back", async () => {
@@ -1512,6 +1630,53 @@ describe("the review screen", () => {
         expect(screen.getByTestId("archive-save-state").textContent).toBe("");
     });
 
+    test("a newly picked set snaps to edited IN and playback stops at edited OUT", async () => {
+        installJob(SETS, {
+            ["/api/v1/archive/jobs/" + ID + "/review"]: () => Promise.resolve(
+                {data: {review: {format: 1, sets: {1: {start: 92.5, end: 206.25}}}}}),
+        });
+        const review = await open(2);
+        const video = screen.getByTestId("archive-video");
+        fireEvent.click(timelineSet(1));
+        expect(video.currentTime).toBe(92.5);
+        expect(play).not.toHaveBeenCalled();
+        fireEvent.play(video);
+        at(video, 160);
+        fireEvent.pause(video);
+        fireEvent.play(video);
+        expect(video.currentTime).toBe(160);
+        pause.mockClear();
+        at(video, 206.24);
+        fireEvent.timeUpdate(video);
+        expect(pause).not.toHaveBeenCalled();
+        at(video, 206.4);
+        fireEvent.timeUpdate(video);
+        expect(pause).toHaveBeenCalledTimes(1);
+        expect(video.currentTime).toBe(206.25);
+        fireEvent.keyDown(review, {key: " "});
+        expect(video.currentTime).toBe(92.5);
+        expect(play).toHaveBeenCalledTimes(1);
+        at(video, 206.25);
+        fireEvent.play(video);
+        expect(video.currentTime).toBe(92.5);
+        expect(puts()).toEqual([]);
+    });
+
+    test("the stop follows selection and OUT changes during playback", async () => {
+        const review = await open(1);
+        const video = screen.getByTestId("archive-video");
+        fireEvent.play(video);
+        pause.mockClear();
+        fireEvent.keyDown(review, {key: "ArrowDown"});
+        expect(video.currentTime).toBe(290);
+        fireEvent.timeUpdate(video);
+        expect(pause).not.toHaveBeenCalled();
+        at(video, 350);
+        fireEvent.keyDown(review, {key: "o"});
+        expect(pause).toHaveBeenCalledTimes(1);
+        expect(video.currentTime).toBe(350);
+    });
+
     test("confirming keeps analysis' automatic OUT without running a manual scan", async () => {
         installJob(SETS, {
             [`/api/v1/archive/jobs/${ID}/review`]: () => Promise.resolve(
@@ -1535,6 +1700,16 @@ describe("the review screen", () => {
                                                210, 218, expect.anything());
             click("archive_tail_listen");
             expect(screen.getByTestId("archive-video").currentTime).toBeCloseTo(208.35);
+            const video = screen.getByTestId("archive-video");
+            fireEvent.play(video);
+            pause.mockClear();
+            at(video, 210.5);
+            fireEvent.timeUpdate(video);
+            expect(pause).not.toHaveBeenCalled();
+            at(video, 211.4);
+            fireEvent.timeUpdate(video);
+            expect(pause).toHaveBeenCalledTimes(1);
+            expect(video.currentTime).toBeCloseTo(211.35);
             expect(puts()).toEqual([]);
             click("archive_tail_apply");
             await saved();
@@ -1786,6 +1961,7 @@ describe("the review screen", () => {
         expect(reviewReads()).toBe(2);
         expect(screen.getByTestId("archive-set-3").dataset.confirmed)
             .toBe("true");
+        expect(screen.getByRole("button", {name: i18n.t("undo")})).toBeDisabled();
         // Not sent again when the view closes.
         await pickJob(/w\.mp4/);
         await act(async () => {
@@ -1812,13 +1988,21 @@ describe("the review screen", () => {
             [`/api/v1/archive/jobs/${ID}/review`]: () => Promise.resolve(
                 {data: {review: {format: 1, sets}}}),
         });
-        await open(1);
+        const review = await open(1);
+        fireEvent.keyDown(review, {key: "Enter"});
+        await saved();
+        sets = puts()[0].sets;
+        fireEvent.blur(window);
+        await act(async () => { fireEvent.focus(window); });
+        const undo = screen.getByRole("button", {name: i18n.t("undo")});
+        expect(undo).toBeEnabled();
         fireEvent.blur(window);
         sets = {2: {confirmed: true, end: 412}};
         fireEvent.focus(window);
         await waitFor(() => expect(screen.getByTestId("archive-set-2")
             .dataset.confirmed).toBe("true"));
-        expect(puts()).toEqual([]);
+        expect(undo).toBeDisabled();
+        expect(puts()).toHaveLength(1);
     });
 
     test("outside the desktop's window the review is only shown", async () => {
@@ -1835,10 +2019,14 @@ describe("the review screen", () => {
         fireEvent.click(screen.getByTestId("archive-set-2"));
         expect(screen.queryByTestId("archive-confirm")).toBeNull();
         expect(screen.queryByTestId("archive-assign")).toBeNull();
+        expect(screen.queryByRole("button", {name: i18n.t("undo")})).toBeNull();
+        expect(screen.queryByRole("button", {name: i18n.t("redo")})).toBeNull();
         expect(screen.getByTestId("archive-key-hints").textContent)
             .not.toMatch(/Enter|\bI\b|\bO\b/);
         expect(screen.getByRole("button", {name: i18n.t("archive_export")}))
             .toBeDisabled();
+        expect(screen.queryByText(i18n.t("archive_redetect"))).toBeNull();
+        expect(screen.getByRole("button", {name: i18n.t("archive_refresh_job")})).toBeEnabled();
         // Enter / I do nothing (nothing to save).
         fireEvent.keyDown(review, {key: "Enter"});
         fireEvent.keyDown(review, {key: "i"});
@@ -2407,6 +2595,18 @@ describe("the review screen", () => {
             expect(link.getAttribute("href")).toBe(watch(290));
             expect(link.getAttribute("target")).toBe("_blank");
             expect(link.getAttribute("rel")).toBe("noreferrer");
+        });
+
+        test("the embedded player pauses at the selected OUT", async () => {
+            render(<ArchivePage/>);
+            const review = await screen.findByTestId("archive-review");
+            const {commands, say} = await ready();
+            fireEvent.keyDown(review, {key: "ArrowDown"});
+            fireEvent.keyDown(review, {key: " "});
+            say({event: "infoDelivery", info: {currentTime: 209.9, playerState: PLAYING}});
+            say({event: "infoDelivery", info: {currentTime: 210.1}});
+            expect(commands().slice(-2)).toEqual([["pauseVideo"], ["seekTo", 210, true]]);
+            expect(timecode()).toMatch(/^0:03:30/);
         });
 
         test("a set picked before the player is ready is where it starts",

@@ -563,7 +563,7 @@ def _runtime(tmp_path):
     an install always has them, and the result's and the thumbnail's lists
     are the layout catalog's packages (ADR-007 T1)."""
     from tests.conftest import (_LINKED_TREES, _RUNTIME_DIRS, _link_tree,
-                                isolated_settings)
+                                _unlink_tree, isolated_settings)
 
     links = _LINKED_TREES + SHIPPED_TEMPLATE_LINKS
     for relative in links:
@@ -586,10 +586,7 @@ def _runtime(tmp_path):
         for relative in reversed(links):
             link = tmp_path / relative
             try:
-                if link.is_symlink():
-                    os.unlink(link)
-                else:
-                    os.rmdir(link)
+                _unlink_tree(link)
             except OSError:
                 pass
 

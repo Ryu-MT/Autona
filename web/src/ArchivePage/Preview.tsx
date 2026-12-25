@@ -248,6 +248,85 @@ function YouTubeSurface({videoId, time, playerRef, hidden, onTime,
     );
 }
 
+// The transport, the video controls and YouTube all pass through these
+// callbacks. Paused seeks remain free so the operator can adjust IN/OUT.
+export function useSetPlayback(row: SetRow | null,
+                               playerRef: React.MutableRefObject<PreviewPlayer | null>,
+                               setTime: (t: number) => void, playing: boolean,
+                               setPlaying: (playing: boolean) => void) {
+    const active = React.useRef(false);
+    const sample = React.useRef<number | null>(null);
+    const no = row?.no;
+    const start = row?.start;
+    const end = row?.end;
+    React.useEffect(() => {
+        sample.current = null;
+    }, [no, start, end]);
+
+    // Stop at the edited edge even if a time report arrives a little
+    // beyond it. The explicit commentary audition has its own proposed OUT.
+    const atEnd = React.useCallback((t: number) => {
+        const limit = sample.current ?? end;
+        const player = playerRef.current;
+        if (!active.current || !player || limit === undefined || t < limit) {
+            return false;
+        }
+        active.current = false;
+        sample.current = null;
+        setPlaying(false);
+        player.pause();
+        if (t !== limit) {
+            player.seek(limit);
+        }
+        setTime(limit);
+        return true;
+    }, [end, playerRef, setTime, setPlaying]);
+
+    // Native timeupdate can be several frames apart. Check the local
+    // clock near OUT too, without rendering on every frame or while paused.
+    React.useEffect(() => {
+        if (!playing || end === undefined) {
+            return;
+        }
+        let timer: number;
+        const check = () => {
+            if (!active.current) {
+                return;
+            }
+            const t = playerRef.current?.currentTime();
+            if (t != null && atEnd(t)) {
+                return;
+            }
+            const left = t == null ? 1 : (sample.current ?? end) - t;
+            timer = window.setTimeout(check, Math.max(16, Math.min(500, left * 400)));
+        };
+        check();
+        return () => window.clearTimeout(timer);
+    }, [playing, no, end, playerRef, atEnd]);
+
+    const onPlaying = (value: boolean) => {
+        active.current = value;
+        setPlaying(value);
+        if (!value) {
+            sample.current = null;
+            return;
+        }
+        const player = playerRef.current;
+        const t = player?.currentTime();
+        if (player && t != null && start !== undefined && end !== undefined
+            && (t < start || t >= (sample.current ?? end))) {
+            player.seek(start);
+            setTime(start);
+        }
+    };
+    const onTime = (t: number) => {
+        if (!atEnd(t)) {
+            setTime(t);
+        }
+    };
+    return {onPlaying, onTime, sample};
+}
+
 export default function Preview({jobId, extension, row, source, youtubeId,
                                  playerRef, time, duration, playing, editable,
                                  onTogglePlay, onPrevious, onNext, onTime,

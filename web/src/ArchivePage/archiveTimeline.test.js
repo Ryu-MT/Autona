@@ -14,7 +14,24 @@ import {
     toPercent,
     toTime,
     videoLength,
+    wheelRange,
 } from "./archiveTimeline";
+
+test("wheel zoom keeps the time under the pointer and panning respects the video", () => {
+    const all = {start: 0, end: 600};
+    const zoom = wheelRange(all, 600, 0.25, -100, true);
+    expect(zoom.end - zoom.start).toBeLessThan(600);
+    expect(toTime(0.25, zoom)).toBeCloseTo(150);
+    expect(wheelRange(zoom, 600, 0.25, 100, true)).toEqual(all);
+    const right = wheelRange(zoom, 600, 0, 100, false);
+    expect(right.start).toBeGreaterThan(zoom.start);
+    expect(right.end - right.start).toBeCloseTo(zoom.end - zoom.start);
+    expect(wheelRange(right, 600, 0, 800, false).end).toBeCloseTo(600);
+    expect(wheelRange(right, 600, 0, -800, false).start).toBe(0);
+    expect(wheelRange(all, 600, 1, 500, false)).toEqual(all);
+    expect(wheelRange({start: 5, end: 7}, 600, 0.5, -200, true)).toEqual({start: 5, end: 7});
+    expect(wheelRange({start: 0, end: 1}, 1, 0, -50, true)).toEqual({start: 0, end: 1});
+});
 
 const SETS = {
     duration: 3600,

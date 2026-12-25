@@ -57,10 +57,37 @@ test("a drag moves the edge with the pointer and ends on the release", () => {
     grab();
     move(150);
     fireEvent.pointerUp(handle(), {clientX: 160, buttons: 0});
-    expect(onEdge.mock.calls).toEqual([["start", 150], ["start", 160]]);
+    const gesture = onEdge.mock.calls[0][2];
+    expect(gesture).toBeDefined();
+    expect(onEdge.mock.calls).toEqual([["start", 150, gesture], ["start", 160, gesture]]);
+    expect(onEdge.mock.calls[1][2]).toBe(gesture);
     // Over: a move is no drag.
     move(170);
     expect(onEdge).toHaveBeenCalledTimes(2);
+    grab();
+    move(180);
+    expect(onEdge.mock.calls[2][2]).not.toBe(gesture);
+});
+
+test("wheel zoom and pan use the lane under the pointer, not the page or the selection", () => {
+    const onEdge = jest.fn();
+    render(draw(onEdge));
+    const lane = screen.getByTestId("archive-timeline-sets");
+    const position = () => parseFloat(lane.querySelector("[data-timeline-set='2']").getAttribute("x"));
+    expect(position()).toBeCloseTo(40);
+    expect(fireEvent.wheel(lane, {clientX: 500, deltaY: -100, ctrlKey: true})).toBe(false);
+    expect(position()).toBeCloseTo(36);
+    fireEvent.wheel(screen.getByTestId("archive-timeline-games"), {deltaY: 100});
+    expect(position()).toBeCloseTo(23.5);
+    fireEvent.wheel(lane, {deltaX: -100});
+    expect(position()).toBeCloseTo(36);
+    fireEvent.wheel(lane, {clientX: 500, deltaY: 100, ctrlKey: true});
+    expect(position()).toBeCloseTo(40);
+    grab();
+    fireEvent.wheel(lane, {clientX: 500, deltaY: -100, ctrlKey: true});
+    fireEvent.pointerUp(handle(), {clientX: 100, buttons: 0});
+    expect(position()).toBeCloseTo(40);
+    expect(onEdge).toHaveBeenCalledTimes(1);
 });
 
 test("a move without the button ends the drag where it is", () => {
