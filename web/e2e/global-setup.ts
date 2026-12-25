@@ -9,7 +9,8 @@ import readline from "node:readline";
 // `python main.py --headless` there and reports the URL on stdout.
 //
 // Stopping is by this run's own processes only: "stop" on the helper's
-// stdin (it then sends Ctrl+Break to the headless process it started), and
+// stdin (it then sends Ctrl+Break, or SIGTERM where there is none, to the
+// headless process it started), and
 // only if the helper does not exit, a kill of the two PIDs it reported.
 // Anything but a clean stop fails the run: the helper's
 // `AUTONA_E2E_STOPPED {"exit": 0, "killed": false}` and its own exit 0.
@@ -84,7 +85,7 @@ function killPid(pid: number | undefined) {
         return;
     }
     try {
-        process.kill(pid);
+        process.kill(pid, "SIGKILL");
     } catch {
         // Already gone.
     }
