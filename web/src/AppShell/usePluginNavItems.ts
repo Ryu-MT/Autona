@@ -6,10 +6,11 @@ import {useDocumentVisibility} from "../PanelShell/useDocumentVisibility";
 
 // The installed plugins the sidebar lists under "Plugins" (one item each),
 // only in the desktop's shared view (the page's detail is SHELL). The built-in
-// one is the archive clipper, which has its own fixed item. Read on mount,
-// when the window has the focus back, when the page is shown again, and when
-// the plugins page read its list again; a failed read (403, down) is silent:
-// before any read the fixed items stand alone, after one its rows stay.
+// ones have fixed items of their own (the archive clipper, the telop, the
+// commentary page). Read on mount, when the window has the focus back, when the
+// page is shown again, and when the plugins page read its list again; a failed
+// read (403, down) is silent: before any read the fixed items stand alone,
+// after one its rows stay.
 export function usePluginNavItems(shell: boolean): PluginListItem[] {
     const [rows, setRows] = React.useState<PluginListItem[]>([]);
     const [focuses, setFocuses] = React.useState(0);

@@ -236,8 +236,8 @@ test("the navigation is the Qt sidebar's: its headings (the Setup item has none)
     });
     expect(NAV_SECTIONS.flatMap((section) => section.items.map((item) => item.panel)))
         .toEqual(["setup", "scoreboard", "board", "thumbnail",
-                  "result", "top8", "commentary", "statsPreview", "effects", "telop", "stats",
-                  "playerBrowser", "archive", "plugins"]);
+                  "result", "top8", "commentary", "statsPreview", "effects", "stats",
+                  "playerBrowser", "archive", "telop", "plugins"]);
 });
 
 test("the archive item shows without asking whether its worker is there", async () => {
@@ -930,13 +930,14 @@ test("in the desktop's window each installed plugin is an item after the fixed o
     await renderAt("/web/app/setup?lng=en");
 
     expect(pluginsList().map((item) => item.textContent)).toEqual([
-        i18n.t("app_archive"), i18n.t("app_plugins"), "Acme One", "Acme Two"]);
+        i18n.t("app_archive"), i18n.t("app_telop"), i18n.t("app_plugins"),
+        "Acme One", "Acme Two"]);
 });
 
 test("a plugin item shows its icon, or the list icon when it has none", async () => {
     asShell();
     await renderAt("/web/app/setup?lng=en");
-    const [, , one, two] = pluginsList();
+    const [, , , one, two] = pluginsList();
 
     expect(within(one).getByRole("presentation").getAttribute("src"))
         .toContain("/api/v1/plugins/acme.one/icon");
@@ -948,7 +949,7 @@ test("outside the desktop's window the plugin items are not listed", async () =>
     server.plugins = ok(200, PLUGIN_ROWS);
     await renderAt("/web/app/setup?lng=en");
 
-    expect(pluginsList()).toHaveLength(2);
+    expect(pluginsList()).toHaveLength(3);
     expect(calls("GET", "/api/v1/plugins")).toHaveLength(0);
 });
 
@@ -958,13 +959,13 @@ test("a list that cannot be read leaves the fixed items", async () => {
     await renderAt("/web/app/setup?lng=en");
 
     expect(calls("GET", "/api/v1/plugins").length).toBeGreaterThan(0);
-    expect(pluginsList()).toHaveLength(2);
+    expect(pluginsList()).toHaveLength(3);
 });
 
 test("a re-read that fails keeps the rows already read", async () => {
     asShell();
     await renderAt("/web/app/setup?lng=en");
-    expect(pluginsList()).toHaveLength(4);
+    expect(pluginsList()).toHaveLength(5);
 
     server.plugins = refuse(500, "INTERNAL");
     const before = calls("GET", "/api/v1/plugins").length;
@@ -975,7 +976,7 @@ test("a re-read that fails keeps the rows already read", async () => {
         .toBeGreaterThan(before));
     await settle();
 
-    expect(pluginsList()).toHaveLength(4);
+    expect(pluginsList()).toHaveLength(5);
 });
 
 test("an id with a slash is encoded in the icon's URL", async () => {
@@ -984,7 +985,7 @@ test("an id with a slash is encoded in the icon's URL", async () => {
         {id: "acme/two", name: "Acme Two", badge: "dev", has_icon: true,
          state: "ready"}]);
     await renderAt("/web/app/setup?lng=en");
-    const [, , item] = pluginsList();
+    const [, , , item] = pluginsList();
 
     expect(within(item).getByRole("presentation").getAttribute("src"))
         .toContain("/api/v1/plugins/acme%2Ftwo/icon");

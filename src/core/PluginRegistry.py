@@ -9,8 +9,9 @@ Where plugins come from (``Scan``):
   Autona folder). Never checked against the schema, never disabled or
   blocked; its own way of starting (``version`` for describe,
   ``--cancel-on-stdin``) is ``BUILTIN_VODSPLIT``;
-- settings-only built-ins supplied by the host. These have no executable
-  or jobs. External manifests still require a worker and at least one job;
+- the other built-ins, supplied by the host (the commentary display's
+  settings, the telop's page). These have no executable or jobs. External
+  manifests still require a worker and at least one job;
 - the installed ones: ``<Autona folder>/plugins/<id>/plugin.json`` (the
   folder's name is the id; ``<id>.new`` / ``<id>.old`` folders -- a swap's
   -- are skipped);

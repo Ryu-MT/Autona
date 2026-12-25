@@ -51,6 +51,7 @@
 - **Scoreboard** — Scoreboard / Board（デザイン選択・ライブプレビュー・機能別カラー・Designer 起動。§ 31 参照）
 - **Display** — Thumbnail Settings / Result Settings / Top 8 Display Settings / Commentary / Stats Display Settings（統計表示設定）
 - **Data** — Statistics / Player List
+- **Plugins** — アーカイブ切り抜き / テロップ / プラグイン（一覧）
 
 ### Help & Settings メニュー
 - **Always on top** — ウィンドウを常に最前面に表示
@@ -554,6 +555,7 @@ Help & Settings メニュー。
 
 ### テロップパネル
 `/web/telop`。処理は [src/core/TelopService.py](../../src/core/TelopService.py)、オーバーレイは `layout/telop/index.html`。
+- アーカイブ切り抜きと同じ組み込みプラグイン（`taguyan.telop`）。サイドバーの **Plugins** から開く。デスクトップではプラグイン一覧の「テロップ」→「開く」からも開ける。追加の導入は要らず、無効化と削除はできない
 - 登録しておいた文言を選ぶか、その場で入力して、配信画面にテロップを出す。本文・サブ・表示秒数（0 は手で消すまで）
 - 文言は 100 件まで登録でき、編集・並べ替え・削除は表示中のテロップを変えない。保存先は `user_data/telops.json`（この PC だけ）
 - 見た目（位置・大きさ・動き・3 色）は全テロップ共通で、変えると表示中のものにもすぐ反映

@@ -703,6 +703,24 @@ describe("wiring (I1b)", () => {
         fireEvent.click(await screen.findByTestId("plugin-open-archive"));
         expect(window.location.pathname).toMatch(/\/archive$/);
     });
+
+    test("the built-in telop opens its page and shows no jobs", async () => {
+        const api = createMockPluginsApi();
+        const id = "taguyan.telop";
+        const [row] = await api.list();
+        const detail = {...(await api.detail(WEBHOOK)), id, badge: "builtin",
+                        jobs: [], settings: [], setting_values: {}};
+        jest.spyOn(api, "list").mockResolvedValue([{...row, id, badge: "builtin"}]);
+        jest.spyOn(api, "detail").mockResolvedValue(detail);
+        show(api);
+        fireEvent.click(await screen.findByTestId(`plugin-row-${id}`));
+        const open = await screen.findByTestId("plugin-open-telop");
+        expect(screen.queryByText(i18n.t("plugins_jobs"))).toBeNull();
+        expect(screen.queryByText(i18n.t("plugins_history"))).toBeNull();
+        expect(screen.getByTestId("plugin-declared")).toBeInTheDocument();
+        fireEvent.click(open);
+        expect(window.location.pathname).toMatch(/\/telop$/);
+    });
 });
 
 describe("what the contract asks the page to show", () => {

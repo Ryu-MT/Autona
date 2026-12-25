@@ -923,7 +923,8 @@ def test_bootstrap_core_runs_under_a_bare_qcoreapplication(tmp_path):
     assert plugins["flask_at_bootstrap"] is False
     assert plugins["api_at_bootstrap"] is False
     assert plugins["work_dir"] is True
-    assert plugins["listed"] == ["taguyan.vodsplit", "taguyan.commentary"]
+    assert plugins["listed"] == [
+        "taguyan.vodsplit", "taguyan.commentary", "taguyan.telop"]
     assert all(plugins["deps"]), plugins
     assert plugins["later"] == [None, None]
     assert plugins["no_hooks"] == [True] * 5

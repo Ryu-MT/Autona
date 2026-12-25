@@ -1525,12 +1525,13 @@ def test_remove_without_data_drops_an_empty_user_folder(env):
     assert not _user_dir(env).exists()
 
 
-def test_the_built_in_plugin_is_never_removed(env):
-    (env.plugins / "taguyan.vodsplit").mkdir(parents=True)
+@pytest.mark.parametrize("pluginId", ["taguyan.vodsplit", "taguyan.telop"])
+def test_the_built_in_plugin_is_never_removed(env, pluginId):
+    (env.plugins / pluginId).mkdir(parents=True)
     with pytest.raises(InstallError) as error:
-        env.installer.Remove("taguyan.vodsplit", data=True, runs="delete")
+        env.installer.Remove(pluginId, data=True, runs="delete")
     assert error.value.code == BUILTIN
-    assert (env.plugins / "taguyan.vodsplit").is_dir()
+    assert (env.plugins / pluginId).is_dir()
 
 
 def test_a_forget_that_fails_stops_the_removal(env):

@@ -331,7 +331,7 @@ held のボードは「反映」を押すまで配信自体が保留されるの
 | `scoreboard` | Scoreboard | スコア入力・選手編集・match バー・反映・X 投稿・セット選択 / 配信台のダイアログ。形式は 1v1 / チーム / クルー | `AutonaActions`・`PlayerService`・`CrewBattleService`・`SetFollowService` |
 | `board` | Board | 配信用スコアボードのデザイン選択・OBS 用 URL の案内（対戦形式に連動。Team / Crew はボード番号つき） | `LayoutCatalog` |
 | `effects` | Effects | 勝者ポップアップの OBS 用 URL の案内（対戦形式に連動）。ファイルのパスは出さない | （読むだけ。対戦形式は `GET /battle-format`） |
-| `telop` | Telop | テロップの登録・表示 / 非表示・その場の入力・見た目、OBS 用 URL の案内。「別ウィンドウで開く」は `/web/telop?window=1` をデスクトップでは `AutonaTelopWindow`、ブラウザではポップアップで開く。タブ「YouTube コメント」は配信のコメントの取得・一時停止・候補・表示 | `TelopService`・`TelopComments` |
+| `telop` | Telop | テロップの登録・表示 / 非表示・その場の入力・見た目、OBS 用 URL の案内。「別ウィンドウで開く」は `/web/telop?window=1` をデスクトップでは `AutonaTelopWindow`、ブラウザではポップアップで開く。タブ「YouTube コメント」は配信のコメントの取得・一時停止・候補・表示。組み込みプラグイン `taguyan.telop`（`TelopPlugin` のマニフェストだけ。ワーカー・ジョブ・プラグイン側の設定は無い）で、プラグイン一覧からも開く | `TelopService`・`TelopComments` |
 | `thumbnail` | Thumbnail Settings | 試合サムネイルの設定・プレビュー・作成 | `ThumbnailService` |
 | `result` | Result Settings | 大会リザルトの行・レイアウト・プレビュー・作成・X 投稿 | `ResultService` |
 | `top8` | Top 8 Display Settings | Top 8 の選手・スコア・Start.gg 取り込み・デザイン選択 | `Top8Service` |
@@ -342,7 +342,7 @@ held のボードは「反映」を押すまで配信自体が保留されるの
 | `archive` | Archive Clipper | 配信アーカイブをセットごとに区切って書き出す（§4.2.5） | `ArchiveJobService` ほか |
 | `plugins` | Plugins | プラグインの一覧・導入・設定・更新（ADR-009） | `PluginService` ほか |
 
-サイドバーの先頭は見出しなしの 1 項目（`setup`）で、カテゴリは Scoreboard / 設定系 / 各種データ（`stats`・`playerBrowser`）/ プラグイン（`archive`・`plugins`）。デスクトップの共有ビューでは、導入済みのプラグイン（builtin を除く）がこの見出しの下に自動で項目として並び（`usePluginNavItems.ts`。`GET /plugins` を読み込み・focus・再表示・管理ページの読み直しで読む）、押すと管理ページでそのプラグインを開く（選択は `PluginsPage/pluginSelection.ts` のメモリ内ストアで受け渡し、URL には載せない）。ブラウザでは固定の 2 項目だけ。OBS に入れるのは http の URL で、ローカルファイルは勧めない（OBS が `out/program_state.json` を開いたままだと Autona の書き込みが失敗し、更新が届かなくなることがある）。
+サイドバーの先頭は見出しなしの 1 項目（`setup`）で、カテゴリは Scoreboard / 設定系 / 各種データ（`stats`・`playerBrowser`）/ プラグイン（`archive`・`telop`・`plugins`）。デスクトップの共有ビューでは、導入済みのプラグイン（builtin を除く）がこの見出しの下に自動で項目として並び（`usePluginNavItems.ts`。`GET /plugins` を読み込み・focus・再表示・管理ページの読み直しで読む）、押すと管理ページでそのプラグインを開く（選択は `PluginsPage/pluginSelection.ts` のメモリ内ストアで受け渡し、URL には載せない）。ブラウザでは固定の 3 項目だけ。OBS に入れるのは http の URL で、ローカルファイルは勧めない（OBS が `out/program_state.json` を開いたままだと Autona の書き込みが失敗し、更新が届かなくなることがある）。
 
 Help & Settings から開く**メニューのページ**（サイドバーの項目ではない）: `settings`（一般・ネットワーク・言語・ホットキー）・`api`（リファレンスとテスター）・`companion`・`obs`・`about`・`assets`（ゲームアセットの追加）。メニューにはほかに「レイアウトフォルダを開く」（デスクトップのみ。`POST /layouts/folder:reveal`）がある。ナビをハイライトせず、終了時は直前のページを覚える。
 

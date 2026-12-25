@@ -420,3 +420,21 @@ def test_the_texts_are_not_logged(client, saved):
         logger.remove(sink)
     assert any("op=telop.show" in line for line in lines)
     assert "SECRET" not in "".join(lines)
+
+
+# ── the built-in plugin (ADR-009 D9) ─────────────────────────────────────
+
+def test_the_plugins_page_reads_the_telop_as_a_built_in(client, monkeypatch):
+    from src.core import TelopPlugin
+
+    monkeypatch.setattr(WebAccess, "_shellSecret", None)
+    headers = {"Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "cors",
+               "Sec-Fetch-Dest": "empty",
+               WebAccess.SHELL_HEADER: WebAccess.IssueShellSecret()}
+    url = f"/api/v1/plugins/{TelopPlugin.PLUGIN_ID}"
+    response = client.get(url, headers=headers)
+    assert response.status_code == 200, response.get_data(as_text=True)
+    detail = response.get_json()["data"]
+    assert (detail["badge"], detail["state"]) == ("builtin", "ready")
+    assert detail["jobs"] == detail["settings"] == []
+    assert detail["permissions"]["network"] == ["www.googleapis.com"]

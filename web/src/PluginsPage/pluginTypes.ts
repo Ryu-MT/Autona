@@ -17,6 +17,7 @@ export const PLUGIN_BADGES = ["listed", "manual", "dev", "builtin"] as const;
 export type PluginBadge = typeof PLUGIN_BADGES[number];
 
 export const COMMENTARY_PLUGIN = "taguyan.commentary";
+export const TELOP_PLUGIN = "taguyan.telop";
 
 // GET /api/v1/plugins (THIS_PC): an id and enumerations only.
 export interface PluginListItem {

@@ -84,7 +84,7 @@ from typing import (Any, Callable, Iterable, List, Mapping, Optional,
 
 from loguru import logger
 
-from . import CommentaryDisplay, ZipSafety
+from . import CommentaryDisplay, TelopPlugin, ZipSafety
 from .PluginSettings import PLUGINS_DIR, UserDir
 from .PluginTypes import (MANIFEST_FILE, MANIFEST_MAX_BYTES,
                           OFFICIAL_REPO_IDS,
@@ -109,7 +109,8 @@ _GITHUB = InstallSourceKind.GITHUB.value
 _MANUAL = InstallSourceKind.MANUAL.value
 
 # The built-in plugins: never removed by the installer (ADR-009 D9).
-BUILTIN_IDS: frozenset = frozenset({"taguyan.vodsplit", CommentaryDisplay.PLUGIN_ID})
+BUILTIN_IDS: frozenset = frozenset({
+    "taguyan.vodsplit", CommentaryDisplay.PLUGIN_ID, TelopPlugin.PLUGIN_ID})
 
 # What a download, a copy or an unpacking leaves free on the drive.
 DISK_MARGIN_BYTES = 64 * 1024 * 1024
@@ -1277,8 +1278,8 @@ class PluginInstaller:
         folder itself when nothing is left), its runs' folders under the
         work folder (``runs``: delete / keep_out -- each run's ``out/``
         kept -- / keep). The plugin's starts are held (``jobs.Hold``) from
-        before its hooks are forgotten to the end. BUILTIN for the built-in
-        vodsplit; RUNNING while a run of it goes, nothing forgotten (the
+        before its hooks are forgotten to the end. BUILTIN for a built-in
+        one (BUILTIN_IDS); RUNNING while a run of it goes, nothing forgotten (the
         caller cancels first: PluginInstalls); NOT_FOUND when nothing
         of it is there; SECRETS_FAILED / REMOVE_FAILED. Raises
         InstallError."""

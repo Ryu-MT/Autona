@@ -1102,7 +1102,8 @@ class PluginJobs:
         if plugin is None:
             raise _Refusal(StartRefusal.NOT_FOUND)
         if Badge(plugin.badge) is Badge.BUILTIN:
-            # The built-in vodsplit runs through ArchiveJobService.
+            # The built-in vodsplit runs through ArchiveJobService; the others
+            # have no job.
             raise _Refusal(StartRefusal.JOB_UNUSABLE, "built-in")
         state = PluginState(plugin.state)
         if state is PluginState.BLOCKED or plugin.blocked_reason is not None:

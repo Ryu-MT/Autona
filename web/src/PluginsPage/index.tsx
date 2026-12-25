@@ -227,7 +227,8 @@ function PluginsContent({api}: {api: PluginsApi}) {
                                 <Typography variant="caption"
                                             color="text.secondary">
                                     {[item.author, versionLabel(item.version),
-                                      sizeLabel(item.size_bytes)]
+                                      // 0: a built-in with no folder.
+                                      item.size_bytes ? sizeLabel(item.size_bytes) : ""]
                                         .filter(Boolean).join(" · ")}
                                 </Typography>
                             </Box>

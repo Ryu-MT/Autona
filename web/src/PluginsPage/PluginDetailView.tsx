@@ -12,6 +12,7 @@ import {
     PluginJob,
     PluginRun,
     SOURCE_TYPES,
+    TELOP_PLUGIN,
 } from "./pluginTypes";
 import {
     pluginText,
@@ -462,6 +463,35 @@ export default function PluginDetailView({api, id, language, flow, reloadKey,
                         {i18n.t("commentary_open")}
                     </Button>
                 </Box>
+            </Stack>
+        );
+    }
+
+    // The telop's work is done on its own page: no settings, jobs or history.
+    if (plugin.badge === "builtin" && plugin.id === TELOP_PLUGIN) {
+        return (
+            <Stack spacing={2} data-testid="plugin-detail">
+                <CardFrame title={pluginText(plugin.name, language)}>
+                    <Typography variant="body2">
+                        {pluginText(plugin.description, language)}
+                    </Typography>
+                    <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                        <Chip size="small"
+                              label={i18n.t(`plugins_state_${plugin.state}`)}/>
+                        <Chip size="small" variant="outlined"
+                              label={i18n.t(`plugins_badge_${plugin.badge}`)}/>
+                    </Stack>
+                    <Box>
+                        <Button size="small" variant="contained"
+                                data-testid="plugin-open-telop"
+                                onClick={() => navigateToPanel("telop")}>
+                            {i18n.t("plugins_open")}
+                        </Button>
+                    </Box>
+                </CardFrame>
+                <Declared plugin={plugin} language={language}/>
+                <Note>{[plugin.id, plugin.author, versionLabel(plugin.version)]
+                    .filter(Boolean).join(" · ")}</Note>
             </Stack>
         );
     }
