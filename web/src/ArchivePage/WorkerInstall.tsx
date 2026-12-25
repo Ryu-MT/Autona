@@ -1,7 +1,8 @@
 import React from "react";
 import {Alert, Box, Button, Chip, LinearProgress, Stack, Typography} from "@mui/material";
 import i18n from "../i18n/config";
-import {apiGetJson, apiPost, ApiError} from "../api";
+import {apiGetJson, apiPost} from "../api";
+import {BASE, messageOf} from "./archiveApi";
 import {
     WorkerInstallJob,
     WorkerSnapshot,
@@ -24,14 +25,8 @@ import {
 // (only in the desktop's window). Nothing updates on its own: the operator
 // presses the button.
 
-const BASE = "/api/v1/archive";
 const POLL_MS = 1000;
 const POLL_MAX_MS = 8000;
-
-function messageOf(error: unknown): string {
-    return (error as ApiError | null)?.detail
-        ?? i18n.t("archive_request_failed");
-}
 
 // The snapshot, read when mounted and again while something runs.
 // `reload(true)` asks the server to check the releases again.
