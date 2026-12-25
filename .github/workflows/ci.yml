@@ -111,18 +111,16 @@ jobs:
                   restore-keys: pytest-times-
 
             # The same runner as local verification: the test files are split
-            # over plain pytest processes, more of them than the runner's 4
-            # cores because the tests spend much of their time waiting.
-            # tests/live (real start.gg API) is excluded by the runner itself.
-            # The serial run that catches order dependence between files is
-            # python-serial below (weekly on main).
-            # tests/test_designer_runtime_contract.py is included: node ships
-            # on windows-latest, its node-only tests are pure (no
-            # web/node_modules, no network), and the jsdom ones skip here (no
-            # web/node_modules); the web job runs them in full.
+            # over min(4, cpu_count) plain pytest processes. tests/live (real
+            # start.gg API) is excluded by the runner itself. The serial run
+            # that catches order dependence between files is python-serial
+            # below (weekly on main). tests/test_designer_runtime_contract.py
+            # is included: node ships on windows-latest, its node-only tests are
+            # pure (no web/node_modules, no network), and the jsdom ones skip
+            # here (no web/node_modules); the web job runs them in full.
             - name: Run pytest (parallel)
               run: >-
-                  python scripts/run_tests_parallel.py -n 6
+                  python scripts/run_tests_parallel.py
                   --cache-path "${{ runner.temp }}/autona_pytest_file_times.json"
 
     # The net the parallel run cannot be: one serial pytest process over the
