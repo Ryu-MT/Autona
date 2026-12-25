@@ -160,7 +160,7 @@ ENDPOINTS = (
 
 del E
 
-# The error envelope's codes (spec §2.6 / AutonaApiV1.py).
+# The error envelope's codes (spec §2.6 / ApiV1/Base.py).
 ERROR_CODES = (
     ErrorCode("INVALID_ARGUMENT", 400, "Bad parameter"),
     ErrorCode("NOT_FOUND", 404, "Unknown resource"),

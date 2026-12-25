@@ -1833,7 +1833,7 @@ def test_a_file_that_cannot_be_opened_is_refused(page, service, work,
     # Gone between core's look and send_file's open (deleted, moved), or
     # there but not to be opened (another app holds it, no permission):
     # core's words, never the path, never a 500.
-    from src import AutonaApiV1
+    from src.ApiV1 import Archive
 
     video = tmp_path / "v.mp4"
     video.write_bytes(b"v")
@@ -1845,7 +1845,7 @@ def test_a_file_that_cannot_be_opened_is_refused(page, service, work,
     def refuse(*_args, **_kwargs):
         raise error
 
-    monkeypatch.setattr(AutonaApiV1, "send_file", refuse)
+    monkeypatch.setattr(Archive, "send_file", refuse)
     gone = status == 404
     assert _refusal(page.get(f"{BASE}/jobs/{jobId}/video"), status, code,
                     reason) == (archive.VIDEO_MISSING if gone

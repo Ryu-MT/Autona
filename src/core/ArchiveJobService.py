@@ -372,7 +372,7 @@ STALE_NOTE = ("前回の Autona の終了時に実行中だったため、中断
 STALE_EXPORT_NOTE = ("前回の Autona の終了時に書き出し中だったため、中断として扱いました。"
                      "もう一度「確定分を書き出し」で続きから書き出せます。")
 
-# ArchiveError codes (the v1 routes answer them: AutonaApiV1).
+# ArchiveError codes (the v1 routes answer them: ApiV1/Archive.py).
 INVALID = "invalid"
 BUSY = "busy"
 UNAVAILABLE = "unavailable"
@@ -385,7 +385,7 @@ WORK_DIR_UNUSABLE = "work_dir"
 # hand, the video moved or deleted since).
 SOURCE_UNUSABLE = "source"
 # A preview file that is there but cannot be opened (another app holds it,
-# no permission): v1 raises it when send_file's open fails (AutonaApiV1).
+# no permission): v1 raises it when send_file's open fails (ApiV1/Archive.py).
 UNREADABLE = "unreadable"
 # A job's video that is there but of a format the preview cannot play (a
 # video of _VIDEO_SUFFIXES not in _VIDEO_TYPES): the sets and the timeline

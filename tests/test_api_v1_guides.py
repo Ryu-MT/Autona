@@ -345,7 +345,7 @@ def _versions(directory, program):
 def version_dirs(monkeypatch, tmp_path):
     """A working directory and a bundle (sys._MEIPASS) of their own, the
     version read again."""
-    from src import AutonaApiV1
+    from src.ApiV1 import Base
     from src.Helpers import AutonaDirHelper
 
     work, bundle = tmp_path / "work", tmp_path / "bundle"
@@ -353,7 +353,7 @@ def version_dirs(monkeypatch, tmp_path):
     bundle.mkdir()
     monkeypatch.chdir(work)
     monkeypatch.setattr(AutonaDirHelper, "current_dir", work)
-    monkeypatch.setattr(AutonaApiV1, "_version_cache", None)
+    monkeypatch.setattr(Base, "_version_cache", None)
     return work, bundle
 
 
@@ -362,7 +362,7 @@ def test_a_release_reads_its_version_from_the_bundle(version_dirs,
     # The exe's folder has no assets/versions.json: it is under _internal/
     # (sys._MEIPASS). Read from the working directory, /health -- and the
     # About page -- said "v?".
-    from src import AutonaApiV1
+    from src.ApiV1 import Base
     from src.Helpers import AutonaDirHelper
 
     _work, bundle = version_dirs
@@ -370,25 +370,25 @@ def test_a_release_reads_its_version_from_the_bundle(version_dirs,
     monkeypatch.setattr(AutonaDirHelper, "is_in_bundle", True)
     monkeypatch.setattr("sys._MEIPASS", str(bundle), raising=False)
 
-    assert AutonaApiV1._app_version() == "9.8.7"
+    assert Base._app_version() == "9.8.7"
 
 
 def test_a_checkout_reads_its_version_from_the_working_directory(
         version_dirs, monkeypatch):
-    from src import AutonaApiV1
+    from src.ApiV1 import Base
     from src.Helpers import AutonaDirHelper
 
     work, _bundle = version_dirs
     _versions(work, "1.2.3")
     monkeypatch.setattr(AutonaDirHelper, "is_in_bundle", False)
 
-    assert AutonaApiV1._app_version() == "1.2.3"
+    assert Base._app_version() == "1.2.3"
 
 
 def test_no_versions_file_is_a_question_mark(version_dirs, monkeypatch):
-    from src import AutonaApiV1
+    from src.ApiV1 import Base
     from src.Helpers import AutonaDirHelper
 
     monkeypatch.setattr(AutonaDirHelper, "is_in_bundle", False)
 
-    assert AutonaApiV1._app_version() == "?"
+    assert Base._app_version() == "?"

@@ -150,7 +150,7 @@ EXTRACT = "extract"
 PROBE = "probe"
 SWAP = "swap"
 
-# Refusals (InstallerError.code; v1 answers them: AutonaApiV1) and the
+# Refusals (InstallerError.code; v1 answers them: ApiV1/Archive.py) and the
 # job's / the check's error codes.
 INVALID = "invalid"
 BUSY = "busy"

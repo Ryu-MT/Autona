@@ -26,7 +26,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from src import AutonaApiV1
+from src.ApiV1 import Images
 from src import AutonaWebOperations as WebOps
 from src.core import ImageImport
 from src.core import StateSchema as schema
@@ -286,7 +286,7 @@ def test_a_body_over_the_limit_is_refused_before_it_is_read(env, client):
         "/api/v1/stream/org/icon", data=b'{"image": ""}',
         content_type="application/json",
         environ_overrides={
-            "CONTENT_LENGTH": str(AutonaApiV1._ORG_IMAGE_MAX_BODY + 1)})
+            "CONTENT_LENGTH": str(Images._ORG_IMAGE_MAX_BODY + 1)})
 
     _assertRejected(response, "PAYLOAD_TOO_LARGE", 413)
     assert not Path(stream.ORG_ASSETS["icon"][0]).exists()
@@ -309,7 +309,7 @@ def test_the_real_server_answers_an_oversized_upload_with_413(env, webApp):
     server = make_server("127.0.0.1", 0, webApp, threaded=True)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    size = AutonaApiV1._ORG_IMAGE_MAX_BODY + 1
+    size = Images._ORG_IMAGE_MAX_BODY + 1
     connection = http.client.HTTPConnection(
         "127.0.0.1", server.server_port, timeout=30)
     try:
@@ -338,12 +338,12 @@ def test_the_real_server_answers_an_oversized_upload_with_413(env, webApp):
 
 
 def test_the_limit_is_twenty_megabytes_of_image(webApp):
-    assert AutonaApiV1.ORG_IMAGE_MAX_BYTES == 20 * 1024 * 1024
+    assert Images.ORG_IMAGE_MAX_BYTES == 20 * 1024 * 1024
     # Its base64, and a little JSON around it.
-    assert AutonaApiV1._ORG_IMAGE_MAX_BASE64 == (
-        (AutonaApiV1.ORG_IMAGE_MAX_BYTES + 2) // 3 * 4)
-    assert 0 < AutonaApiV1._ORG_IMAGE_MAX_BODY - \
-        AutonaApiV1._ORG_IMAGE_MAX_BASE64 <= 1024
+    assert Images._ORG_IMAGE_MAX_BASE64 == (
+        (Images.ORG_IMAGE_MAX_BYTES + 2) // 3 * 4)
+    assert 0 < Images._ORG_IMAGE_MAX_BODY - \
+        Images._ORG_IMAGE_MAX_BASE64 <= 1024
     # The upload's own, checked by its route only: the app has no limit
     # (the Designer's routes check theirs by hand, AutonaWebServer.py).
     assert webApp.config["MAX_CONTENT_LENGTH"] is None
@@ -366,7 +366,7 @@ def test_the_page_refuses_the_same_size_before_sending():
     value = 1
     for factor in found[0].split("*"):
         value *= int(factor)
-    assert value == AutonaApiV1.ORG_IMAGE_MAX_BYTES
+    assert value == Images.ORG_IMAGE_MAX_BYTES
 
 
 def test_an_image_over_the_limit_inside_the_body_is_refused(
@@ -376,18 +376,18 @@ def test_an_image_over_the_limit_inside_the_body_is_refused(
     decoded = len(base64.b64decode(payload))
 
     # Its base64 is over the limit: refused before it is decoded.
-    monkeypatch.setattr(AutonaApiV1, "_ORG_IMAGE_MAX_BASE64",
+    monkeypatch.setattr(Images, "_ORG_IMAGE_MAX_BASE64",
                         len(payload) - 1)
     _assertRejected(client.put("/api/v1/stream/org/icon", json={
         "image": image}), "PAYLOAD_TOO_LARGE", 413)
     # Decoded, it is over the limit.
-    monkeypatch.setattr(AutonaApiV1, "_ORG_IMAGE_MAX_BASE64", len(payload))
-    monkeypatch.setattr(AutonaApiV1, "ORG_IMAGE_MAX_BYTES", decoded - 1)
+    monkeypatch.setattr(Images, "_ORG_IMAGE_MAX_BASE64", len(payload))
+    monkeypatch.setattr(Images, "ORG_IMAGE_MAX_BYTES", decoded - 1)
     _assertRejected(client.put("/api/v1/stream/org/icon", json={
         "image": image}), "PAYLOAD_TOO_LARGE", 413)
     assert not Path(stream.ORG_ASSETS["icon"][0]).exists()
 
-    monkeypatch.setattr(AutonaApiV1, "ORG_IMAGE_MAX_BYTES", decoded)
+    monkeypatch.setattr(Images, "ORG_IMAGE_MAX_BYTES", decoded)
     _ok(client.put("/api/v1/stream/org/icon", json={"image": image}))
 
 

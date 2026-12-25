@@ -88,7 +88,7 @@ frontmatter の `paths:`/`globs:` で対象ファイル編集時のみ自動ロ�
 | ファイル | 内容 |
 |---------|------|
 | [docs/architecture/Design.md](../docs/architecture/Design.md) | UI 実装方式・データモデル・画面仕様・デザインシステム・ホットキー仕様の正本 |
-| [docs/architecture/external-control-api.md](../docs/architecture/external-control-api.md) | External Control API（`/api/v1/`）の I/F 仕様正本（実装済み: `src/AutonaApiV1.py`。ADR-001 準拠） |
+| [docs/architecture/external-control-api.md](../docs/architecture/external-control-api.md) | External Control API（`/api/v1/`）の I/F 仕様正本（実装済み: `src/AutonaApiV1.py`、ルートは `src/ApiV1/`。ADR-001 準拠） |
 | [docs/development/pitfalls.md](../docs/development/pitfalls.md) | `src/` `tests/` を触る人向けの地雷集（実クラッシュを出したもの） |
 
 ## その他
