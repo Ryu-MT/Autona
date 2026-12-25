@@ -40,7 +40,7 @@ jest.mock("../websocketConnection", () => {
 const SLOTS = Array.from({length: 12}, (_, i) => String(i + 1));
 const OPTIONS = {
     roles: ["実況", "解説"],
-    icons: [{id: "mic", label: "マイク"}],
+    icons: [{id: "mic", label: "マイク"}, {id: "test-icon", label: "Test icon"}],
     slots: SLOTS,
     maxDisplay: 4,
 };
@@ -749,6 +749,48 @@ test("the name field offers the player DB on focus", async () => {
 
     expect(screen.getByRole("option", {name: "AB | Taro"})).toBeInTheDocument();
     expect(screen.getByRole("option", {name: "Hanako"})).toBeInTheDocument();
+});
+
+test("candidates that arrive render no card again, and show in an open list", async () => {
+    await renderPage();
+    const translate = jest.spyOn(i18n, "t");
+    loadPlayerDb();
+    // Each card names its slot as it renders, each name field its label.
+    const drawn = translate.mock.calls.filter(
+        ([key]) => key === "commentary_slot" || key === "commentary_name");
+    translate.mockRestore();
+    expect(drawn).toEqual([]);
+
+    act(() => {
+        autonaStore.dispatch(autonaPlayersSlice.actions.overwrite({}));
+    });
+    fireEvent.focus(nameField("1"));
+    fireEvent.keyDown(nameField("1"), {key: "ArrowDown"});
+    expect(screen.queryByRole("option", {name: "Hanako"})).toBeNull();
+    loadPlayerDb();
+    expect(screen.getByRole("option", {name: "Hanako"})).toBeInTheDocument();
+});
+
+test("the icon list has every icon once opened, and the chosen one shows closed", async () => {
+    setState(lineup({2: {icon: "test-icon"}}));
+    const translate = jest.spyOn(i18n, "t");
+    await renderPage();
+    const named = translate.mock.calls.map(([key]) => key);
+    translate.mockRestore();
+    // Closed, no row but the chosen one is made.
+    expect(named).toContain("commentary_icon_test-icon");
+    expect(named).not.toContain("commentary_icon_mic");
+    const icon = within(card("2")).getByRole("combobox", {
+        name: new RegExp(i18n.t("commentary_icon")), hidden: true,
+    });
+    expect(icon).toHaveTextContent("Test icon");
+
+    fireEvent.mouseDown(icon);
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+        i18n.t("commentary_icon_none"), i18n.t("commentary_icon_mic"), "Test icon"]);
+    fireEvent.click(screen.getByRole("option", {name: i18n.t("commentary_icon_mic")}));
+    await settle();
+    expect(writes("PATCH", "/api/v1/commentary/2")).toEqual([{icon: "mic"}]);
 });
 
 test("a player picked from the DB fills the caster and shows the tag", async () => {
